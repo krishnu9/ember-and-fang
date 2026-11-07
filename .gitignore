@@ -3,3 +3,7 @@ export/
 build/
 *.log
 .DS_Store
+project.local.yaml
+
+# Vendored Godot build (local to this machine; reinstall instead of committing)
+tools/Godot.app/

@@ -10,11 +10,13 @@ This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, bala
 
 Requires [Godot 4.7](https://godotengine.org/) (standard build, GL Compatibility renderer).
 
+A macOS build is vendored at `tools/Godot.app` (git-ignored, so it stays on this machine). Use the launcher so nobody has to find Godot on `PATH`:
+
 ```bash
-godot --path .
+./run.sh
 ```
 
-Or open `project.godot` in the Godot editor and press **F5**.
+The launcher uses `tools/Godot.app` if present and falls back to `godot` on `PATH`. Or open `project.godot` in the Godot editor and press **F5**.
 
 The window opens at 1440×810; the game renders at a fixed logical resolution of **480×270** with nearest-neighbour filtering and integer scaling.
 
@@ -72,7 +74,7 @@ Reinforce the tent, sharpen Sir Pip's bite, reinforce his armor, or stoke the ca
 A headless parity suite covers art bakes, world layout, RNG determinism, movement, gathering, the three tower types, combat, boss summons, dog KO/revive, menus, wave flow, win/lose transitions, save data, particles, collision and the lighting mask.
 
 ```bash
-godot --headless --path . res://tests/test_runner.tscn
+./run.sh --headless res://tests/test_runner.tscn
 ```
 
 The process exits non-zero if any check fails.
@@ -136,7 +138,7 @@ The best night survived is stored in `user://emberfang.cfg` (the web build used 
 
 ```bash
 # start immediately, build a tower, capture a frame, quit
-godot --path . -- --auto-start --resources=999 --build=brazier \
+./run.sh -- --auto-start --resources=999 --build=brazier \
   --phase=night --capture=/tmp/shot.png --frames=60
 ```
 
