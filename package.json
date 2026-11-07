@@ -1,0 +1,11 @@
+{
+  "name": "ember-and-fang",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A pixel-art tower defense game about a dog knight defending his sleeping human's camp from spider hordes.",
+  "scripts": {
+    "start": "node serve.js",
+    "dev": "node serve.js"
+  }
+}
