@@ -61,6 +61,9 @@ func _test_art() -> void:
 	check(ArtLibrary.spiders.has("boss"), "boss spider palette")
 	var crawler: Texture2D = ArtLibrary.spider("crawler", 0)
 	check(crawler.get_size() == Vector2(12, 10), "crawler is 12x10")
+	var arrow: Array = ArtLibrary.tower_frames("arrow", 1)
+	check(arrow.size() == 2, "arrow tower has 2 frames")
+	check(arrow[0].get_size() == Vector2(64, 96), "arrow tower is 64x96")
 	check(ArtLibrary.icons.size() == 16, "16 icons baked")
 	check(ArtLibrary.icons.has("moon"), "moon icon")
 

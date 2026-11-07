@@ -77,7 +77,14 @@ func _draw() -> void:
 
 
 func _draw_tower(tower: Tower, t: float) -> void:
-	_art.draw_tower(_painter, tower.type, tower.level, t, tower.flash > 0.0, tower.x * 0.1)
+	var frames := ArtLibrary.tower_frames(tower.type, tower.level)
+	var fi := int(floor(t * 8.0 + tower.x * 0.1)) % frames.size()
+	var anchor: Vector2 = ArtLibrary.TOWER_ANCHORS[tower.type]
+	_blit(frames[fi], tower.x - anchor.x, tower.y - anchor.y, false, 1.0)
+	if tower.flash > 0.0:
+		var top := tower.y - anchor.y + 10.0
+		_painter.px(tower.x + 4.0, top, 3, 1, Palette.C["ember"])
+		_painter.px(tower.x + 6.0, top - 1.0, 1, 3, Palette.C["ember"])
 	if tower.hp < tower.maxHp:
 		var w := 16.0
 		var pct := maxf(0.0, tower.hp / tower.maxHp)
@@ -132,8 +139,9 @@ func _draw_dog(t: float) -> void:
 			var a := 0.22 * (4.0 - i) * 0.5
 			_blit(ArtLibrary.dog_idle, dx - dog.facing * i * 5.0 - 8.0, y_bob - 16.0, dog.facing < 0, a)
 
-	var frame := ArtLibrary.dog_run if dog.moving else ArtLibrary.dog_idle
-	var white := ArtLibrary.dog_run_white if dog.moving else ArtLibrary.dog_idle_white
+	var fi := int(floor(t * (10.0 if dog.moving else 4.0))) % 2
+	var frame := ArtLibrary.dog_frame(dog.moving, fi)
+	var white := ArtLibrary.dog_frame_white(dog.moving, fi)
 	_blit(frame, dx - 8.0, y_bob - 16.0, dog.facing < 0, 1.0)
 	if dog.hurtFlash > 0.35:
 		_blit(white, dx - 8.0, y_bob - 16.0, dog.facing < 0, 0.7)

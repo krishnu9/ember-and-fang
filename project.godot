@@ -1,5 +1,6 @@
 ; Ember & Fang — Godot 4.7 port
-; Everything (sprites, props, font, music, SFX) is generated in code. No imported assets.
+; Characters and towers are Aseprite sprites (assets/sprites, tools/aseprite).
+; Props, font, music and SFX are still generated in code.
 
 config_version=5
 

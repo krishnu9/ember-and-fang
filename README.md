@@ -4,7 +4,17 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance, pacing and the look are kept 1:1. Everything — sprites, props, lighting, UI font, music and sound — is still generated in code: the project ships **no image or audio assets**.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance, pacing and the look are kept 1:1. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`); props, lighting, the UI font, music and sound are still generated in code.
+
+## Sprites
+
+The character and tower art lives in `tools/aseprite/*.lua` and is rendered headlessly by Aseprite:
+
+```bash
+./tools/aseprite/build.sh          # rebuild every .aseprite + PNG
+```
+
+Each generator writes `<name>.aseprite` next to its exported `tag_frame.png` files, so the sprite can be edited by hand in Aseprite and re-exported with the same script.
 
 ## Run it
 

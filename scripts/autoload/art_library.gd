@@ -1,22 +1,32 @@
 extends Node
-## Bakes and caches every generated texture the game needs.
+## Loads the Aseprite-made sprites in assets/sprites and caches them.
+## Props, the world background and the UI icons are still generated in code.
 ##
-## Boot-time work is limited to the small sprites/icons; the world background
-## is baked per-run, and the full-screen vignette/glow masks are made on first
-## use.
+## Rebuild the sprite files with ./tools/aseprite/build.sh
+
+const SPRITE_DIR := "res://assets/sprites/"
+
+## Ground point of each tower sprite inside its canvas.
+const TOWER_ANCHORS := {
+	"arrow": Vector2(32, 78),
+	"bramble": Vector2(32, 44),
+	"brazier": Vector2(32, 68),
+}
 
 var art: ArtBuilder
 
 var dog_idle: Texture2D
-var dog_run: Texture2D
-var dog_idle_white: Texture2D
-var dog_run_white: Texture2D
-
-## type -> [ {texture, white}, {texture, white} ]
-var spiders: Dictionary = {}
 var rabbit: Texture2D
 var rabbit_white: Texture2D
+
+## type -> Array[Texture2D]
+var spiders: Dictionary = {}
 var icons: Dictionary = {}
+
+var _dog: Dictionary = {}
+var _dog_white: Dictionary = {}
+var _spiders_white: Dictionary = {}
+var _towers: Dictionary = {}
 
 var _vignette: Texture2D = null
 var _glow: Texture2D = null
@@ -24,17 +34,19 @@ var _glow: Texture2D = null
 
 func _ready() -> void:
 	art = ArtBuilder.new()
-	var dog := art.dog_frames()
-	dog_idle = dog["idle"]["texture"]
-	dog_idle_white = dog["idle"]["white"]
-	dog_run = dog["run"]["texture"]
-	dog_run_white = dog["run"]["white"]
 
-	spiders = art.spider_frames()
+	_dog["idle"] = _seq("dog/idle_")
+	_dog["run"] = _seq("dog/run_")
+	for k in _dog:
+		_dog_white[k] = _whites(_dog[k])
+	dog_idle = _dog["idle"][0]
 
-	var bunny := art.rabbit_frames()
-	rabbit = bunny["texture"]
-	rabbit_white = bunny["white"]
+	rabbit = _seq("rabbit/idle_")[0]
+	rabbit_white = _white(rabbit)
+
+	for type in ["crawler", "runner", "armored", "boss"]:
+		spiders[type] = _seq("spiders/%s_" % type)
+		_spiders_white[type] = _whites(spiders[type])
 
 	icons = art.make_all_icons()
 
@@ -43,16 +55,32 @@ func bake_world(seed_value: int) -> Texture2D:
 	return art.bake_world_background(seed_value)
 
 
+func dog_frame(moving: bool, frame: int) -> Texture2D:
+	var frames: Array = _dog["run" if moving else "idle"]
+	return frames[frame % frames.size()]
+
+
+func dog_frame_white(moving: bool, frame: int) -> Texture2D:
+	var frames: Array = _dog_white["run" if moving else "idle"]
+	return frames[frame % frames.size()]
+
+
 func spider(type: String, frame: int) -> Texture2D:
 	var frames: Array = spiders.get(type, spiders["crawler"])
-	var entry: Dictionary = frames[frame % frames.size()]
-	return entry["texture"]
+	return frames[frame % frames.size()]
 
 
 func spider_white(type: String, frame: int) -> Texture2D:
-	var frames: Array = spiders.get(type, spiders["crawler"])
-	var entry: Dictionary = frames[frame % frames.size()]
-	return entry["white"]
+	var frames: Array = _spiders_white.get(type, _spiders_white["crawler"])
+	return frames[frame % frames.size()]
+
+
+func tower_frames(type: String, level: int) -> Array[Texture2D]:
+	var key := "%s%d" % [type, level]
+	if not _towers.has(key):
+		_towers[key] = _seq("tower_%s/lv%d_" % [type, level])
+	var frames: Array[Texture2D] = _towers[key]
+	return frames
 
 
 ## Screen vignette used by the title and end screens.
@@ -96,3 +124,37 @@ func glow() -> Texture2D:
 	img.set_data(size, size, false, Image.FORMAT_RGBA8, data)
 	_glow = ImageTexture.create_from_image(img)
 	return _glow
+
+
+# --------------------------------------------------------------------------
+# Sprite file loading
+# --------------------------------------------------------------------------
+
+## Loads prefix0.png, prefix1.png, ... until the sequence stops.
+func _seq(prefix: String) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	for i in range(64):
+		var path := "%s%s%d.png" % [SPRITE_DIR, prefix, i]
+		if not ResourceLoader.exists(path):
+			break
+		out.append(load(path))
+	assert(not out.is_empty(), "missing sprite sequence: " + prefix)
+	return out
+
+
+func _whites(texs: Array[Texture2D]) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	for t in texs:
+		out.append(_white(t))
+	return out
+
+
+## Solid-white copy, used for the hit flash.
+func _white(tex: Texture2D) -> Texture2D:
+	var img := tex.get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			if img.get_pixel(x, y).a > 0.0:
+				img.set_pixel(x, y, Color.WHITE)
+	return ImageTexture.create_from_image(img)
