@@ -8,9 +8,16 @@ extends Node
 var checks: int = 0
 var failures: int = 0
 
+var _saved_best: int = 0
+var _had_save: bool = false
+
 
 func _ready() -> void:
 	print("== Ember & Fang Godot parity tests ==")
+	# The save test writes a real ConfigFile. Snapshot it first so running the
+	# suite never changes the player's best night.
+	_saved_best = SaveGame.best
+	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
 	_test_world()
 	_test_font_and_rng()
@@ -23,9 +30,21 @@ func _ready() -> void:
 	_test_collision()
 	_test_visual_helpers()
 	await _test_long_run()
+	_restore_save()
 	print("")
 	print("%d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+func _restore_save() -> void:
+	SaveGame.best = _saved_best
+	if _had_save:
+		var cfg := ConfigFile.new()
+		if cfg.load(SaveGame.PATH) == OK:
+			cfg.set_value("progress", "best", _saved_best)
+			cfg.save(SaveGame.PATH)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.PATH))
 
 
 func check(condition: bool, label: String) -> void:

@@ -235,6 +235,7 @@ Jump straight to a state with flags after `--`:
   - Linux: `~/.local/share/godot/app_userdata/Ember & Fang/emberfang.cfg`
   - Windows: `%APPDATA%\Godot\app_userdata\Ember & Fang\emberfang.cfg`
 - [ ] The `best` value is ≥5; restarting the game does not erase it.
+- [ ] For a clean check, note or move the existing file aside first — the automated suite snapshots and restores `best`, but an older test run may already have set it to 5.
 - [ ] (Matches the web build: the best value is not shown on screen.)
 
 ## 19. Performance and stability
