@@ -1,3 +1,5 @@
-node_modules/
-.DS_Store
+.godot/
+export/
+build/
 *.log
+.DS_Store

@@ -4,19 +4,19 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-Everything — sprites, props, lighting, UI font, music and sound — is generated in code. There are no image or audio assets and no build step.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance, pacing and the look are kept 1:1. Everything — sprites, props, lighting, UI font, music and sound — is still generated in code: the project ships **no image or audio assets**.
 
 ## Run it
 
-Requires Node.js 18+.
+Requires [Godot 4.7](https://godotengine.org/) (standard build, GL Compatibility renderer).
 
 ```bash
-npm start
+godot --path .
 ```
 
-Then open <http://localhost:5173>.
+Or open `project.godot` in the Godot editor and press **F5**.
 
-Use `PORT=8080 npm start` to serve on a different port.
+The window opens at 1440×810; the game renders at a fixed logical resolution of **480×270** with nearest-neighbour filtering and integer scaling.
 
 ## How to play
 
@@ -40,9 +40,9 @@ Spiders follow four lanes in from the north, south, west and east gates. They wi
 
 | Input | Action |
 | --- | --- |
-| `LMB` / `J` | Bite (auto-targets the nearest spider, can crit) |
-| `Space` | Dash — a burst of speed with a damaging pass |
-| `Q` | Bark — knockback and stun in a cone |
+| `LMB` / `J` / `K` | Bite (can crit) |
+| `Space` / `Shift` | Dash — a burst of speed with a damaging pass |
+| `Q` | Bark — knockback and stun around Sir Pip |
 | `R` | Eat a berry to heal |
 | `E` at a pad | Upgrade, repair or sell a defense |
 
@@ -67,49 +67,90 @@ Reinforce the tent, sharpen Sir Pip's bite, reinforce his armor, or stoke the ca
 | `F` | Toggle fullscreen |
 | `Enter` | Start or restart |
 
-## Technical notes
+## Tests
 
-- Zero dependencies. A tiny static file server (`serve.js`) plus HTML5 Canvas 2D and ES modules.
-- Fixed logical resolution of **480×270**, scaled to the window with nearest-neighbour (`image-rendering: pixelated`) and optional scanlines.
-- Art is drawn procedurally with a shared palette in `src/palette.js`; the 5×7 bitmap font is in `src/font.js`.
-- Audio is procedural WebAudio (SFX, ambient pad, adaptive night music, crickets) and starts on first input.
-- Night lighting is a darkness layer punched with warm light holes for the campfire, tent lantern and braziers.
+A headless parity suite covers art bakes, world layout, RNG determinism, movement, gathering, the three tower types, combat, boss summons, dog KO/revive, menus, wave flow, win/lose transitions, save data, particles, collision and the lighting mask.
 
-### Project layout
+```bash
+godot --headless --path . res://tests/test_runner.tscn
+```
+
+The process exits non-zero if any check fails.
+
+## Architecture
+
+The port keeps the original modules' responsibilities but uses idiomatic Godot features where they reduce code:
 
 ```
-index.html        page shell and canvas
-style.css         page framing, pixel scaling, scanlines
-serve.js          dependency-free static server
-src/main.js       bootstrap, resize, RAF loop, fullscreen
-src/game.js       state machine, phases, menus, interaction, lighting
-src/world.js      camp layout, lanes, resource nodes, pre-rendered background
-src/player.js     Sir Pip movement, bite, dash, bark, berries, KO
-src/enemies.js    spider types, pathing, attacks, damage, drops
-src/towers.js     tower stats, building, upgrades, targeting, projectiles
-src/waves.js      wave composition and the wave state machine
-src/art.js        every sprite, prop, tower and icon
-src/ui.js         HUD, menus, title, game-over and victory screens
-src/particles.js  particles, floaters, rings, slashes, ambient weather
-src/audio.js      procedural SFX and music
-src/input.js      keyboard/mouse input and frame edge detection
-src/font.js       bitmap font and glyph normalisation
-src/util.js       math helpers and seeded RNG
-src/palette.js    shared colour palette
+scenes/main.tscn            root scene: Main + three draw layers
+scripts/main.gd             boot, frame driver, mouse state, screenshots
+scripts/autoload/           Events, ArtLibrary, Audio, SaveGame, UITheme,
+                            InputSetup, Debug
+scripts/art/                PixelSurface (CPU RGBA rasterizer), CanvasPainter,
+                            ArtBuilder (all procedural art), BitmapFont
+scripts/core/               Game (state machine), GameWorld, Dog, Enemy,
+                            Enemies, Tower, Towers, WaveRunner, Particles,
+                            WorldLayout, EnemyData, TowerData
+scripts/ui/                 WorldView, LightView, FxView (HUD/menus/screens)
+scripts/fx/light_map.gd     darkness mask with radial light holes
+tests/                      headless test scene
 ```
+
+### Rendering
+
+The original drew straight to a Canvas2D context. Two equivalents replace it:
+
+- **`PixelSurface`** — an RGBA8 byte-buffer rasterizer with the same primitives, transform stack and alpha blending. Used for one-time bakes (world background, sprites, icons).
+- **`CanvasPainter`** — the same API, but commands go to a `CanvasItem` during `_draw()`. Used for animated props (fire, tent, pads, towers, nodes), so they keep their exact frame-by-frame animation without baking hundreds of textures.
+
+The screen is split into three draw layers to keep ordering and texture filtering correct:
+
+1. **WorldView** — shaken world layer: background, pads, y-sorted actors.
+2. **LightView** — darkness mask, warm fire glows and watching eyes.
+3. **FxView** — projectiles, particles, floaters, HUD, menus and screens.
+
+### Lighting
+
+The web build painted a dark rectangle then erased radial gradients with `destination-out`. The port builds the equivalent alpha mask on a 160×90 CPU buffer (`LightMap`) and draws it back over the world with bilinear filtering — same shape, same falloff, no shaders.
+
+### Text
+
+The 5×7 bitmap font is ported glyph-for-glyph. Glyphs are baked into tiny white textures and drawn with `modulate`, which keeps text crisp at any scale and works from both Controls and custom `_draw` code. (Godot's built-in font system has no public runtime character-to-glyph API, so a custom renderer is the direct analogue.)
+
+### Audio
+
+`Audio` synthesises everything in memory as `AudioStreamWAV`:
+
+- SFX from the original note tables, noise bursts and envelopes,
+- a looped four-chord ambient pad with randomised plucks,
+- a filtered wind bed and cricket chirps,
+- master mute through `AudioServer`.
+
+### Save data
+
+The best night survived is stored in `user://emberfang.cfg` (the web build used `localStorage`).
 
 ### Debugging
 
-`window.__game` exposes the running `Game` instance in the browser console. Useful for testing:
+`Debug` replaces `window.__game`. `Debug.game` exposes the live `Game` instance, and CLI flags after `--` help with verification:
 
-```js
-__game.startRun();
-__game.beginDusk();
-__game.beginNight();
-__game.nightCleared();
-__game.finishDawn();
-__game.resources.wood = 999;
+```bash
+# start immediately, build a tower, capture a frame, quit
+godot --path . -- --auto-start --resources=999 --build=brazier \
+  --phase=night --capture=/tmp/shot.png --frames=60
 ```
+
+Supported flags: `--auto-start`, `--phase=title|night|dawn|win|gameover`, `--day=N`, `--build=arrow|bramble|brazier`, `--resources=N`, `--open-menu=pad|camp`, `--paused`, `--capture=PATH`, `--frames=N`, `--keep-open`.
+
+### Parity notes
+
+The game logic is a direct port: same constants, stat tables, wave composition, costs, timings and steering. Intentional deviations are limited to engine-level details:
+
+- lighting uses a CPU alpha mask instead of Canvas2D compositing (visually equivalent),
+- the background's subpixel grass speckles are snapped to whole pixels; prop and tree placement is identical,
+- the clickable title/end screens use Godot's input loop rather than DOM events,
+- the OS pointer is hidden and a pixel crosshair is drawn, matching `cursor: none`,
+- debug hooks live on an autoload instead of `window.__game`.
 
 ## Credits
 

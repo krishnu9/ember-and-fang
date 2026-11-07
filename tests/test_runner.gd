@@ -1,0 +1,465 @@
+extends Node
+## Headless parity smoke tests for the Godot port.
+##
+##   Godot --headless --path . res://tests/test_runner.tscn
+##
+## Exits non-zero if any check fails, so it can gate a merge in CI.
+
+var checks: int = 0
+var failures: int = 0
+
+
+func _ready() -> void:
+	print("== Ember & Fang Godot parity tests ==")
+	_test_art()
+	_test_world()
+	_test_font_and_rng()
+	_test_movement_and_gather()
+	_test_menus()
+	_test_combat()
+	_test_waves_and_flow()
+	_test_abilities_and_status()
+	_test_save_and_particles()
+	_test_collision()
+	_test_visual_helpers()
+	await _test_long_run()
+	print("")
+	print("%d checks, %d failures" % [checks, failures])
+	get_tree().quit(0 if failures == 0 else 1)
+
+
+func check(condition: bool, label: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		print("FAIL: ", label)
+
+
+func _test_art() -> void:
+	print("- art")
+	check(ArtLibrary.dog_idle != null, "dog idle texture")
+	check(ArtLibrary.dog_idle.get_size() == Vector2(16, 16), "dog is 16x16")
+	check(ArtLibrary.spiders.has("boss"), "boss spider palette")
+	var crawler: Texture2D = ArtLibrary.spider("crawler", 0)
+	check(crawler.get_size() == Vector2(12, 10), "crawler is 12x10")
+	check(ArtLibrary.icons.size() == 16, "16 icons baked")
+	check(ArtLibrary.icons.has("moon"), "moon icon")
+
+
+func _test_world() -> void:
+	print("- world")
+	var w := GameWorld.create(11)
+	check(w.bg.get_size() == Vector2(480, 270), "world bg 480x270")
+	check(w.nodes.size() == 20, "20 resource nodes")
+	check(w.pads.size() == 7, "7 build pads")
+	check(w.critters.size() == 3, "3 critters")
+	check(w.colliders.size() == 18, "18 colliders")
+	check(w.lanes.size() == 4, "4 lanes")
+	check(w.gates.size() == 4, "4 gates")
+	check(w.tent.hp == 130.0, "tent hp 130")
+	var wood = w.nodes[0]
+	check(wood.type == "wood" and wood.charges == 4, "wood node 4 charges")
+	check(w.pads[0].tower == null, "pads start empty")
+
+
+func _test_font_and_rng() -> void:
+	print("- font and rng")
+	check(BitmapFont.text_width("ABC") == 17, "font width ABC")
+	check(BitmapFont.text_width("AB\nCD") == 11, "font multiline width")
+	check(BitmapFont.normalize("a—b") == "A-B", "font unicode mapping")
+	var rng := Rng32.new(11)
+	var a := rng.next_float()
+	var b := rng.next_float()
+	var c := rng.next_float()
+	check(absf(a - 0.511587048648) < 1e-9, "mulberry32 value 1")
+	check(absf(b - 0.529946408235) < 1e-9, "mulberry32 value 2")
+	check(absf(c - 0.608118564123) < 1e-9, "mulberry32 value 3")
+
+
+func _test_movement_and_gather() -> void:
+	print("- movement and gathering")
+	var game := Game.new()
+	check(game.phase == "title", "starts on title")
+	game.start_run()
+	check(game.phase == "day" and game.day == 1, "start_run begins day 1")
+	check(game.resources["wood"] == 8, "starting wood")
+	check(game.world.pads.size() == 7, "run has pads")
+
+	var x0: float = game.dog.x
+	Input.action_press("move_right")
+	for _i in range(30):
+		game.update(1.0 / 60.0)
+	Input.action_release("move_right")
+	check(game.dog.x > x0 + 20.0, "dog moves right")
+
+	var node = game.world.nodes[0]
+	game.dog.x = node.x
+	game.dog.y = node.y - 4.0
+	var wood_before: int = game.resources["wood"]
+	Input.action_press("interact")
+	for _i in range(80):
+		game.update(1.0 / 60.0)
+	Input.action_release("interact")
+	check(node.charges < node.maxCharges, "wood node consumed a charge")
+	check(game.resources["wood"] > wood_before, "harvesting granted wood")
+	check(game.stats["gathered"] > 0, "gather stat tracked")
+
+
+func _test_menus() -> void:
+	print("- menus and towers")
+	var game := Game.new()
+	game.start_run()
+	game.resources = {"wood": 200, "stone": 200, "berries": 5, "herbs": 200}
+	var pad = game.world.pads[0]
+	game.dog.x = pad.x
+	game.dog.y = pad.y
+
+	Input.action_press("interact")
+	game.update(1.0 / 60.0)
+	Input.action_release("interact")
+	check(game.menu != null, "pad menu opened with E")
+	check(game.menu["options"].size() == 3, "3 build options")
+
+	game.execute_menu_option(0)
+	check(pad.tower != null, "arrow tower built")
+	check(pad.tower.type == "arrow" and pad.tower.level == 1, "tower starts level 1")
+	check(game.stats["towersBuilt"] == 1, "build stat tracked")
+	check(game.menu == null, "menu closes after build")
+
+	var wood_after_build: int = game.resources["wood"]
+	game.open_pad_menu(pad)
+	check(game.menu["options"].size() == 2, "upgrade + salvage options")
+	game.execute_menu_option(0)
+	check(pad.tower.level == 2, "tower upgraded to level 2")
+	check(pad.tower.hp == 105.0, "upgrade fully repairs")
+	check(game.resources["wood"] < wood_after_build, "upgrade costs wood")
+
+	game.open_pad_menu(pad)
+	var refund_wood: int = game.resources["wood"]
+	game.execute_menu_option(1)
+	check(pad.tower == null, "tower salvaged")
+	check(game.resources["wood"] > refund_wood, "salvage refunds materials")
+
+	# The menu closures must capture the right tower type inside the loop.
+	game.open_pad_menu(pad)
+	game.execute_menu_option(1)
+	check(pad.tower != null and pad.tower.type == "bramble", "bramble built from option 2")
+	game.open_pad_menu(pad)
+	game.execute_menu_option(1)
+	check(pad.tower == null, "bramble salvaged")
+	game.open_pad_menu(pad)
+	game.execute_menu_option(2)
+	check(pad.tower != null and pad.tower.type == "brazier", "brazier built from option 3")
+	game.open_pad_menu(pad)
+	game.execute_menu_option(1)
+	check(pad.tower == null, "brazier salvaged")
+
+	game.open_camp_menu()
+	check(game.menu != null and game.menu["options"].size() == 4, "camp options")
+	game.execute_menu_option(0)
+	check(game.upgrades["tent"] == 1, "tent reinforced")
+	check(game.world.tent.maxHp == 170.0, "tent max hp +40")
+
+	game.menu = null
+	game.open_camp_menu()
+	game.execute_menu_option(1)
+	check(game.upgrades["weapon"] == 1, "weapon sharpened")
+	game.menu = null
+
+
+func _test_combat() -> void:
+	print("- combat")
+	var game := Game.new()
+	game.start_run()
+	game.mouse["inside"] = false
+	game.dog.facing = 1
+	game.dog.aim = 0.0
+
+	var e := Enemies.create(game, "crawler", 0, game.dog.x + 10.0, game.dog.y)
+	game.enemies.append(e)
+	var hp0: float = e.hp
+	game.dog.try_bite(game)
+	check(e.hp < hp0, "bite damages enemy")
+	check(e.knockX != 0.0 or e.knockY != 0.0, "bite applies knockback")
+
+	var kills0: int = game.stats["kills"]
+	Enemies.damage(game, e, 999.0, {"silent": true})
+	check(e.dead, "lethal damage kills")
+	check(game.stats["kills"] == kills0 + 1, "kill stat tracked")
+	Enemies.update(game, 1.0 / 60.0)
+	check(not game.enemies.has(e), "dead enemies are culled")
+
+	# Tower firing.
+	var pad = game.world.pads[2]
+	Towers.create(game, "arrow", pad)
+	var target := Enemies.create(game, "crawler", 0, pad.x, pad.y - 10.0)
+	game.enemies.append(target)
+	var target_hp: float = target.hp
+	Towers.update(game, 0.3)
+	check(game.projectiles.size() > 0, "arrow tower fired")
+	for _i in range(40):
+		Towers.update_projectiles(game, 0.02)
+		if target.hp < target_hp:
+			break
+	check(target.hp < target_hp, "projectile hit the target")
+
+	# Bramble slows.
+	var pad2 = game.world.pads[3]
+	Towers.create(game, "bramble", pad2)
+	var slowed := Enemies.create(game, "crawler", 0, pad2.x + 5.0, pad2.y)
+	game.enemies.append(slowed)
+	Towers.update(game, 0.5)
+	check(slowed.slowTimer > 0.0, "bramble applies slow")
+	check(slowed.hp < slowed.maxHp, "bramble deals damage")
+
+	# Enemy scaling.
+	var day3 := Game.new()
+	day3.start_run()
+	day3.day = 3
+	var scaled := Enemies.create(day3, "crawler", 0, 100, 100)
+	check(absf(scaled.hp - 30.0 * pow(1.16, 2.0)) < 0.01, "enemy hp scales with night")
+
+
+func _test_waves_and_flow() -> void:
+	print("- waves and day flow")
+	var game := Game.new()
+	game.start_run()
+	game.phase = "night"
+	game.waveRunner = WaveRunner.new(1)
+	var wr: WaveRunner = game.waveRunner
+	check(wr.total_waves() == 3, "3 waves per night")
+	wr.update(game, 4.0)
+	check(wr.state == "spawning", "first wave starts")
+	check(wr.queue.size() == 4, "night 1 wave 1 has 4 crawlers")
+	wr.update(game, 1.0)
+	check(game.enemies.size() == 1, "wave spawns enemies")
+
+	game.enemies.clear()
+	wr.queue.clear()
+	wr.state = "waiting"
+	wr.timer = 0.0
+	wr.waveIndex = wr.waves.size()
+	wr.update(game, 0.1)
+	check(wr.done, "wave runner finishes")
+	check(game.phase == "dawn", "night cleared moves to dawn")
+	check(game.resources["wood"] >= 8 + 2, "sunrise salvage paid")
+
+	game.phaseTime = 0.0
+	game.update(1.0 / 60.0)
+	check(game.day == 2 and game.phase == "day", "dawn advances to day 2")
+	var all_full := true
+	for node in game.world.nodes:
+		if node.charges != node.maxCharges:
+			all_full = false
+	check(all_full, "resources regrow each day")
+
+	# Victory at day 5.
+	game.day = 5
+	game.phase = "night"
+	game.night_cleared()
+	check(game.victoryPending, "day 5 sets victory pending")
+	game.phaseTime = 0.0
+	game.update(1.0 / 60.0)
+	check(game.phase == "win", "dawn after day 5 wins")
+	check(SaveGame.best >= 5, "win records best night")
+
+	# Defeat.
+	game.phase = "day"
+	game.damage_tent(999.0)
+	check(game.phase == "gameover", "tent destruction is game over")
+
+	# Dusk -> night transition.
+	var dusk := Game.new()
+	dusk.start_run()
+	dusk.begin_dusk()
+	check(dusk.phase == "dusk", "dusk begins")
+	dusk.phaseTime = 0.0
+	dusk.update(1.0 / 60.0)
+	check(dusk.phase == "night", "dusk turns into night")
+	check(dusk.waveRunner != null, "night creates a wave runner")
+
+
+func _test_abilities_and_status() -> void:
+	print("- abilities and status")
+	var game := Game.new()
+	game.start_run()
+	game.phase = "night"
+	game.mouse["inside"] = false
+	game.dog.facing = 1
+
+	# Bark stuns and knocks back.
+	var e := Enemies.create(game, "crawler", 0, game.dog.x + 20.0, game.dog.y)
+	game.enemies.append(e)
+	game.dog.try_bark(game)
+	check(game.dog.barkCd == 10.5, "bark cooldown")
+	check(e.stun > 0.0, "bark stuns")
+	check(e.hp < e.maxHp, "bark damages")
+
+	# Berry heal.
+	game.dog.hp = 50.0
+	game.resources["berries"] = 2
+	game.dog.healCd = 0.0
+	game.dog.eat_berry(game)
+	check(game.resources["berries"] == 1, "berry consumed")
+	check(game.dog.hp == 70.0, "berry heals 20")
+
+	# Dash grants invulnerability and a cooldown.
+	game.dog.try_dash(game, Vector2.RIGHT)
+	check(game.dog.dashCd == 3.4, "dash cooldown")
+	check(game.dog.invuln >= 0.38, "dash grants i-frames")
+	check(game.stats["dashes"] == 1, "dash stat tracked")
+	game.dog.dashHits.clear()
+	var hp_before: float = e.hp
+	game.dog.x = e.x - 5.0
+	game.dog.y = e.y
+	game.dog.update(game, 1.0 / 60.0)
+	check(e.hp < hp_before, "dash damages enemies it passes through")
+
+	# Boss summons its brood.
+	game.enemies.clear()
+	var boss := Enemies.create(game, "boss", 0, game.dog.x + 4.0, game.dog.y)
+	boss.spawnGrace = 0.0
+	boss.specialCd = 0.0
+	boss.attackCd = 999.0
+	game.enemies.append(boss)
+	var before: int = game.enemies.size()
+	Enemies.update(game, 1.0 / 60.0)
+	check(game.enemies.size() >= before + 2, "boss summons brood")
+
+	# Knock out and limp back to the fire.
+	var g2 := Game.new()
+	g2.start_run()
+	g2.dog.invuln = 0.0
+	g2.dog.hurt(g2, 999.0)
+	check(g2.dog.ko > 0.0, "dog is knocked out")
+	check(not g2.dog.alive, "knocked out dog is not alive")
+	g2.dog.ko = 0.01
+	g2.update(1.0 / 60.0)
+	check(g2.dog.alive, "dog revives after KO timer")
+	check(g2.dog.hp > 0.0, "revived dog has health")
+	check(g2.dog.x == g2.world.tent.x + 12.0, "revives beside the tent")
+
+
+func _test_save_and_particles() -> void:
+	print("- save and particles")
+	SaveGame.save_best(4)
+	check(SaveGame.best >= 4, "best night stored")
+	var cfg := ConfigFile.new()
+	check(cfg.load(SaveGame.PATH) == OK, "save file readable")
+	check(int(cfg.get_value("progress", "best", 0)) >= 4, "best night persisted")
+
+	var game := Game.new()
+	game.start_run()
+	Particles.spawn_particles(game, 100, 100, 5, {"life": 0.2, "lifeVar": 0.0})
+	check(game.particles.size() == 5, "particles spawned")
+	Particles.update(game, 0.1)
+	check(game.particles.size() == 5, "particles still alive")
+	Particles.update(game, 0.2)
+	check(game.particles.size() == 0, "particles expire")
+
+	Particles.spawn_text(game, "HI", 100, 100, Palette.C["cream"], {"life": 0.2})
+	Particles.update(game, 0.3)
+	check(game.floaters.size() == 0, "floaters expire")
+
+	game.resources["berries"] = 0
+	game.pickups.append({"kind": "berry", "x": game.dog.x, "y": game.dog.y, "life": 5.0})
+	game.update_pickups(1.0 / 60.0)
+	check(game.resources["berries"] == 1, "pickup collected")
+	check(game.pickups.size() == 0, "pickup removed")
+
+
+func _test_collision() -> void:
+	print("- collision")
+	var dog := Dog.new(100, 50)
+	var colliders := [{"kind": "rect", "x": 110.0, "y": 40.0, "w": 20.0, "h": 20.0}]
+	Util.move_circle(dog, 10.0, 0.0, colliders, WorldLayout.BOUNDS)
+	check(dog.x == 100.0, "rect blocks horizontal movement")
+	Util.move_circle(dog, 0.0, -20.0, [], WorldLayout.BOUNDS)
+	check(dog.y == 31.5, "bounds clamp movement")
+	check(Util.circle_rect(105, 50, 5, 110, 40, 20, 20) == false, "circle_rect no overlap")
+	check(Util.circle_rect(112, 50, 5, 110, 40, 20, 20) == true, "circle_rect overlaps")
+
+
+func _test_long_run() -> void:
+	print("- long run")
+	# Tests share one engine frame; make sure a just-pressed interact from an
+	# earlier test cannot pop a menu on the first simulated frame.
+	for action in ["interact", "bite", "dash", "bark", "eat", "move_left", "move_right", "move_up", "move_down"]:
+		Input.action_release(action)
+	await get_tree().process_frame
+	var game := Game.new()
+	game.start_run()
+	game.input_enabled = false
+	game.resources = {"wood": 9999, "stone": 9999, "berries": 99, "herbs": 9999}
+	var types := ["arrow", "bramble", "brazier"]
+	for i in range(game.world.pads.size()):
+		Towers.create(game, types[i % 3], game.world.pads[i])
+	game.dog.maxHp = 2000.0
+	game.dog.hp = 2000.0
+	game.world.tent.maxHp = 5000.0
+	game.world.tent.hp = 5000.0
+	game.phaseTime = 0.5
+
+	var stable := true
+	var saw_night := false
+	var saw_dawn := false
+	for i in range(9000):
+		game.update(1.0 / 60.0)
+		if game.phase == "night":
+			saw_night = true
+		if game.phase == "dawn":
+			saw_dawn = true
+		if i % 600 == 0:
+			if not is_finite(game.dog.x) or not is_finite(game.dog.y):
+				stable = false
+			for e in game.enemies:
+				if not is_finite(e.x) or not is_finite(e.y) or not is_finite(e.hp):
+					stable = false
+			if game.phase == "gameover" or game.phase == "win":
+				break
+			# Speed up each new day so the test covers multiple cycles.
+			if game.phase == "day" and game.phaseTime > 2.0:
+				game.phaseTime = 2.0
+
+	check(stable, "simulation state stays finite")
+	check(saw_night, "simulation reached night")
+	check(saw_dawn, "simulation survived to dawn")
+	check(game.day >= 2, "simulation advanced to another day")
+
+
+func _test_visual_helpers() -> void:
+	print("- visual helpers")
+	var glow := ArtLibrary.glow()
+	check(glow != null and glow.get_size() == Vector2(96, 96), "glow mask baked")
+	var vig := ArtLibrary.vignette()
+	check(vig != null and vig.get_size() == Vector2(480, 270), "vignette baked")
+
+	var lm := LightMap.new()
+	lm.build(0.8, [[240.0, 135.0, 92.0, 0.98]])
+	var img: Image = lm._img
+	var center: float = img.get_pixel(80, 45).a
+	var corner: float = img.get_pixel(2, 2).a
+	check(center < corner, "light hole reduces darkness")
+	check(absf(corner - 0.8) < 0.02, "mask base darkness")
+
+	var a := ArtLibrary.art.build_world_surface(7)
+	var b := ArtLibrary.art.build_world_surface(7)
+	check(a.data == b.data, "world bake is deterministic")
+
+	Audio.sfx("bite")
+	Audio.sfx("explode")
+	Audio.sfx("cricket")
+	check(Audio._sfx_cache.has("bite"), "bite sfx synthesised")
+	check(Audio._build_sfx("cricket") != null, "cricket sfx synthesised")
+	var bite: AudioStreamWAV = Audio._sfx_cache["bite"]
+	var non_silent := false
+	for byte in bite.data:
+		if byte != 0:
+			non_silent = true
+			break
+	check(non_silent, "sfx buffer is not silent")
+	check(Audio._music != null, "ambient music stream built")
+	Audio.set_muted(true)
+	check(AudioServer.is_bus_mute(0), "master bus mutes")
+	Audio.set_muted(false)
+	check(not AudioServer.is_bus_mute(0), "master bus unmutes")

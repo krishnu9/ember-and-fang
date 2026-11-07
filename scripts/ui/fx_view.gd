@@ -1,0 +1,517 @@
+class_name FxView
+extends Node2D
+## Everything drawn above the lighting: projectiles, particles, floaters and
+## the whole HUD/menu/title UI layer (game.js render tail + ui.js).
+
+var game: Game
+
+var _art: ArtBuilder
+var _painter: CanvasPainter
+
+const PANEL := Color(15.0 / 255.0, 12.0 / 255.0, 22.0 / 255.0, 0.82)
+const PANEL_SOLID := Color(18.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.94)
+const BORDER := Color("4a3550")
+const BORDER_LIGHT := Color("6b4d6e")
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_art = ArtLibrary.art
+	_painter = CanvasPainter.new(self)
+
+
+func _draw() -> void:
+	if game == null:
+		return
+	_draw_projectiles()
+	_draw_particles()
+
+	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
+	if in_play:
+		_draw_hud()
+		if game.menu != null:
+			_draw_menu()
+		if game.paused:
+			_draw_pause()
+	elif game.phase == "title":
+		_draw_title()
+	elif game.phase == "gameover":
+		_draw_end_screen(false)
+	elif game.phase == "win":
+		_draw_end_screen(true)
+
+	_draw_cursor()
+
+	# CRT scanlines, matching the web build's CSS overlay.
+	for y in range(0, 270, 3):
+		draw_rect(Rect2(0, y, 480, 1), Color(0, 0, 0, 0.032))
+
+
+# --------------------------------------------------------------------------
+# Projectiles and particles
+# --------------------------------------------------------------------------
+
+func _draw_projectiles() -> void:
+	for p in game.projectiles:
+		if p["kind"] == "arrow":
+			_painter.push()
+			_painter.translate(p["x"], p["y"])
+			_painter.rotate(p["angle"])
+			_art.draw_projectile_arrow(_painter)
+			_painter.pop()
+		else:
+			_painter.push()
+			_painter.translate(p["x"], p["y"])
+			_art.draw_fireball(_painter, game.time)
+			_painter.pop()
+
+
+func _draw_particles() -> void:
+	for p in game.particles:
+		var a: float = maxf(0.0, p["life"] / p["maxLife"])
+		match p["type"]:
+			"ring":
+				_painter.alpha = a * 0.8
+				var steps: int = maxi(16, int(floor(p["radius"] * 2.5)))
+				for i in range(steps):
+					var ang := (float(i) / steps) * Util.TAU
+					_painter.px(roundf(p["x"] + cos(ang) * p["radius"]),
+						roundf(p["y"] + sin(ang) * p["radius"] * 0.85), 1, 1, p["color"])
+				_painter.alpha = 1.0
+			"slash":
+				_painter.alpha = a
+				var radius := 16.0
+				for i in range(-5, 6):
+					var ang: float = p["angle"] + i * 0.13
+					var r := radius + absf(float(i)) * 0.8
+					_painter.px(roundf(p["x"] + cos(ang) * r), roundf(p["y"] + sin(ang) * r),
+						2 if i == 0 else 1, 2 if i == 0 else 1, p["color"])
+				_painter.alpha = 1.0
+			"firefly":
+				_painter.alpha = a * 0.25
+				_painter.circle(p["x"], p["y"], 3, Palette.C["tealGlow"])
+				_painter.alpha = a * 0.8
+				_painter.px(p["x"], p["y"], 1, 1, Palette.C["ember"])
+				_painter.alpha = 1.0
+			"mote":
+				_painter.alpha = a * 0.3
+				_painter.circle(p["x"], p["y"], p["size"] + 1.0, p["color"])
+				_painter.alpha = a * 0.9
+				_painter.px(p["x"], p["y"], p["size"], p["size"], p["color"])
+				_painter.alpha = 1.0
+			"dust":
+				_painter.alpha = a * 0.35
+				_painter.circle(p["x"], p["y"], p["size"] + 1.0, p["color"])
+				_painter.alpha = 1.0
+			"ember":
+				_painter.alpha = a
+				_painter.px(roundf(p["x"]), roundf(p["y"]), p["size"], p["size"], p["color"])
+				_painter.alpha = a * 0.3
+				_painter.circle(p["x"], p["y"], 2, Palette.C["orange"])
+				_painter.alpha = 1.0
+			_:
+				_painter.alpha = a
+				_painter.px(roundf(p["x"]), roundf(p["y"]), p["size"], p["size"], p["color"])
+				_painter.alpha = 1.0
+
+	for f in game.floaters:
+		var a: float = minf(1.0, (f["life"] / f["maxLife"]) * 2.0)
+		var col: Color = f["color"]
+		col.a *= a
+		var shadow := Color(23.0 / 255.0, 18.0 / 255.0, 33.0 / 255.0, a)
+		BitmapFont.draw_text(self, f["text"], f["x"], f["y"], col, {
+			"scale": int(f["scale"]),
+			"align": "center",
+			"shadow": shadow,
+		})
+
+
+# --------------------------------------------------------------------------
+# UI primitives
+# --------------------------------------------------------------------------
+
+func _panel(x: float, y: float, w: float, h: float, opts: Dictionary = {}) -> void:
+	x = roundf(x)
+	y = roundf(y)
+	draw_rect(Rect2(x, y, w, h), opts.get("border", BORDER))
+	draw_rect(Rect2(x + 1, y + 1, w - 2, h - 2), opts.get("fill", PANEL))
+	if opts.get("highlight", true):
+		draw_rect(Rect2(x + 1, y + 1, w - 2, 1), Color(1, 0.941, 0.824, 0.06))
+	if opts.get("strong", false):
+		var gold2: Color = Palette.C["gold2"]
+		_painter.px(x, y, 3, 1, gold2)
+		_painter.px(x, y, 1, 3, gold2)
+		_painter.px(x + w - 3, y + h - 1, 3, 1, gold2)
+		_painter.px(x + w - 1, y + h - 3, 1, 3, gold2)
+
+
+func _draw_bar(x: float, y: float, w: float, h: float, pct: float, color: Color, opts: Dictionary = {}) -> void:
+	draw_rect(Rect2(x - 1, y - 1, w + 2, h + 2), Palette.C["ink"])
+	draw_rect(Rect2(x, y, w, h), opts.get("bg", Color("2a2030")))
+	var fill := clampf(pct, 0.0, 1.0)
+	var fw := roundf(w * fill)
+	if fw > 0.0:
+		draw_rect(Rect2(x, y, fw, h), color)
+		draw_rect(Rect2(x, y, fw, 1), Color(1, 1, 1, 0.22))
+	var i := 12
+	while i < int(w):
+		draw_rect(Rect2(x + i, y, 1, h), Color(0, 0, 0, 0.25))
+		i += 12
+
+
+func _text(str: String, x: float, y: float, color: Color, scale_val: int = 1, align: String = "left", shadow = null) -> void:
+	var opts := {"scale": scale_val, "align": align}
+	if shadow != null:
+		opts["shadow"] = shadow
+	BitmapFont.draw_text(self, str, x, y, color, opts)
+
+
+func _icon(name: String, x: float, y: float, scale_val: int = 1) -> void:
+	var tex: Texture2D = ArtLibrary.icons.get(name)
+	if tex == null:
+		return
+	draw_texture_rect(tex, Rect2(roundf(x), roundf(y), 7.0 * scale_val, 7.0 * scale_val), false)
+
+
+func _time_string(seconds: float) -> String:
+	return Util.time_string(seconds)
+
+
+# --------------------------------------------------------------------------
+# HUD
+# --------------------------------------------------------------------------
+
+func _draw_hud() -> void:
+	var dog = game.dog
+	var tent = game.world.tent
+	var phase: String = game.phase
+
+	# ---- Left: dog + tent ----
+	_panel(6, 6, 158, 38)
+	_icon("paw", 11, 10)
+	_text("SIR PIP", 22, 11, Palette.C["cream"])
+	var max_hp: float = dog.effective_max_hp(game)
+	var hp_pct: float = dog.hp / max_hp
+	var hp_color: Color = Palette.C["green4"] if hp_pct > 0.55 else (Palette.C["gold"] if hp_pct > 0.28 else Palette.C["red"])
+	_text("%d/%d" % [ceili(dog.hp), roundi(max_hp)], 157, 11,
+		Palette.C["eye"] if dog.ko > 0.0 else Palette.C["cream2"], 1, "right")
+	_draw_bar(11, 20, 145, 4, hp_pct, Palette.C["red2"] if dog.ko > 0.0 else hp_color)
+	_icon("bag", 11, 29)
+	_text("TENT", 22, 30, Palette.C["cream3"])
+	_draw_bar(52, 32, 104, 3, tent.hp / tent.maxHp,
+		Palette.C["gold"] if tent.hp / tent.maxHp > 0.4 else Palette.C["red"])
+
+	# ---- Center: phase ----
+	_panel(170, 6, 140, 38)
+	var is_night := phase == "night"
+	_icon("moon" if is_night else "sun", 176, 11)
+	var label := "DAY"
+	var sub := _time_string(game.phaseTime)
+	if phase == "dusk":
+		label = "DUSK"
+		sub = "THE TREES STIR"
+	elif phase == "night":
+		label = "NIGHT %d" % game.day
+		var wr = game.waveRunner
+		sub = "WAVE %d/%d" % [wr.wave_number(), wr.total_waves()] if wr != null else "DEFEND"
+	elif phase == "dawn":
+		label = "SUNRISE"
+		sub = "YOU SURVIVED"
+	elif phase == "win":
+		label = "DAWN"
+		sub = "RESCUED"
+	_text(label, 188, 11, Palette.C["blue4"] if is_night else Palette.C["gold"])
+	_text(sub, 303, 11, Palette.C["cream2"], 1, "right")
+	if phase == "day":
+		_draw_bar(177, 23, 126, 4, game.phaseTime / game.dayLength, Palette.C["gold"])
+		_draw_bar(177, 30, 126, 2, game.night_progress(), Palette.C["purple3"])
+	elif phase == "night":
+		var wr = game.waveRunner
+		var total: int = (wr.queue.size() + game.enemies.size()) if wr != null else 0
+		_draw_bar(177, 23, 126, 4, game.night_progress(), Palette.C["purple4"])
+		_text("NEXT WAVE INCOMING" if wr != null and wr.state == "intermission" else "%d SPIDERS LEFT" % total,
+			177, 31, Palette.C["cream3"])
+	elif phase == "dusk":
+		_draw_bar(177, 23, 126, 4, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
+	else:
+		_draw_bar(177, 23, 126, 4, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
+
+	# ---- Right: resources ----
+	_panel(314, 6, 160, 26)
+	var res: Dictionary = game.resources
+	var kinds := ["wood", "stone", "berries", "herbs"]
+	for i in range(kinds.size()):
+		var x := 320 + i * 38
+		_icon(kinds[i], x, 12)
+		_text(str(int(res[kinds[i]])), x + 10, 13, Palette.C["cream"])
+
+	# ---- Bottom-left: abilities ----
+	var abilities := [
+		{"icon": "sword", "key": "LMB", "cd": 0.0, "max": 1.0, "label": "BITE"},
+		{"icon": "paw", "key": "SPC", "cd": dog.dashCd, "max": 3.4, "label": "DASH"},
+		{"icon": "fire", "key": "Q", "cd": dog.barkCd, "max": 10.5, "label": "BARK"},
+		{"icon": "berries", "key": "R", "cd": 0.0, "max": 1.0, "label": "EAT"},
+	]
+	var bx := 6.0
+	var by := 238.0
+	_panel(bx, by, 230, 26)
+	for i in range(abilities.size()):
+		var ab: Dictionary = abilities[i]
+		var x := bx + 6.0 + i * 55.0
+		var ready: bool = ab["cd"] <= 0.0
+		draw_rect(Rect2(x, by + 4, 18, 18), Palette.C["ink2"])
+		_painter.px(x, by + 4, 18, 1, Palette.C["gold2"] if ready else Palette.C["ink3"])
+		_icon(ab["icon"], x + 6, by + 9)
+		if not ready:
+			var frac: float = minf(1.0, ab["cd"] / ab["max"])
+			draw_rect(Rect2(x, by + 4, 18, ceilf(18.0 * frac)), Color(0, 0, 0, 0.64))
+			_text(str(ceili(ab["cd"])), x + 9, by + 9, Palette.C["cream2"], 1, "center")
+		var dim: bool = i == 3 and res["berries"] <= 0
+		_text(ab["label"], x + 22, by + 6, Palette.C["cream2"] if ready and not dim else Palette.C["cream3"])
+		_text(ab["key"], x + 22, by + 15, Palette.C["gold"] if ready and not dim else Palette.C["cream3"])
+		if i == 3:
+			_text("x%d" % int(res["berries"]), x + 42, by + 6,
+				Palette.C["red2"] if dim else Palette.C["gold"])
+		if i < 3:
+			_painter.px(x + 50, by + 5, 1, 15, Palette.C["ink3"])
+
+	# ---- Bottom-right hint ----
+	var hint := ""
+	if phase == "day":
+		hint = _day_hint()
+	elif phase == "night":
+		hint = "STOP THEM BEFORE THE TENT"
+	if hint != "":
+		_text(hint, 470, 252, Color(244.0 / 255.0, 227.0 / 255.0, 193.0 / 255.0, 0.55), 1, "right")
+
+	# ---- Interaction prompt ----
+	if game.prompt != null:
+		var w: float = maxf(90.0, BitmapFont.text_width(game.prompt["text"], 1) + 26.0)
+		var x: float = 240.0 - w / 2.0
+		_panel(x, 216, w, 17, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.88)})
+		_text(game.prompt["text"], 240, 221, game.prompt["color"], 1, "center")
+		if game.gatherProgress > 0.0:
+			_draw_bar(x + 8, 229, w - 16, 2, game.gatherProgress, Palette.C["gold"])
+
+	# ---- Toasts ----
+	var start: int = maxi(0, game.toasts.size() - 3)
+	var shown: Array = game.toasts.slice(start)
+	for i in range(shown.size()):
+		var toast: Dictionary = shown[i]
+		var a: float = minf(1.0, minf(toast["life"] * 2.0, (toast["maxLife"] - toast["life"]) * 4.0 + 0.2))
+		var tw: int = BitmapFont.text_width(toast["text"], 1)
+		var tx: float = 240.0 - tw / 2.0
+		var ty: float = 206.0 - (shown.size() - 1 - i) * 13.0
+		draw_rect(Rect2(tx - 6, ty - 3, tw + 12, 13), Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.7 * a))
+		var col: Color = toast["color"]
+		col.a *= a
+		var shadow := Color(0, 0, 0, a)
+		_text(toast["text"], 240, ty, col, 1, "center", shadow)
+
+	# ---- Banner ----
+	if game.banner != null and game.banner["life"] > 0.0:
+		var b: Dictionary = game.banner
+		var fade_in: float = minf(1.0, (b["maxLife"] - b["life"]) * 3.0)
+		var fade_out: float = minf(1.0, b["life"] * 2.2)
+		var a: float = minf(fade_in, fade_out)
+		draw_rect(Rect2(0, 86, 480, 46), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
+		var gold_line := Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.6 * a)
+		draw_rect(Rect2(120, 86, 240, 1), gold_line)
+		draw_rect(Rect2(120, 131, 240, 1), gold_line)
+		var title_col: Color = Palette.C["gold"]
+		title_col.a = a
+		var sub_col: Color = Palette.C["cream2"]
+		sub_col.a = a
+		var sh := Color(0, 0, 0, a)
+		_text(b["title"], 240, 94, title_col, 2, "center", sh)
+		_text(b["sub"], 240, 118, sub_col, 1, "center", sh)
+
+	# ---- Night wave pips ----
+	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
+		var wr = game.waveRunner
+		var total_waves: int = wr.total_waves()
+		for i in range(total_waves):
+			var active: bool = i < wr.wave_number()
+			var x: float = 240.0 - (total_waves * 9.0) / 2.0 + i * 9.0
+			draw_rect(Rect2(roundf(x), 47, 6, 3), Palette.C["purple4"] if active else Palette.C["ink3"])
+
+
+func _day_hint() -> String:
+	if game.day == 1 and not game.hints.get("gathered", false):
+		return "HOLD E TO GATHER"
+	if game.phaseTime < 12.0:
+		return "NIGHTFALL IS CLOSE"
+	return "HOLD N TO CALL NIGHT EARLY"
+
+
+# --------------------------------------------------------------------------
+# Menus
+# --------------------------------------------------------------------------
+
+func _draw_menu() -> void:
+	var m = game.menu
+	if m == null:
+		return
+	var layout = game.menu_layout()
+	if layout == null:
+		return
+
+	draw_rect(Rect2(0, 0, 480, 270), Color(7.0 / 255.0, 5.0 / 255.0, 11.0 / 255.0, 0.6))
+	_panel(layout["x"], layout["y"], layout["w"], layout["h"], {
+		"fill": Color(24.0 / 255.0, 18.0 / 255.0, 28.0 / 255.0, 0.97),
+		"border": Palette.C["gold3"],
+		"strong": true,
+	})
+
+	var lx: float = layout["x"]
+	var ly: float = layout["y"]
+	var lw: float = layout["w"]
+	_text(m["title"], lx + 14, ly + 10, Palette.C["gold"], 2, "left", Palette.C["black"])
+	if m["subtitle"] != "":
+		_text(m["subtitle"], lx + lw - 14, ly + 16, Palette.C["cream3"], 1, "right")
+	draw_rect(Rect2(lx + 10, ly + 36, lw - 20, 1), Palette.C["ink3"])
+	_painter.px(lx + 10, ly + 36, 26, 1, Palette.C["gold2"])
+
+	var rows: Array = layout["rows"]
+	for i in range(m["options"].size()):
+		var opt: Dictionary = m["options"][i]
+		var r: Rect2 = rows[i]
+		var selected: bool = i == int(m["index"])
+		var affordable: bool = not opt.has("cost") or TowerData.can_afford(game.resources, opt["cost"])
+		if selected:
+			draw_rect(Rect2(r.position.x, r.position.y, r.size.x, r.size.y),
+				Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.12))
+			_painter.px(r.position.x, r.position.y, 2, r.size.y, Palette.C["gold"])
+			_painter.px(r.position.x + r.size.x - 1, r.position.y, 1, r.size.y, Palette.C["gold3"])
+		var badge_color: Color = Palette.C["ink2"] if affordable else Palette.C["red3"]
+		draw_rect(Rect2(r.position.x + 4, r.position.y + 6, 12, 12), badge_color)
+		_text(str(i + 1), r.position.x + 10, r.position.y + 8,
+			Palette.C["gold"] if affordable else Palette.C["cream3"], 1, "center")
+		var label_col: Color
+		if not affordable:
+			label_col = Palette.C["cream3"]
+		elif selected:
+			label_col = Palette.C["cream"]
+		else:
+			label_col = Palette.C["cream2"]
+		_text(opt["label"], r.position.x + 22, r.position.y + 6, label_col)
+		if opt.get("desc", "") != "":
+			_text(opt["desc"], r.position.x + 22, r.position.y + 17,
+				Color(217.0 / 255.0, 195.0 / 255.0, 155.0 / 255.0, 0.86) if affordable else Palette.C["cream3"])
+		if opt.has("cost"):
+			_draw_cost(opt["cost"], r.position.x + r.size.x - 6, r.position.y + 5, affordable)
+		if opt.get("level", "") != "":
+			_text(opt["level"], r.position.x + r.size.x - 6, r.position.y + 18, Palette.C["gold2"], 1, "right")
+		if opt.get("icon", "") != "" and not opt.has("cost"):
+			_icon(opt["icon"], r.position.x + r.size.x - 16, r.position.y + 5)
+
+	_text("ENTER SELECT  ·  ESC CLOSE", 240, ly + layout["h"] - 14, Palette.C["cream3"], 1, "center")
+
+
+func _draw_cost(cost: Dictionary, x_right: float, y: float, affordable: bool) -> void:
+	var total := 0.0
+	for key in cost.keys():
+		total += 13.0 + BitmapFont.text_width(str(int(cost[key])), 1)
+	total += (cost.size() - 1) * 5.0
+	var x := x_right - total
+	for key in cost.keys():
+		_icon(key, x, y)
+		_text(str(int(cost[key])), x + 9, y + 1, Palette.C["cream"] if affordable else Palette.C["red"])
+		x += 13.0 + BitmapFont.text_width(str(int(cost[key])), 1) + 5.0
+
+
+# --------------------------------------------------------------------------
+# Title / end / pause / cursor
+# --------------------------------------------------------------------------
+
+func _draw_title() -> void:
+	var t := game.time
+	draw_texture_rect(ArtLibrary.vignette(), Rect2(0, 0, 480, 270), false)
+	draw_rect(Rect2(0, 0, 480, 270), Color(8.0 / 255.0, 6.0 / 255.0, 14.0 / 255.0, 0.35))
+
+	draw_set_transform(Vector2(120, 110), 0.0, Vector2(2, 2))
+	draw_texture(ArtLibrary.dog_idle, Vector2(-8, -16))
+	draw_set_transform(Vector2(360, 106), 0.0, Vector2(2, 2))
+	draw_texture(ArtLibrary.spider("crawler", int(floor(t * 3.0)) % 2), Vector2(-6, -10),
+		Color(1, 1, 1, 0.9))
+	draw_set_transform(Vector2.ZERO)
+
+	_text("EMBER", 240, 36, Palette.C["gold"], 5, "center", Color("3a1f2e"))
+	_text("& FANG", 240, 74, Palette.C["gold"], 5, "center", Color("3a1f2e"))
+	_text("A KNIGHT'S BEST FRIEND", 240, 124, Palette.C["cream2"], 1, "center", Palette.C["black"])
+
+	if sin(t * 4.0) > -0.3:
+		_text("CLICK OR PRESS ENTER", 240, 143, Palette.C["cream"], 2, "center", Palette.C["black"])
+	_text("SIR ROWAN SLEEPS. SIR PIP MUST HOLD THE CAMP TILL DAWN.", 240, 166,
+		Palette.C["cream3"], 1, "center", Palette.C["black"])
+
+	_panel(62, 184, 356, 68, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.8)})
+	_text("DAY - GATHER & BUILD", 78, 193, Palette.C["gold"])
+	_text("WASD MOVE · HOLD E GATHER / INTERACT", 78, 204, Palette.C["cream2"])
+	_text("E AT PADS BUILD · E AT TENT UPGRADE", 78, 215, Palette.C["cream2"])
+	_text("NIGHT - DEFEND THE TENT", 78, 228, Palette.C["eye"])
+	_text("LMB BITE · SPACE DASH · Q BARK · R BERRY", 78, 239, Palette.C["cream2"])
+
+	_text("SURVIVE 5 NIGHTS", 240, 262, Palette.C["gold2"], 1, "center")
+
+
+func _draw_end_screen(victory: bool) -> void:
+	draw_texture_rect(ArtLibrary.vignette(), Rect2(0, 0, 480, 270), false)
+	if victory:
+		draw_rect(Rect2(0, 0, 480, 270), Color(40.0 / 255.0, 28.0 / 255.0, 18.0 / 255.0, 0.42))
+	else:
+		draw_rect(Rect2(0, 0, 480, 270), Color(30.0 / 255.0, 4.0 / 255.0, 14.0 / 255.0, 0.55))
+
+	if victory:
+		_text("SUNRISE", 240, 44, Palette.C["gold"], 4, "center", Color("3a1f2e"))
+		_text("A RESCUE PARTY FINDS THE CAMP ALIVE", 240, 84, Palette.C["cream2"], 1, "center", Palette.C["black"])
+	else:
+		_text("THE CAMP HAS FALLEN", 240, 44, Palette.C["eye"], 3, "center", Palette.C["black"])
+		_text("THE SPIDERS TOOK THE TENT AT NIGHTFALL", 240, 78, Palette.C["cream3"], 1, "center", Palette.C["black"])
+
+	_panel(130, 100, 220, 92, {"fill": Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.85)})
+	_text("NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
+	_text(str(5 if victory else maxi(0, game.day - 1)), 334, 112, Palette.C["gold"], 1, "right")
+	_text("SPIDERS SLAIN", 146, 128, Palette.C["cream3"])
+	_text(str(game.stats["kills"]), 334, 128, Palette.C["cream"], 1, "right")
+	_text("RESOURCES GATHERED", 146, 144, Palette.C["cream3"])
+	_text(str(game.stats["gathered"]), 334, 144, Palette.C["cream"], 1, "right")
+	_text("DEFENSES BUILT", 146, 160, Palette.C["cream3"])
+	_text(str(game.stats["towersBuilt"]), 334, 160, Palette.C["cream"], 1, "right")
+	_text("DARING DASHES", 146, 176, Palette.C["cream3"])
+	_text(str(game.stats["dashes"]), 334, 176, Palette.C["cream"], 1, "right")
+
+	_text("PRESS ENTER TO PLAY AGAIN", 240, 216, Palette.C["cream"], 2, "center", Palette.C["black"])
+	_text("OR CLICK ANYWHERE", 240, 236, Palette.C["cream3"], 1, "center", Palette.C["black"])
+
+
+func _draw_pause() -> void:
+	draw_rect(Rect2(0, 0, 480, 270), Color(7.0 / 255.0, 5.0 / 255.0, 11.0 / 255.0, 0.65))
+	_panel(160, 80, 160, 118, {
+		"fill": Color(22.0 / 255.0, 16.0 / 255.0, 26.0 / 255.0, 0.97),
+		"border": Palette.C["gold3"],
+		"strong": true,
+	})
+	_text("PAUSED", 240, 94, Palette.C["gold"], 3, "center", Palette.C["black"])
+	_text("ESC RESUME", 240, 130, Palette.C["cream2"], 1, "center")
+	_text("M MUTE SOUND", 240, 144, Palette.C["cream2"], 1, "center")
+	_text("ENTER RESTART RUN", 240, 158, Palette.C["cream2"], 1, "center")
+	_text("F FULLSCREEN", 240, 172, Palette.C["cream2"], 1, "center")
+	_text("THE FOREST WAITS...", 240, 187, Palette.C["cream3"], 1, "center")
+
+
+func _draw_cursor() -> void:
+	if not game.mouse["inside"]:
+		return
+	var mx := roundf(game.mouse["x"])
+	var my := roundf(game.mouse["y"])
+	var color: Color = Palette.C["gold"] if game.menu != null else Palette.C["cream"]
+	draw_rect(Rect2(mx - 4, my, 3, 1), Palette.C["ink"])
+	draw_rect(Rect2(mx + 2, my, 3, 1), Palette.C["ink"])
+	draw_rect(Rect2(mx, my - 4, 1, 3), Palette.C["ink"])
+	draw_rect(Rect2(mx, my + 2, 1, 3), Palette.C["ink"])
+	draw_rect(Rect2(mx - 3, my, 3, 1), color)
+	draw_rect(Rect2(mx + 1, my, 3, 1), color)
+	draw_rect(Rect2(mx, my - 3, 1, 3), color)
+	draw_rect(Rect2(mx, my + 1, 1, 3), color)
+	draw_rect(Rect2(mx, my, 1, 1), color)
