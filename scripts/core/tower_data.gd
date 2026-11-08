@@ -1,56 +1,15 @@
 class_name TowerData
 extends RefCounted
-## Tower stat table and shop helpers from towers.js.
+## Tower stat table and shop helpers, loaded from data/towers.json.
 
-const DEFS := {
-	"arrow": {
-		"name": "ARROW TOWER",
-		"short": "ARROW",
-		"desc": "Steady bolts at the lead spider.",
-		"cost": {"wood": 12, "stone": 4},
-		"levels": [
-			{"range": 92.0, "dmg": 9.0, "rate": 1.15, "hp": 70.0},
-			{"range": 104.0, "dmg": 14.0, "rate": 1.35, "hp": 105.0},
-			{"range": 118.0, "dmg": 20.0, "rate": 1.55, "hp": 145.0},
-		],
-		"upgrades": [
-			{"wood": 14, "stone": 8},
-			{"wood": 22, "stone": 16},
-		],
-	},
-	"bramble": {
-		"name": "BRAMBLE PATCH",
-		"short": "BRAMBLE",
-		"desc": "Thorny snare. Slows and shreds nearby.",
-		"cost": {"wood": 8, "herbs": 2},
-		"levels": [
-			{"range": 42.0, "dmg": 3.0, "rate": 1.4, "hp": 95.0, "slow": 0.58},
-			{"range": 52.0, "dmg": 4.0, "rate": 1.7, "hp": 130.0, "slow": 0.46},
-			{"range": 64.0, "dmg": 6.0, "rate": 2.0, "hp": 170.0, "slow": 0.34},
-		],
-		"upgrades": [
-			{"wood": 10, "herbs": 2},
-			{"wood": 16, "herbs": 3},
-		],
-	},
-	"brazier": {
-		"name": "EMBER BRAZIER",
-		"short": "BRAZIER",
-		"desc": "Lobs fire. Splash and lingering burn.",
-		"cost": {"wood": 6, "stone": 10, "herbs": 1},
-		"levels": [
-			{"range": 88.0, "dmg": 10.0, "rate": 0.62, "hp": 80.0, "splash": 22.0, "burn": 3.0, "burnTime": 2.2},
-			{"range": 100.0, "dmg": 15.0, "rate": 0.72, "hp": 110.0, "splash": 27.0, "burn": 4.5, "burnTime": 2.8},
-			{"range": 114.0, "dmg": 22.0, "rate": 0.82, "hp": 150.0, "splash": 33.0, "burn": 6.5, "burnTime": 3.4},
-		],
-		"upgrades": [
-			{"stone": 12, "herbs": 2},
-			{"stone": 20, "herbs": 3, "wood": 8},
-		],
-	},
-}
+static var DEFS: Dictionary = {}
+static var ORDER: Array = []
 
-const ORDER := ["arrow", "bramble", "brazier"]
+
+static func _static_init() -> void:
+	GameData.ensure_loaded()
+	DEFS = GameData.towers
+	ORDER = DEFS.keys()
 
 
 static func can_afford(resources: Dictionary, cost: Dictionary) -> bool:

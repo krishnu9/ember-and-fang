@@ -12,6 +12,7 @@ var cooldown: float = 0.2
 var flash: float = 0.0
 var r: float = 9.0
 var spent: Dictionary = {}
+var broken: bool = false
 
 
 func _init(p_type: String, pad) -> void:

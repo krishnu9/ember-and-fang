@@ -55,8 +55,63 @@ static func point_in_rect(px: float, py: float, r: Rect2) -> bool:
 
 ## Resolve an entity (anything with x/y/r) against colliders axis-by-axis.
 ## Port of moveCircle from util.js.
+## Push an entity out of any collider it is already inside. Without this, a dog
+## knocked into a tree can never move again: every step still overlaps, so every
+## step is reverted.
+static func depenetrate(entity, colliders: Array, bounds: Rect2) -> void:
+	var r: float = entity.r if entity.r else 6.0
+	for _pass in range(3):
+		var moved := false
+		for c in colliders:
+			if c["kind"] == "rect":
+				var rect := Rect2(c["x"], c["y"], c["w"], c["h"])
+				var cx: float = clampf(entity.x, rect.position.x, rect.end.x)
+				var cy: float = clampf(entity.y, rect.position.y, rect.end.y)
+				var d := Vector2(entity.x - cx, entity.y - cy)
+				var dist := d.length()
+				if dist < r:
+					if dist < 0.001:
+						var dl: float = entity.x - rect.position.x
+						var dr: float = rect.end.x - entity.x
+						var dt: float = entity.y - rect.position.y
+						var db: float = rect.end.y - entity.y
+						var m: float = minf(minf(dl, dr), minf(dt, db))
+						if m == dl:
+							entity.x = rect.position.x - r
+						elif m == dr:
+							entity.x = rect.end.x + r
+						elif m == dt:
+							entity.y = rect.position.y - r
+						else:
+							entity.y = rect.end.y + r
+					else:
+						var push := (r - dist) / dist
+						entity.x += d.x * push
+						entity.y += d.y * push
+					moved = true
+			else:
+				var d := Vector2(entity.x - c["x"], entity.y - c["y"])
+				var dist := d.length()
+				var min_dist: float = r + c["r"]
+				if dist < min_dist:
+					if dist < 0.001:
+						d = Vector2(1.0, 0.0)
+						dist = 1.0
+					var push := (min_dist - dist) / dist
+					entity.x += d.x * push
+					entity.y += d.y * push
+					moved = true
+		if not moved:
+			break
+	if bounds.size.x > 0.0:
+		entity.x = clampf(entity.x, bounds.position.x + r, bounds.position.x + bounds.size.x - r)
+	if bounds.size.y > 0.0:
+		entity.y = clampf(entity.y, bounds.position.y + r, bounds.position.y + bounds.size.y - r)
+
+
 static func move_circle(entity, dx: float, dy: float, colliders: Array, bounds: Rect2) -> void:
 	var r: float = entity.r if entity.r else 6.0
+	depenetrate(entity, colliders, bounds)
 	var x: float = entity.x
 	var y: float = entity.y
 

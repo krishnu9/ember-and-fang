@@ -1,0 +1,26 @@
+{
+  "gather": {
+    "label": "GATHER",
+    "desc": "Wood and stone by dusk",
+    "wood": 2,
+    "stone": 1,
+    "target": [392, 120]
+  },
+  "fortify": {
+    "label": "FORTIFY",
+    "desc": "Patch the tent",
+    "tent": 15,
+    "target": [196, 146]
+  },
+  "scout": {
+    "label": "SCOUT",
+    "desc": "Reveal tonight's first wave",
+    "target": [240, 44]
+  },
+  "rest": {
+    "label": "REST",
+    "desc": "Sir Pip starts the night tougher",
+    "dog_hp": 10,
+    "target": [246, 152]
+  }
+}

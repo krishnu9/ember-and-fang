@@ -35,6 +35,8 @@ func _draw() -> void:
 		list.append({"y": node.y, "kind": "node", "obj": node})
 	list.append({"y": game.world.tent.y, "kind": "tent"})
 	list.append({"y": game.world.campfire.y, "kind": "fire"})
+	if game.rowan != null and game.phase != "title":
+		list.append({"y": game.rowan.y, "kind": "rowan"})
 	for pad in game.world.pads:
 		if pad.tower != null:
 			list.append({"y": pad.tower.y, "kind": "tower", "obj": pad.tower})
@@ -68,6 +70,8 @@ func _draw() -> void:
 				_draw_critter(item["obj"], t)
 			"dog":
 				_draw_dog(t)
+			"rowan":
+				_draw_rowan(t)
 			"enemy":
 				_draw_enemy(item["obj"], t)
 			"pickup":
@@ -77,7 +81,17 @@ func _draw() -> void:
 
 
 func _draw_tower(tower: Tower, t: float) -> void:
+	if tower.broken:
+		_draw_broken_tower(tower)
+		return
+	if tower.type == "lantern":
+		_draw_lantern(tower, t)
+		return
 	var frames := ArtLibrary.tower_frames(tower.type, tower.level)
+	if frames.is_empty():
+		# A data-driven type without a sprite sheet still has to draw.
+		_draw_lantern(tower, t)
+		return
 	var fi := int(floor(t * 8.0 + tower.x * 0.1)) % frames.size()
 	var anchor: Vector2 = ArtLibrary.TOWER_ANCHORS[tower.type]
 	_blit(frames[fi], tower.x - anchor.x, tower.y - anchor.y, false, 1.0)
@@ -90,6 +104,50 @@ func _draw_tower(tower: Tower, t: float) -> void:
 		var pct := maxf(0.0, tower.hp / tower.maxHp)
 		_painter.px(tower.x - w / 2.0 - 1.0, tower.y - 46.0, w + 2.0, 4.0, Palette.C["ink"])
 		_painter.px(tower.x - w / 2.0, tower.y - 45.0, roundf(w * pct), 2.0,
+			Palette.C["green4"] if pct > 0.4 else Palette.C["red"])
+
+
+func _draw_broken_tower(tower: Tower) -> void:
+	var x := roundf(tower.x)
+	var y := roundf(tower.y)
+	var frames := ArtLibrary.tower_frames(tower.type, tower.level)
+	if not frames.is_empty():
+		var anchor: Vector2 = ArtLibrary.TOWER_ANCHORS.get(tower.type, Vector2(32, 64))
+		_blit(frames[0], x - anchor.x, y - anchor.y, false, 0.32)
+	# Rubble and a red warning mark.
+	_painter.px(x - 6, y - 4, 12, 3, Palette.C["ink2"])
+	_painter.px(x - 4, y - 7, 3, 3, Palette.C["stone3"])
+	_painter.px(x + 2, y - 6, 3, 2, Palette.C["brown3"])
+	_painter.px(x - 1, y - 24, 2, 6, Palette.C["red"])
+	_painter.px(x - 1, y - 17, 2, 2, Palette.C["red"])
+
+
+func _draw_lantern(tower: Tower, t: float) -> void:
+	var x := roundf(tower.x)
+	var y := roundf(tower.y)
+	_painter.push()
+	_painter.translate(x, y)
+	_painter.alpha = 0.3
+	_painter.ellipse(0, 1, 6, 2, Palette.C["black"])
+	_painter.alpha = 1.0
+	_painter.pop()
+	var flick := 0.72 + 0.28 * sin(t * 8.0 + tower.x)
+	# Post and cap.
+	_painter.px(x - 1, y - 26, 2, 26, Palette.C["brown3"])
+	_painter.px(x - 4, y - 28, 8, 2, Palette.C["stone3"])
+	# Hanging lamp.
+	_painter.px(x - 3, y - 36, 6, 6, Palette.C["ink"])
+	_painter.px(x - 2, y - 35, 4, 4, Palette.C["gold"])
+	_painter.px(x - 1, y - 34, 2, 2, Color(1.0, 0.95, 0.7, flick))
+	_painter.ellipse(x, y - 33, 11, 11, Color(1.0, 0.82, 0.35, 0.10 * flick))
+	# Level pips.
+	for i in range(tower.level):
+		_painter.px(x + 3 + i * 2, y - 20, 1, 1, Palette.C["gold2"])
+	if tower.hp < tower.maxHp:
+		var w := 16.0
+		var pct := maxf(0.0, tower.hp / tower.maxHp)
+		_painter.px(x - w / 2.0 - 1.0, y - 46.0, w + 2.0, 4.0, Palette.C["ink"])
+		_painter.px(x - w / 2.0, y - 45.0, roundf(w * pct), 2.0,
 			Palette.C["green4"] if pct > 0.4 else Palette.C["red"])
 
 
@@ -155,6 +213,45 @@ func _draw_dog(t: float) -> void:
 
 	if dog.invuln > 0.0 and int(floor(t * 14.0)) % 2 == 0:
 		_blit(white, dx - 8.0, y_bob - 16.0, dog.facing < 0, 0.45)
+
+
+func _draw_rowan(t: float) -> void:
+	var r: Rowan = game.rowan
+	var px := roundf(r.x)
+	var py := roundf(r.y)
+	_painter.push()
+	_painter.translate(px, py)
+	_painter.alpha = 0.3
+	_painter.ellipse(0, 1, 5, 2, Palette.C["black"])
+	_painter.alpha = 1.0
+	_painter.pop()
+	if r.state == "asleep":
+		# Curled by the fire, cloak over him.
+		_painter.px(px - 5, py - 5, 10, 4, Palette.C["blue4"])
+		_painter.px(px - 6, py - 3, 12, 2, Palette.C["blue3"])
+		_painter.px(px - 2, py - 7, 4, 3, Palette.C["cream3"])
+		return
+	var bob := 0.0
+	if r.state == "walking":
+		bob = -1.0 if int(floor(t * 8.0)) % 2 != 0 else 0.0
+	elif r.state == "working":
+		bob = -1.0 if int(floor(t * 5.0)) % 2 != 0 else 0.0
+	var cloak: Color = Palette.C["blue4"]
+	if r.order == "gather":
+		cloak = Palette.C["brown3"]
+	elif r.order == "fortify":
+		cloak = Palette.C["stone3"]
+	elif r.order == "scout":
+		cloak = Palette.C["green4"]
+	# Legs, cloak, head, a touch of gold at the collar.
+	_painter.px(px - 2, py - 4, 1, 4, Palette.C["ink"])
+	_painter.px(px + 1, py - 4, 1, 4, Palette.C["ink"])
+	_painter.px(px - 4, py - 14 + bob, 8, 10, cloak)
+	_painter.px(px - 3, py - 15 + bob, 6, 2, Palette.C["cream3"])
+	_painter.px(px - 2, py - 18 + bob, 4, 3, Palette.C["cream"])
+	_painter.px(px - 2, py - 12 + bob, 4, 1, Palette.C["gold2"])
+	if r.state == "working" and int(floor(t * 3.0)) % 2 == 0:
+		_painter.px(px + 5, py - 10 + bob, 2, 1, Palette.C["gold"])
 
 
 func _draw_enemy(e: Enemy, t: float) -> void:

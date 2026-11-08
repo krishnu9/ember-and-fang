@@ -22,30 +22,37 @@ func _init(p_day: int) -> void:
 
 
 static func build_waves(n: int) -> Array:
-	var armored := maxi(0, n - 1)
-	var boss := 1 if n % 5 == 0 else 0
-	var wave1_groups: Array = [{"type": "crawler", "count": 3 + n}]
-	if n >= 3:
-		wave1_groups.append({"type": "runner", "count": 2})
+	GameData.ensure_loaded()
+	var out: Array = []
+	for wave in GameData.waves:
+		var groups: Array = []
+		for g in wave["groups"]:
+			var count := _group_count(g, n)
+			if count > 0:
+				groups.append({"type": String(g["type"]), "count": count})
+		out.append({
+			"groups": groups,
+			"gates": wave["gates"],
+			"interval": float(wave["interval"]),
+		})
+	return out
 
-	var wave2_groups: Array = [{"type": "crawler", "count": 4 + n}]
-	if n >= 2:
-		wave2_groups.append({"type": "runner", "count": 1 + int(floor(n * 0.4))})
 
-	var wave3_groups: Array = [
-		{"type": "crawler", "count": 5 + n},
-		{"type": "runner", "count": 1 + n if n >= 2 else 0},
-	]
-	if armored > 0:
-		wave3_groups.append({"type": "armored", "count": armored})
-	if boss > 0:
-		wave3_groups.append({"type": "boss", "count": 1})
-
-	return [
-		{"groups": wave1_groups, "gates": [0, 2], "interval": 0.85},
-		{"groups": wave2_groups, "gates": [1, 3], "interval": 0.75},
-		{"groups": wave3_groups, "gates": [0, 1, 2, 3], "interval": 0.7},
-	]
+## Evaluate one group spec for a given night. Specs live in data/waves.json:
+## `base + per_night*n`, or `fixed`, or `every` (1 when n divides evenly).
+static func _group_count(g: Dictionary, n: int) -> int:
+	if g.has("every"):
+		return 1 if n % int(g["every"]) == 0 else 0
+	if int(g.get("min_night", 0)) > n:
+		return 0
+	var count := 0.0
+	if g.has("fixed"):
+		count = float(g["fixed"])
+	else:
+		count = float(g.get("base", 0)) + float(g.get("per_night", 0)) * float(n)
+		if bool(g.get("floor", false)):
+			count = floor(count)
+	return maxi(int(g.get("min", 0)), int(count))
 
 
 static func _interleave(groups: Array) -> Array:

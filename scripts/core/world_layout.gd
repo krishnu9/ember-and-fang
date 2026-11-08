@@ -74,7 +74,7 @@ static var RESOURCE_NODES: Array = [
 	["wood", 430, 208, 2],
 	["wood", 64, 206, 3],
 	["wood", 322, 42, 4],
-	["wood", 112, 240, 5],
+	["wood", 112, 214, 5],
 	["stone", 144, 56, 20],
 	["stone", 368, 112, 21],
 	["stone", 416, 246, 22],
@@ -87,7 +87,7 @@ static var RESOURCE_NODES: Array = [
 	["berries", 322, 196, 44],
 	["herbs", 204, 44, 60],
 	["herbs", 444, 166, 61],
-	["herbs", 58, 238, 62],
+	["herbs", 58, 214, 62],
 	["herbs", 252, 248, 63],
 ]
 

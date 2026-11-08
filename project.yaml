@@ -1,0 +1,16 @@
+# Project configuration read by the skills in .opencode/skills/.
+# See .opencode/skills/_docs/effects-map.md for the full setting reference.
+
+schema_version: 1
+
+engine:
+  name: Godot
+  version: "4.7"
+  language: gdscript
+  code_root: scripts
+  test_root: tests
+  asset_root: assets
+
+modes:
+  rigor: minimal
+  automation: collaborative

@@ -1,0 +1,89 @@
+{
+  "waves": [
+    {
+      "gates": [
+        0,
+        2
+      ],
+      "interval": 0.85,
+      "groups": [
+        {
+          "type": "crawler",
+          "base": 3,
+          "per_night": 1
+        },
+        {
+          "type": "runner",
+          "fixed": 2,
+          "min_night": 3
+        }
+      ]
+    },
+    {
+      "gates": [
+        1,
+        3
+      ],
+      "interval": 0.75,
+      "groups": [
+        {
+          "type": "crawler",
+          "base": 4,
+          "per_night": 1
+        },
+        {
+          "type": "runner",
+          "base": 1,
+          "per_night": 0.4,
+          "floor": true,
+          "min_night": 2
+        }
+      ]
+    },
+    {
+      "gates": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "interval": 0.7,
+      "groups": [
+        {
+          "type": "crawler",
+          "base": 5,
+          "per_night": 1
+        },
+        {
+          "type": "runner",
+          "base": 1,
+          "per_night": 1,
+          "min_night": 2
+        },
+        {
+          "type": "armored",
+          "base": -1,
+          "per_night": 1,
+          "min": 0
+        },
+        {
+          "type": "boss",
+          "every": 5
+        },
+        {
+          "type": "spitter",
+          "base": 0,
+          "per_night": 0.4,
+          "floor": true,
+          "min_night": 3
+        },
+        {
+          "type": "splitter",
+          "base": 0,
+          "per_night": 0.5,
+          "min_night": 4
+        }
+      ]
+    }
+  ]
+}

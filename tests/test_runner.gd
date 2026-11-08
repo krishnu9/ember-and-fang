@@ -14,11 +14,20 @@ var _had_save: bool = false
 
 func _ready() -> void:
 	print("== Ember & Fang Godot parity tests ==")
+	# No test may write a real run save; the long-run test advances days.
+	SaveGame.suspended = true
 	# The save test writes a real ConfigFile. Snapshot it first so running the
 	# suite never changes the player's best night.
 	_saved_best = SaveGame.best
 	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
+	_test_balance()
+	_test_content_save()
+	_test_rowan()
+	_test_campaign()
+	_test_content()
+	_test_playthrough()
+	_test_feedback_fixes()
 	_test_world()
 	_test_font_and_rng()
 	_test_movement_and_gather()
@@ -31,6 +40,7 @@ func _ready() -> void:
 	_test_visual_helpers()
 	await _test_long_run()
 	_restore_save()
+	SaveGame.suspended = false
 	print("")
 	print("%d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
@@ -66,6 +76,42 @@ func _test_art() -> void:
 	check(arrow[0].get_size() == Vector2(64, 96), "arrow tower is 64x96")
 	check(ArtLibrary.icons.size() == 16, "16 icons baked")
 	check(ArtLibrary.icons.has("moon"), "moon icon")
+
+
+func _test_balance() -> void:
+	print("- balance harness")
+	var balance := load("res://tests/balance_sim_test.gd")
+	balance.run(check)
+
+
+func _test_content_save() -> void:
+	print("- content data and save")
+	load("res://tests/integration/content_save_test.gd").run(check)
+
+
+func _test_rowan() -> void:
+	print("- sir rowan")
+	load("res://tests/unit/rowan_orders_test.gd").run(check)
+
+
+func _test_campaign() -> void:
+	print("- campaign arc")
+	load("res://tests/unit/campaign_arc_test.gd").run(check)
+
+
+func _test_content() -> void:
+	print("- content expansion")
+	load("res://tests/unit/content_schema_test.gd").run(check)
+
+
+func _test_playthrough() -> void:
+	print("- feature playthrough")
+	load("res://tests/integration/playthrough_test.gd").run(check)
+
+
+func _test_feedback_fixes() -> void:
+	print("- playtest fixes")
+	load("res://tests/unit/feedback_fixes_test.gd").run(check)
 
 
 func _test_world() -> void:
@@ -140,7 +186,7 @@ func _test_menus() -> void:
 	game.update(1.0 / 60.0)
 	Input.action_release("interact")
 	check(game.menu != null, "pad menu opened with E")
-	check(game.menu["options"].size() == 3, "3 build options")
+	check(game.menu["options"].size() == 4, "4 build options")
 
 	game.execute_menu_option(0)
 	check(pad.tower != null, "arrow tower built")

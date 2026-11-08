@@ -67,10 +67,8 @@ static func _attack_tower(game, e: Enemy, tower: Tower) -> void:
 	game.shake = maxf(game.shake, 2.0)
 	Audio.sfx("biteHit")
 	if tower.hp <= 0.0:
-		for pad in game.world.pads:
-			if pad.tower == tower:
-				pad.tower = null
-				break
+		tower.hp = 0.0
+		tower.broken = true
 		Particles.spawn_particles(game, tower.x, tower.y - 8.0, 20, {
 			"colors": [Palette.C["brown2"], Palette.C["brown3"], Palette.C["stone2"], Palette.C["orange"]],
 			"speed": 80,
@@ -79,7 +77,7 @@ static func _attack_tower(game, e: Enemy, tower: Tower) -> void:
 			"size": 2,
 		})
 		Particles.spawn_ring(game, tower.x, tower.y, Palette.C["orange"], 26, 90, 0.5)
-		game.toast("A DEFENSE HAS FALLEN!", Palette.C["eye"], 2.5)
+		game.toast("A DEFENSE IS BROKEN — REPAIR IT (E)", Palette.C["eye"], 3.0)
 		Audio.sfx("explode")
 		game.shake = maxf(game.shake, 5.0)
 
@@ -102,7 +100,7 @@ static func _nearest_tower(game, e: Enemy):
 	var best = null
 	var best_d := INF
 	for pad in game.world.pads:
-		if pad.tower == null:
+		if pad.tower == null or pad.tower.broken:
 			continue
 		var d := Util.dist(e.x, e.y, pad.tower.x, pad.tower.y)
 		if d < 18.0 + e.r and d < best_d:
@@ -186,7 +184,8 @@ static func update(game, dt: float) -> void:
 		if d == 0.0:
 			d = 1.0
 		var slow: float = e.slowMul if e.slowTimer > 0.0 else 1.0
-		var attack_range: float = e.r + 8.0 if mode == "dog" else (e.r + 9.0 if mode == "tower" else 18.0)
+		var ranged: bool = e.ranged_range > 0.0
+		var attack_range: float = e.ranged_range if ranged else (e.r + 8.0 if mode == "dog" else (e.r + 9.0 if mode == "tower" else 18.0))
 
 		var should_move: bool = d > attack_range or mode == "lane"
 		if should_move:
@@ -217,7 +216,15 @@ static func update(game, dt: float) -> void:
 			e.vx *= 0.8
 			e.vy *= 0.8
 			if e.attackCd <= 0.0:
-				if mode == "dog":
+				if ranged and d <= e.ranged_range and mode != "lane":
+					if mode == "dog":
+						_attack_dog(game, e, dog)
+					elif mode == "tower" and tower != null:
+						_attack_tower(game, e, tower)
+					elif mode == "tent":
+						_attack_tent(game, e)
+					e.attackCd = e.ranged_cd
+				elif mode == "dog":
 					if dog_dist <= e.r + 12.0:
 						_attack_dog(game, e, dog)
 				elif mode == "tower" and tower != null:
@@ -288,6 +295,14 @@ static func kill(game, e: Enemy) -> void:
 	if e.dead:
 		return
 	e.dead = true
+	if e.split_type != "" and e.split_count > 0 and GameData.enemies.has(e.split_type):
+		for _i in range(e.split_count):
+			var minion := create(game, e.split_type, e.laneIndex,
+				e.x + (randf() - 0.5) * 12.0, e.y + (randf() - 0.5) * 12.0)
+			minion.spawnGrace = 0.4
+			minion.hp *= 0.8
+			minion.maxHp *= 0.8
+			game.enemies.append(minion)
 	game.stats["kills"] += 1
 	var by_type: Dictionary = game.stats["byType"]
 	by_type[e.type] = by_type.get(e.type, 0) + 1

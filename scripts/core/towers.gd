@@ -48,6 +48,34 @@ static func upgrade(game, pad) -> bool:
 	return true
 
 
+## A broken defense is repaired for half of what was spent on it, never the full
+## build price.
+static func repair_cost(tower: Tower) -> Dictionary:
+	var cost := {}
+	for key in tower.spent.keys():
+		var amount := int(floor(float(tower.spent[key]) * 0.5))
+		if amount > 0:
+			cost[key] = amount
+	if cost.is_empty():
+		cost = {"wood": 1}
+	return cost
+
+
+static func repair(game, pad) -> bool:
+	var tower: Tower = pad.tower
+	if tower == null or not tower.broken:
+		return false
+	var cost := repair_cost(tower)
+	if not TowerData.can_afford(game.resources, cost):
+		return false
+	TowerData.pay(game.resources, cost)
+	tower.broken = false
+	tower.hp = tower.maxHp
+	Particles.spawn_ring(game, tower.x, tower.y, Palette.C["gold"], 28, 90, 0.45)
+	Audio.sfx("upgrade")
+	return true
+
+
 static func sell(game, pad) -> bool:
 	if pad.tower == null:
 		return false
@@ -95,18 +123,36 @@ static func _find_target(game, tower: Tower, range_value: float):
 	return best
 
 
+## Sum of nearby lantern buffs that cover this tower.
+static func support_buff(game, tower: Tower) -> float:
+	var buff := 0.0
+	for pad in game.world.pads:
+		var other = pad.tower
+		if other == null or other == tower or other.type != "lantern":
+			continue
+		var stats: Dictionary = TowerData.DEFS["lantern"]["levels"][other.level - 1]
+		if Util.dist(other.x, other.y, tower.x, tower.y) <= float(stats["range"]):
+			buff += float(stats["buff"])
+	return buff
+
+
 static func update(game, dt: float) -> void:
 	for pad in game.world.pads:
 		var tower: Tower = pad.tower
 		if tower == null:
 			continue
 		tower.flash = maxf(0.0, tower.flash - dt)
+		if tower.broken:
+			continue
 		var stats: Dictionary = TowerData.DEFS[tower.type]["levels"][tower.level - 1]
 		tower.cooldown -= dt
+		if tower.type == "lantern":
+			continue
+		var support := support_buff(game, tower)
 
 		if tower.type == "bramble":
 			if tower.cooldown <= 0.0:
-				tower.cooldown = stats["rate"]
+				tower.cooldown = float(stats["rate"]) / (1.0 + support)
 				var did_hit := false
 				for e in game.enemies:
 					if e.dead:
@@ -133,7 +179,7 @@ static func update(game, dt: float) -> void:
 		if tower.cooldown <= 0.0:
 			var target = _find_target(game, tower, stats["range"])
 			if target != null:
-				tower.cooldown = 1.0 / stats["rate"]
+				tower.cooldown = 1.0 / (float(stats["rate"]) * (1.0 + support))
 				tower.flash = 0.15
 				var angle := atan2(target.y - 6.0 - (tower.y - 20.0), target.x - tower.x)
 				if tower.type == "arrow":

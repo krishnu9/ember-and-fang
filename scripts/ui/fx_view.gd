@@ -25,6 +25,7 @@ func _draw() -> void:
 		return
 	_draw_projectiles()
 	_draw_particles()
+	_draw_foreshadow()
 
 	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
 	if in_play:
@@ -45,6 +46,30 @@ func _draw() -> void:
 	# CRT scanlines, matching the web build's CSS overlay.
 	for y in range(0, 270, 3):
 		draw_rect(Rect2(0, y, 480, 1), Color(0, 0, 0, 0.032))
+
+
+# --------------------------------------------------------------------------
+# Foreshadowing
+# --------------------------------------------------------------------------
+
+## A held pair of eyes at the treeline, on nights 2-4. Drawn above the lighting
+## so it reads at native scale.
+func _draw_foreshadow() -> void:
+	if game.foreshadow.is_empty():
+		return
+	var f: Dictionary = game.foreshadow
+	var life: float = float(f["life"])
+	var max_life: float = float(f["maxLife"])
+	var a: float = clampf(minf((max_life - life) * 3.0, life * 1.4), 0.0, 1.0)
+	var x: float = float(f["x"])
+	var y: float = float(f["y"])
+	var pulse := 0.8 + 0.2 * sin(game.time * 6.0)
+	var eye: Color = Palette.C["eye"]
+	_painter.ellipse(x, y, 10, 4, Color(0.35, 0.2, 0.55, 0.22 * a))
+	_painter.px(x - 4, y - 1, 3, 2, Color(eye.r, eye.g, eye.b, a * pulse))
+	_painter.px(x + 2, y - 1, 3, 2, Color(eye.r, eye.g, eye.b, a * pulse))
+	_painter.px(x - 3, y - 1, 1, 1, Color(1, 1, 1, a * 0.7))
+	_painter.px(x + 3, y - 1, 1, 1, Color(1, 1, 1, a * 0.7))
 
 
 # --------------------------------------------------------------------------
@@ -186,25 +211,24 @@ func _draw_hud() -> void:
 	var tent = game.world.tent
 	var phase: String = game.phase
 
-	# ---- Left: dog + tent ----
-	_panel(6, 6, 158, 38)
+	# ---- Left: dog, tent and phase in one compact block ----
+	# The north lane enters at x=240, so nothing is drawn across the top centre.
+	_panel(6, 6, 176, 58)
 	_icon("paw", 11, 10)
 	_text("SIR PIP", 22, 11, Palette.C["cream"])
 	var max_hp: float = dog.effective_max_hp(game)
 	var hp_pct: float = dog.hp / max_hp
 	var hp_color: Color = Palette.C["green4"] if hp_pct > 0.55 else (Palette.C["gold"] if hp_pct > 0.28 else Palette.C["red"])
-	_text("%d/%d" % [ceili(dog.hp), roundi(max_hp)], 157, 11,
+	_text("%d/%d" % [ceili(dog.hp), roundi(max_hp)], 175, 11,
 		Palette.C["eye"] if dog.ko > 0.0 else Palette.C["cream2"], 1, "right")
-	_draw_bar(11, 20, 145, 4, hp_pct, Palette.C["red2"] if dog.ko > 0.0 else hp_color)
+	_draw_bar(11, 20, 160, 4, hp_pct, Palette.C["red2"] if dog.ko > 0.0 else hp_color)
 	_icon("bag", 11, 29)
 	_text("TENT", 22, 30, Palette.C["cream3"])
-	_draw_bar(52, 32, 104, 3, tent.hp / tent.maxHp,
+	_draw_bar(52, 32, 119, 3, tent.hp / tent.maxHp,
 		Palette.C["gold"] if tent.hp / tent.maxHp > 0.4 else Palette.C["red"])
 
-	# ---- Center: phase ----
-	_panel(170, 6, 140, 38)
 	var is_night := phase == "night"
-	_icon("moon" if is_night else "sun", 176, 11)
+	var wr = game.waveRunner
 	var label := "DAY"
 	var sub := _time_string(game.phaseTime)
 	if phase == "dusk":
@@ -212,7 +236,6 @@ func _draw_hud() -> void:
 		sub = "THE TREES STIR"
 	elif phase == "night":
 		label = "NIGHT %d" % game.day
-		var wr = game.waveRunner
 		sub = "WAVE %d/%d" % [wr.wave_number(), wr.total_waves()] if wr != null else "DEFEND"
 	elif phase == "dawn":
 		label = "SUNRISE"
@@ -220,21 +243,17 @@ func _draw_hud() -> void:
 	elif phase == "win":
 		label = "DAWN"
 		sub = "RESCUED"
-	_text(label, 188, 11, Palette.C["blue4"] if is_night else Palette.C["gold"])
-	_text(sub, 303, 11, Palette.C["cream2"], 1, "right")
+	_icon("moon" if is_night else "sun", 11, 40)
+	_text(label, 22, 41, Palette.C["blue4"] if is_night else Palette.C["gold"])
+	_text(sub, 175, 41, Palette.C["cream2"], 1, "right")
 	if phase == "day":
-		_draw_bar(177, 23, 126, 4, game.phaseTime / game.dayLength, Palette.C["gold"])
-		_draw_bar(177, 30, 126, 2, game.night_progress(), Palette.C["purple3"])
+		_draw_bar(11, 50, 160, 2, game.phaseTime / game.dayLength, Palette.C["gold"])
 	elif phase == "night":
-		var wr = game.waveRunner
-		var total: int = (wr.queue.size() + game.enemies.size()) if wr != null else 0
-		_draw_bar(177, 23, 126, 4, game.night_progress(), Palette.C["purple4"])
-		_text("NEXT WAVE INCOMING" if wr != null and wr.state == "intermission" else "%d SPIDERS LEFT" % total,
-			177, 31, Palette.C["cream3"])
+		_draw_bar(11, 50, 160, 2, game.night_progress(), Palette.C["purple4"])
 	elif phase == "dusk":
-		_draw_bar(177, 23, 126, 4, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
+		_draw_bar(11, 50, 160, 2, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
 	else:
-		_draw_bar(177, 23, 126, 4, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
+		_draw_bar(11, 50, 160, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
 
 	# ---- Right: resources ----
 	_panel(314, 6, 160, 26)
@@ -328,7 +347,6 @@ func _draw_hud() -> void:
 
 	# ---- Night wave pips ----
 	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
-		var wr = game.waveRunner
 		var total_waves: int = wr.total_waves()
 		for i in range(total_waves):
 			var active: bool = i < wr.wave_number()
@@ -464,7 +482,7 @@ func _draw_end_screen(victory: bool) -> void:
 
 	if victory:
 		_text("SUNRISE", 240, 44, Palette.C["gold"], 4, "center", Color("3a1f2e"))
-		_text("A RESCUE PARTY FINDS THE CAMP ALIVE", 240, 84, Palette.C["cream2"], 1, "center", Palette.C["black"])
+		_text("SIR ROWAN WAKES. THE CAMP HELD.", 240, 84, Palette.C["cream2"], 1, "center", Palette.C["black"])
 	else:
 		_text("THE CAMP HAS FALLEN", 240, 44, Palette.C["eye"], 3, "center", Palette.C["black"])
 		_text("THE SPIDERS TOOK THE TENT AT NIGHTFALL", 240, 78, Palette.C["cream3"], 1, "center", Palette.C["black"])

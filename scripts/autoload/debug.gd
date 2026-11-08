@@ -17,6 +17,8 @@ var open_menu: String = ""
 var start_paused: bool = false
 var build_tower: String = ""
 var grant_resources: int = 0
+var spawn_types: Array = []
+var break_defense: bool = false
 
 
 func _ready() -> void:
@@ -47,6 +49,12 @@ func _parse(arg: String) -> void:
 		build_tower = arg.substr(8)
 	elif arg.begins_with("--resources="):
 		grant_resources = int(arg.substr(12))
+	elif arg == "--break-defense":
+		break_defense = true
+	elif arg.begins_with("--spawn="):
+		for t in arg.substr(8).split(","):
+			if t != "":
+				spawn_types.append(t)
 
 
 func prepare(game_ref) -> void:
@@ -77,9 +85,21 @@ func prepare(game_ref) -> void:
 	if build_tower != "" and game.world.pads.size() > 0:
 		Towers.create(game, build_tower, game.world.pads[0])
 
+	for t in spawn_types:
+		Enemies.spawn(game, String(t), 0)
+
+	if break_defense and game.world.pads.size() > 0:
+		var pad = game.world.pads[0]
+		if pad.tower == null:
+			Towers.create(game, "arrow", pad)
+		pad.tower.broken = true
+		pad.tower.hp = 0.0
+
 	if open_menu == "pad" and game.world.pads.size() > 0:
 		game.open_pad_menu(game.world.pads[0])
 	elif open_menu == "camp":
 		game.open_camp_menu()
+	elif open_menu == "rowan":
+		game.open_rowan_menu()
 	if start_paused:
 		game.paused = true

@@ -28,6 +28,18 @@ var particles: Array = []
 var floaters: Array = []
 var stats: Dictionary = {}
 var day: int = 1
+var world_seed: int = 11
+var rowan: Rowan
+var rowan_order: String = ""
+var rowan_last_order: String = ""
+var rowan_streak: int = 0
+var rowan_gain: Dictionary = {}
+var next_wave_preview: String = ""
+var foreshadow_timer: float = 0.0
+var foreshadow: Dictionary = {}
+
+## Diminishing returns for repeating the same order on consecutive days.
+const ROWAN_MULT := [1.0, 0.6, 0.3, 0.0]
 var banner = null
 var toasts: Array = []
 var menu = null
@@ -57,6 +69,7 @@ func _init() -> void:
 func setup_title() -> void:
 	world = GameWorld.create(11)
 	dog = Dog.new(222, 166)
+	rowan = Rowan.new()
 	dog.facing = 1
 	resources = {"wood": 0, "stone": 0, "berries": 0, "herbs": 0}
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
@@ -93,8 +106,18 @@ func fresh_stats() -> Dictionary:
 
 
 func start_run() -> void:
-	world = GameWorld.create(7 + int(floor(randf() * 900.0)))
+	world_seed = 7 + int(floor(randf() * 900.0))
+	world = GameWorld.create(world_seed)
 	dog = Dog.new(WorldLayout.SPAWN_DOG.x, WorldLayout.SPAWN_DOG.y)
+	rowan = Rowan.new()
+	rowan_order = ""
+	rowan_last_order = ""
+	rowan_streak = 0
+	rowan_gain = {}
+	next_wave_preview = ""
+	foreshadow = {}
+	foreshadow_timer = 0.0
+	dog.bonus_hp = 0.0
 	resources = {"wood": 8, "stone": 4, "berries": 3, "herbs": 2}
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 	enemies = []
@@ -124,6 +147,7 @@ func start_run() -> void:
 	Audio.set_night(false)
 	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
 	toast("HOLD E BESIDE TREES, ROCKS, BUSHES AND HERBS", Palette.C["cream2"], 5.0)
+	SaveGame.save_run(self)
 
 
 # --------------------------------------------------------------------------
@@ -178,6 +202,10 @@ func update(dt: float) -> void:
 		Audio.set_night(false)
 		dog.moving = false
 		if pressed("confirm") or mouse["clicked"]:
+			if not try_resume():
+				start_run()
+		elif pressed("interact"):
+			SaveGame.clear_run()
 			start_run()
 		return
 
@@ -222,6 +250,26 @@ func update_ambient(dt: float) -> void:
 			"size": 1,
 			"type": "ember",
 		})
+	if phase == "night" and day >= 2 and day <= 4:
+		# The Widow is watching before she arrives. A held pair of eyes reads
+		# better than particles at 480x270.
+		if not foreshadow.is_empty():
+			foreshadow["life"] -= dt
+			if foreshadow["life"] <= 0.0:
+				foreshadow = {}
+		else:
+			foreshadow_timer -= dt
+			if foreshadow_timer <= 0.0:
+				foreshadow_timer = 7.0 + randf() * 4.0
+				foreshadow = {
+					"x": 40.0 + randf() * 400.0,
+					"y": 40.0 if randf() < 0.5 else 232.0,
+					"life": 2.6,
+					"maxLife": 2.6,
+				}
+				if not hints.get("foreshadow", false):
+					hints["foreshadow"] = true
+					toast("SOMETHING WATCHES FROM THE TREES", Palette.C["purple4"], 3.0)
 	if phase == "day" and randf() < dt * 0.7:
 		Particles.spawn_particles(self, 40.0 + randf() * 400.0, 20.0 + randf() * 80.0, 1, {
 			"colors": [Palette.C["green5"], Palette.C["gold3"], Palette.C["fern"]],
@@ -241,6 +289,8 @@ func update_play(dt: float) -> void:
 	nearNode = null
 
 	dog.update(self, dt)
+	if rowan != null and phase in ["day", "dusk", "dawn"]:
+		rowan.update(dt)
 	update_critters(dt)
 	update_pickups(dt)
 
@@ -331,6 +381,11 @@ func update_interaction(dt: float) -> void:
 	if fire_dist < 28.0 and fire_dist < best_d:
 		best_d = fire_dist
 		best = {"kind": "fire", "obj": fire, "d": fire_dist}
+	if rowan != null and phase in ["day", "dusk"] and rowan.is_available():
+		var rowan_dist := Util.dist(dog.x, dog.y, rowan.x, rowan.y)
+		if rowan_dist < 26.0 and rowan_dist < best_d:
+			best_d = rowan_dist
+			best = {"kind": "rowan", "obj": rowan, "d": rowan_dist}
 
 	if best == null:
 		gatherTarget = null
@@ -368,6 +423,15 @@ func update_interaction(dt: float) -> void:
 		}
 		if pressed("interact"):
 			open_pad_menu(pad)
+		return
+
+	if best["kind"] == "rowan":
+		prompt = {
+			"text": "E — SIR ROWAN'S ORDERS" if rowan_order == "" else "E — TODAY'S ORDER: " + rowan_order.to_upper(),
+			"color": Palette.C["gold"],
+		}
+		if pressed("interact"):
+			open_rowan_menu()
 		return
 
 	if best["kind"] == "tent" or best["kind"] == "fire":
@@ -497,13 +561,14 @@ func update_pickups(dt: float) -> void:
 func begin_dusk() -> void:
 	if phase != "day":
 		return
+	_apply_rowan_order()
 	phase = "dusk"
 	phaseTime = duskLength
 	Events.phase_changed.emit(phase)
 	skipHold = 0.0
-	show_banner("DUSK", "THE FOREST IS WAKING", 2.8)
+	show_banner("DUSK", night_name(), 2.8)
 	Audio.sfx("wave")
-	toast("NIGHTFALL INCOMING — GET READY", Palette.C["orange"], 3.0)
+	toast("NIGHTFALL INCOMING — %s" % night_name(), Palette.C["orange"], 3.0)
 	for pad in world.pads:
 		if pad.tower != null:
 			Particles.spawn_ring(self, pad.x, pad.y, Palette.C["purple4"], 18, 50, 0.5)
@@ -516,8 +581,10 @@ func begin_night() -> void:
 	phaseTime = 0.0
 	Events.phase_changed.emit(phase)
 	waveRunner = WaveRunner.new(day)
+	if rowan != null:
+		rowan.sleep()
 	Audio.set_night(true)
-	toast("THE TENT MUST SURVIVE UNTIL SUNRISE", Palette.C["cream2"], 4.0)
+	toast("SURVIVE %s — THE TENT MUST HOLD" % night_name(), Palette.C["cream2"], 4.0)
 	menu = null
 
 
@@ -540,6 +607,8 @@ func night_cleared() -> void:
 	resources["berries"] += 2
 	resources["herbs"] += 2
 	toast("SALVAGE: +%d WOOD  +%d STONE  +2 HERBS" % [bonus_wood, bonus_stone], Palette.C["cream"], 4.5)
+	if day >= 2 and day <= 4 and rowan_last_order != "":
+		toast("WEB STRANDS CURL AROUND THE CAMP — SIR ROWAN FINISHED HIS %s" % rowan_last_order.to_upper(), Palette.C["purple4"], 4.0)
 	dog.hp = dog.effective_max_hp(self)
 	world.tent.hp = minf(world.tent.maxHp, world.tent.hp + 22.0)
 	victoryPending = day >= 5
@@ -558,13 +627,24 @@ func night_cleared() -> void:
 func finish_dawn() -> void:
 	if victoryPending:
 		phase = "win"
+		if rowan != null:
+			rowan.wake()
 		Events.phase_changed.emit(phase)
 		menu = null
 		banner = null
+		show_banner("DAWN", "SIR ROWAN WAKES. THE CAMP HELD.", 6.0)
 		Audio.sfx("upgrade")
 		SaveGame.save_best(maxi(SaveGame.best, 5))
 		return
 	day += 1
+	rowan_order = ""
+	rowan_gain = {}
+	next_wave_preview = ""
+	foreshadow = {}
+	foreshadow_timer = 0.0
+	dog.bonus_hp = 0.0
+	if rowan != null:
+		rowan.reset()
 	phase = "day"
 	phaseTime = dayLength
 	Events.phase_changed.emit(phase)
@@ -590,6 +670,65 @@ func finish_dawn() -> void:
 	show_banner("DAY %d" % day, "THE FOREST REGROWS. GATHER AND FORTIFY", 3.5)
 	toast("RESOURCES REGROWN — CHECK YOUR DEFENSES", Palette.C["cream2"], 4.0)
 	Audio.sfx("dawn")
+	SaveGame.save_run(self)
+
+
+## Restore the last mid-run save, if it is usable. Returns false when there is
+## nothing to resume so the caller can start a fresh run.
+func try_resume() -> bool:
+	var data := SaveGame.load_run()
+	if data.is_empty():
+		return false
+	return restore_run(data)
+
+
+func restore_run(data: Dictionary) -> bool:
+	if data.is_empty():
+		return false
+	world_seed = int(data.get("world_seed", 11))
+	world = GameWorld.create(world_seed)
+	var d: Dictionary = data.get("dog", {})
+	dog = Dog.new(float(d.get("x", WorldLayout.SPAWN_DOG.x)), float(d.get("y", WorldLayout.SPAWN_DOG.y)))
+	dog.hp = float(d.get("hp", dog.maxHp))
+	rowan = Rowan.new()
+	rowan_order = ""
+	rowan_last_order = ""
+	rowan_streak = 0
+	rowan_gain = {}
+	next_wave_preview = ""
+	foreshadow = {}
+	foreshadow_timer = 0.0
+	dog.bonus_hp = 0.0
+	resources = data.get("resources", resources).duplicate()
+	upgrades = data.get("upgrades", upgrades).duplicate()
+	world.tent.hp = float(data.get("tent_hp", world.tent.maxHp))
+	for t in data.get("towers", []):
+		var pad = world.pads[int(t["pad"])]
+		var tower := Tower.new(String(t["type"]), pad)
+		tower.level = int(t.get("level", 1))
+		var stats: Dictionary = TowerData.DEFS[tower.type]["levels"][tower.level - 1]
+		tower.maxHp = stats["hp"]
+		tower.hp = float(t.get("hp", tower.maxHp))
+		tower.spent = t.get("spent", {}).duplicate()
+		tower.broken = bool(t.get("broken", false))
+		if tower.broken:
+			tower.hp = 0.0
+		pad.tower = tower
+	day = int(data.get("day", 1))
+	phase = "day"
+	phaseTime = dayLength
+	enemies = []
+	projectiles = []
+	pickups = []
+	particles = []
+	floaters = []
+	waveRunner = null
+	menu = null
+	banner = null
+	prompt = null
+	Events.phase_changed.emit(phase)
+	toast("CAMP RESUMED — DAY %d" % day, Palette.C["cream"], 3.0)
+	return true
 
 
 func damage_tent(amount: float) -> void:
@@ -638,7 +777,7 @@ func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
 				"label": def["name"],
 				"desc": def["desc"],
 				"cost": def["cost"],
-				"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else "fire"),
+				"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else ("fire" if type == "brazier" else "shield")),
 			}
 			opt["action"] = func() -> bool:
 				if not TowerData.can_afford(resources, def["cost"]):
@@ -653,46 +792,64 @@ func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
 	else:
 		var tower: Tower = pad.tower
 		var def: Dictionary = TowerData.DEFS[tower.type]
-		var up = Towers.get_upgrade_cost(tower)
-		if up != null:
-			var upgrade_opt := {
-				"label": "UPGRADE %s" % def["name"],
-				"desc": "LEVEL %d TO %d  ·  FULL REPAIR" % [tower.level, tower.level + 1],
-				"cost": up,
-				"level": "LV %d/%d" % [tower.level, (def["levels"] as Array).size()],
-				"icon": "upgrade",
+		if tower.broken:
+			var rebuild_cost := Towers.repair_cost(tower)
+			var repair_broken := {
+				"label": "REPAIR DEFENSE",
+				"desc": "RESTORE FULL STRUCTURE",
+				"cost": rebuild_cost,
+				"icon": "shield",
 			}
-			upgrade_opt["action"] = func() -> bool:
-				if not TowerData.can_afford(resources, up):
+			repair_broken["action"] = func() -> bool:
+				if not TowerData.can_afford(resources, rebuild_cost):
 					return false
-				var ok := Towers.upgrade(self, pad)
+				var ok := Towers.repair(self, pad)
 				if ok:
-					toast("%s UPGRADED" % def["name"], Palette.C["gold"], 2.0)
+					toast("%s REPAIRED" % def["name"], Palette.C["gold"], 2.0)
 					refresh_menu()
 				return ok
-			options.append(upgrade_opt)
-		if tower.hp < tower.maxHp:
-			var cost := {"wood": 4, "stone": 2}
-			var repair_opt := {
-				"label": "REPAIR DEFENSE",
-				"desc": "RESTORE 45 STRUCTURE",
-				"cost": cost,
-			}
-			repair_opt["action"] = func() -> bool:
-				if not TowerData.can_afford(resources, cost):
-					return false
-				TowerData.pay(resources, cost)
-				tower.hp = minf(tower.maxHp, tower.hp + 45.0)
-				Particles.spawn_particles(self, pad.x, pad.y - 8.0, 8, {
-					"colors": [Palette.C["gold"], Palette.C["cream3"], Palette.C["brown3"]],
-					"speed": 35,
-					"gravity": -20,
-					"life": 0.5,
-				})
-				Audio.sfx("upgrade")
-				refresh_menu()
-				return true
-			options.append(repair_opt)
+			options.append(repair_broken)
+		else:
+			var up = Towers.get_upgrade_cost(tower)
+			if up != null:
+				var upgrade_opt := {
+					"label": "UPGRADE %s" % def["name"],
+					"desc": "LEVEL %d TO %d  ·  FULL REPAIR" % [tower.level, tower.level + 1],
+					"cost": up,
+					"level": "LV %d/%d" % [tower.level, (def["levels"] as Array).size()],
+					"icon": "upgrade",
+				}
+				upgrade_opt["action"] = func() -> bool:
+					if not TowerData.can_afford(resources, up):
+						return false
+					var ok := Towers.upgrade(self, pad)
+					if ok:
+						toast("%s UPGRADED" % def["name"], Palette.C["gold"], 2.0)
+						refresh_menu()
+					return ok
+				options.append(upgrade_opt)
+			if tower.hp < tower.maxHp:
+				var cost := {"wood": 4, "stone": 2}
+				var repair_opt := {
+					"label": "REPAIR DEFENSE",
+					"desc": "RESTORE 45 STRUCTURE",
+					"cost": cost,
+				}
+				repair_opt["action"] = func() -> bool:
+					if not TowerData.can_afford(resources, cost):
+						return false
+					TowerData.pay(resources, cost)
+					tower.hp = minf(tower.maxHp, tower.hp + 45.0)
+					Particles.spawn_particles(self, pad.x, pad.y - 8.0, 8, {
+						"colors": [Palette.C["gold"], Palette.C["cream3"], Palette.C["brown3"]],
+						"speed": 35,
+						"gravity": -20,
+						"life": 0.5,
+					})
+					Audio.sfx("upgrade")
+					refresh_menu()
+					return true
+				options.append(repair_opt)
 		var salvage_opt := {
 			"label": "SALVAGE DEFENSE",
 			"desc": "REFUND HALF THE MATERIALS",
@@ -705,10 +862,85 @@ func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
 	return {
 		"kind": "pad",
 		"title": "DEFENSE" if pad.tower != null else "BUILD DEFENSE",
-		"subtitle": TowerData.DEFS[pad.tower.type]["name"] if pad.tower != null else "CHOOSE A DEFENSE",
+		"subtitle": ("BROKEN" if pad.tower.broken else TowerData.DEFS[pad.tower.type]["name"]) if pad.tower != null else "CHOOSE A DEFENSE",
 		"options": options,
 		"index": mini(keep_index, maxi(0, options.size() - 1)),
 		"pad": pad,
+	}
+
+
+## Apply Sir Rowan's order at dusk, with diminishing returns for repeats.
+func _apply_rowan_order() -> void:
+	rowan_gain = {}
+	if rowan_order == "" or not GameData.rowan_orders.has(rowan_order):
+		return
+	if rowan_order == rowan_last_order:
+		rowan_streak = mini(rowan_streak + 1, ROWAN_MULT.size() - 1)
+	else:
+		rowan_streak = 0
+	rowan_last_order = rowan_order
+	var mul: float = ROWAN_MULT[rowan_streak]
+	var def: Dictionary = GameData.rowan_orders[rowan_order]
+	match rowan_order:
+		"gather":
+			var wood := roundi(float(def["wood"]) * mul)
+			var stone := roundi(float(def["stone"]) * mul)
+			resources["wood"] += wood
+			resources["stone"] += stone
+			rowan_gain = {"wood": wood, "stone": stone}
+		"fortify":
+			var heal := roundi(float(def["tent"]) * mul)
+			world.tent.hp = minf(world.tent.maxHp, world.tent.hp + heal)
+			rowan_gain = {"tent": heal}
+		"scout":
+			next_wave_preview = _preview_text()
+			rowan_gain = {"scout": mul > 0.0}
+		"rest":
+			var bonus := roundi(float(def["dog_hp"]) * mul)
+			dog.bonus_hp = bonus
+			rowan_gain = {"dog_hp": bonus}
+	if mul <= 0.0:
+		toast("SIR ROWAN IS TIRED OF %s" % rowan_order.to_upper(), Palette.C["cream3"], 3.0)
+
+
+func _preview_text() -> String:
+	var preview := WaveRunner.new(day)
+	if preview.waves.is_empty():
+		return ""
+	return "SCOUT: " + preview.wave_subtitle(preview.waves[0]["groups"])
+
+
+func open_rowan_menu() -> void:
+	menu = build_rowan_menu()
+	Audio.sfx("ui")
+
+
+func build_rowan_menu(keep_index: int = 0) -> Dictionary:
+	var options: Array = []
+	var chosen := rowan_order != ""
+	for key in ["gather", "fortify", "scout", "rest"]:
+		var def: Dictionary = GameData.rowan_orders[key]
+		var opt := {
+			"label": String(def["label"]),
+			"desc": String(def["desc"]),
+		}
+		if chosen:
+			opt["desc"] = "CHOSEN FOR TODAY" if key == rowan_order else "ALREADY ORDERED"
+		else:
+			opt["action"] = func() -> bool:
+				rowan_order = String(key)
+				var t: Array = GameData.rowan_orders[rowan_order]["target"]
+				rowan.assign(rowan_order, Vector2(float(t[0]), float(t[1])))
+				toast("SIR ROWAN: %s" % rowan_order.to_upper(), Palette.C["gold"], 2.5)
+				menu = null
+				return true
+		options.append(opt)
+	return {
+		"kind": "rowan",
+		"title": "SIR ROWAN'S ORDERS",
+		"subtitle": "ONE PER DAY",
+		"options": options,
+		"index": mini(keep_index, options.size() - 1),
 	}
 
 
@@ -968,6 +1200,17 @@ func tower_damage_mul() -> float:
 	return 1.0 + upgrades.get("fire", 0) * 0.12
 
 
+func night_def() -> Dictionary:
+	return GameData.nights.get(str(day), {})
+
+
+func night_name() -> String:
+	var def := night_def()
+	if def.is_empty():
+		return "NIGHT %d" % day
+	return String(def["name"])
+
+
 func darkness() -> float:
 	match phase:
 		"title":
@@ -977,7 +1220,7 @@ func darkness() -> float:
 		"dusk":
 			return 0.74 * (1.0 - phaseTime / duskLength)
 		"night":
-			return 0.8
+			return float(night_def().get("darkness", 0.8))
 		"dawn":
 			return 0.55 * clampf(phaseTime / dawnLength, 0.0, 1.0)
 		"gameover":

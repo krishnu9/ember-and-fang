@@ -26,6 +26,7 @@ var healCd: float = 0.0
 var footTimer: float = 0.0
 var weaponLevel: int = 0
 var armorLevel: int = 0
+var bonus_hp: float = 0.0
 var biteTimer: float = 0.0
 var dashTrail: float = 0.0
 
@@ -41,7 +42,7 @@ var alive: bool:
 
 
 func effective_max_hp(game) -> float:
-	return maxHp + game.upgrades["armor"] * 18.0
+	return maxHp + game.upgrades["armor"] * 18.0 + bonus_hp
 
 
 func aim_angle(game) -> float:
@@ -315,8 +316,8 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN) -> 
 	Audio.sfx("hurt")
 	if not is_nan(source_x):
 		var ang := atan2(y - source_y, x - source_x)
-		x += cos(ang) * 4.0
-		y += sin(ang) * 4.0
+		# Knockback must respect collision, or it can wedge the dog inside a tree.
+		Util.move_circle(self, cos(ang) * 4.0, sin(ang) * 4.0, game.world.colliders, WorldLayout.BOUNDS)
 	if hp <= 0.0:
 		hp = 0.0
 		ko = koMax

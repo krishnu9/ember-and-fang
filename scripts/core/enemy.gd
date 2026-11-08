@@ -34,14 +34,18 @@ var seed: float = 0.0
 var atTent: bool = false
 var specialCd: float = 0.0
 var spawnGrace: float = 0.25
+var ranged_range: float = 0.0
+var ranged_cd: float = 1.4
+var split_type: String = ""
+var split_count: int = 0
 
 
 func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float = NAN) -> void:
 	var cfg: Dictionary = EnemyData.TYPES[p_type]
 	var night: int = maxi(1, int(game.day))
 	var hp_mul: float = pow(1.16, night - 1)
-	if p_type == "boss":
-		hp_mul *= pow(1.1, night - 1)
+	# The boss already scales with every enemy. A second exponential made night 5
+	# a cliff (28% survival vs 100% on nights 1-4); see balance-v1.1.md.
 	var speed_mul: float = minf(1.25, 1.0 + (night - 1) * 0.02)
 
 	uid = _next_uid
@@ -59,6 +63,14 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 	dmg = cfg["dmg"] * (1.0 + (night - 1) * 0.05)
 	armor = cfg["armor"]
 	bounty = cfg["bounty"]
+	var ranged: Dictionary = cfg.get("ranged", {})
+	if not ranged.is_empty():
+		ranged_range = float(ranged.get("range", 0.0))
+		ranged_cd = float(ranged.get("cooldown", 1.4))
+	var split: Dictionary = cfg.get("split", {})
+	if not split.is_empty():
+		split_type = String(split.get("type", ""))
+		split_count = int(split.get("count", 0))
 	attackCd = 0.6 + randf() * 0.5
 	seed = randf() * 10.0
 	specialCd = 6.0 if p_type == "boss" else 0.0
