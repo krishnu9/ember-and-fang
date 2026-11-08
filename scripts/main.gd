@@ -57,11 +57,12 @@ func _process(delta: float) -> void:
 	game.update(dt)
 
 	# Camera shake is applied to the world layer only, exactly like the
-	# Canvas2D build (lighting/projectiles/HUD stay put).
+	# Canvas2D build (lighting/projectiles/HUD stay put). Shake is measured in
+	# simulation units; the world layer is not node-scaled, so double it.
 	if game.shake > 0.2:
 		world_view.position = Vector2(
-			roundf((randf() - 0.5) * game.shake),
-			roundf((randf() - 0.5) * game.shake))
+			roundf((randf() - 0.5) * game.shake) * WorldLayout.RENDER_SCALE,
+			roundf((randf() - 0.5) * game.shake) * WorldLayout.RENDER_SCALE)
 	else:
 		world_view.position = Vector2.ZERO
 
@@ -76,7 +77,8 @@ func _process(delta: float) -> void:
 
 
 func _update_mouse() -> void:
-	var pos := get_viewport().get_mouse_position()
+	# The viewport is 960x540 but gameplay works in 480x270 simulation units.
+	var pos := get_viewport().get_mouse_position() / WorldLayout.RENDER_SCALE
 	var down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	game.mouse["x"] = pos.x
 	game.mouse["y"] = pos.y

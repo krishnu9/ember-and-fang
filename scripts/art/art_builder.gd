@@ -814,8 +814,10 @@ func _draw_gate_marks(s: PixelSurface, rng: Rng32) -> void:
 
 func build_world_surface(seed_value: int) -> PixelSurface:
 	var rng := Rng32.new(seed_value)
-	var s := PixelSurface.new(480, 270)
+	var s := PixelSurface.new(WorldLayout.RENDER_W, WorldLayout.RENDER_H)
 	s.clear(C.green1)
+	# The art below is authored in 480x270 simulation coordinates.
+	s.scale(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
 
 	for _i in range(2600):
 		var x := rng.next_float() * 480

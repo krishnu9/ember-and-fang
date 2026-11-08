@@ -40,7 +40,8 @@ func rotate(angle: float) -> void:
 
 
 func scale(x: float, y: float) -> void:
-	_xform = _xform * Transform2D(0.0, Vector2(x, y))
+	# Transform2D(rotation, position) is a translation; scale needs axes.
+	_xform = _xform * Transform2D(Vector2(x, 0.0), Vector2(0.0, y), Vector2.ZERO)
 
 
 func reset_transform() -> void:

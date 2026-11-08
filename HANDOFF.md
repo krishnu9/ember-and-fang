@@ -12,11 +12,17 @@ and a v1.1 content/QA pass.
 
 ```bash
 ./run.sh                                             # play (Godot is vendored)
-./run.sh --headless res://tests/test_runner.tscn     # 219 checks, 0 failures
+./run.sh --headless res://tests/test_runner.tscn     # 225 checks, 0 failures
 ./run.sh --headless res://tests/balance_sim.tscn -- --seeds=50
 ```
 
 `tools/Godot.app` is gitignored (~333 MB). `run.sh` falls back to `godot` on PATH.
+
+The game renders at **960x540** (2x the 480x270 simulation space) in a 1920x1080
+window. Sprites are authored at 2x: dog 40x48 cell / 24x32 body, rabbit 18x16,
+spiders 24x20, boss 48x40, towers 128x192 / 128x128 / 128x176. Procedural art
+and the world background are scaled 2x at draw/bake time; gameplay still runs in
+480x270 simulation units.
 
 Debug-only capture flags (see `scripts/autoload/debug.gd`):
 

@@ -30,7 +30,7 @@ Jump straight to a state with flags after `--`:
 
 ## 1. Launch, window, input
 
-- [ ] Game opens at 1440×810, content is crisp, not blurry; logical resolution is 480×270 scaled by an integer factor.
+- [ ] Game opens at 1920×1080, content is crisp, not blurry; logical resolution is 960×540 scaled by an integer factor.
 - [ ] Resize the window to an awkward size (e.g. 1000×700): game stays integer-scaled/letterboxed, no stretched pixels.
 - [ ] `F` toggles fullscreen and back; scaling stays crisp, no crash, game continues.
 - [ ] The OS mouse pointer is hidden; the in-game pixel crosshair appears when the pointer is over the game area and disappears outside it.

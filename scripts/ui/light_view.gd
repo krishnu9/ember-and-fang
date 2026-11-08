@@ -12,6 +12,8 @@ var _painter: CanvasPainter
 func _ready() -> void:
 	# The mask is low resolution and deliberately upscaled smoothly.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# Draw in 480x270 simulation coords; the node doubles them.
+	scale = Vector2(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
 	_light_map = LightMap.new()
 	_painter = CanvasPainter.new(self)
 

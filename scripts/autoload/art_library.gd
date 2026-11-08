@@ -1,5 +1,7 @@
 extends Node
-## Loads the Aseprite-made sprites in assets/sprites and caches them.
+## Loads the Aseprite-made sprites in assets/sprites and caches them. Sprites
+## are authored at native 2x for the 960x540 render surface; gameplay still
+## works in 480x270 simulation units.
 ## Props, the world background and the UI icons are still generated in code.
 ##
 ## Rebuild the sprite files with ./tools/aseprite/build.sh
@@ -83,7 +85,8 @@ func tower_frames(type: String, level: int) -> Array[Texture2D]:
 	return frames
 
 
-## Screen vignette used by the title and end screens.
+## Screen vignette used by the title and end screens (480x270; FxView stretches
+## it to the 2x render surface).
 func vignette() -> Texture2D:
 	if _vignette != null:
 		return _vignette

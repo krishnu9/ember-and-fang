@@ -66,14 +66,32 @@ func check(condition: bool, label: String) -> void:
 
 func _test_art() -> void:
 	print("- art")
-	check(ArtLibrary.dog_idle != null, "dog idle texture")
-	check(ArtLibrary.dog_idle.get_size() == Vector2(16, 16), "dog is 16x16")
+	check(int(ProjectSettings.get_setting("display/window/size/viewport_width")) == 960,
+		"viewport width 960")
+	check(int(ProjectSettings.get_setting("display/window/size/viewport_height")) == 540,
+		"viewport height 540")
+	# Art agents may still be rewriting sprites, so guard every texture before
+	# reading its size: a missing/pending import should fail a check, not crash.
+	var dog: Texture2D = ArtLibrary.dog_idle
+	check(dog != null, "dog idle texture")
+	check(dog != null and dog.get_size() == Vector2(40, 48), "dog is 40x48")
+	var rabbit: Texture2D = ArtLibrary.rabbit
+	check(rabbit != null and rabbit.get_size() == Vector2(18, 16), "rabbit is 18x16")
 	check(ArtLibrary.spiders.has("boss"), "boss spider palette")
 	var crawler: Texture2D = ArtLibrary.spider("crawler", 0)
-	check(crawler.get_size() == Vector2(12, 10), "crawler is 12x10")
+	check(crawler != null and crawler.get_size() == Vector2(24, 20), "crawler is 24x20")
+	var boss: Texture2D = ArtLibrary.spider("boss", 0)
+	check(boss != null and boss.get_size() == Vector2(48, 40), "boss is 48x40")
 	var arrow: Array = ArtLibrary.tower_frames("arrow", 1)
 	check(arrow.size() == 2, "arrow tower has 2 frames")
-	check(arrow[0].get_size() == Vector2(64, 96), "arrow tower is 64x96")
+	check(arrow.size() > 0 and arrow[0] != null and arrow[0].get_size() == Vector2(128, 192),
+		"arrow tower is 128x192")
+	var bramble: Array = ArtLibrary.tower_frames("bramble", 1)
+	check(bramble.size() > 0 and bramble[0] != null and bramble[0].get_size() == Vector2(128, 128),
+		"bramble tower is 128x128")
+	var brazier: Array = ArtLibrary.tower_frames("brazier", 1)
+	check(brazier.size() > 0 and brazier[0] != null and brazier[0].get_size() == Vector2(128, 176),
+		"brazier tower is 128x176")
 	check(ArtLibrary.icons.size() == 16, "16 icons baked")
 	check(ArtLibrary.icons.has("moon"), "moon icon")
 
@@ -117,7 +135,7 @@ func _test_feedback_fixes() -> void:
 func _test_world() -> void:
 	print("- world")
 	var w := GameWorld.create(11)
-	check(w.bg.get_size() == Vector2(480, 270), "world bg 480x270")
+	check(w.bg.get_size() == Vector2(960, 540), "world bg 960x540")
 	check(w.nodes.size() == 20, "20 resource nodes")
 	check(w.pads.size() == 7, "7 build pads")
 	check(w.critters.size() == 3, "3 critters")
@@ -513,6 +531,15 @@ func _test_visual_helpers() -> void:
 	var a := ArtLibrary.art.build_world_surface(7)
 	var b := ArtLibrary.art.build_world_surface(7)
 	check(a.data == b.data, "world bake is deterministic")
+
+	# A scale transform must move and enlarge, not translate (the old helper
+	# built Transform2D(rotation, position) and silently shifted the art).
+	var ps := PixelSurface.new(8, 8)
+	ps.scale(2, 2)
+	ps.px(1, 1, 1, 1, Color.WHITE)
+	check(ps.data[(2 * 8 + 2) * 4 + 3] > 0, "pixel surface scale moves pixel")
+	check(ps.data[(3 * 8 + 3) * 4 + 3] > 0, "pixel surface scale enlarges pixel")
+	check(ps.data[(1 * 8 + 1) * 4 + 3] == 0, "pixel surface scale does not translate")
 
 	Audio.sfx("bite")
 	Audio.sfx("explode")
