@@ -18,6 +18,10 @@ func _ready() -> void:
 func _draw() -> void:
 	if game == null:
 		return
+	# This node is not scaled; reset then scale the procedural painter so all
+	# sim-unit art lands on the 2x render surface. Textures are drawn natively.
+	_painter.reset_transform()
+	_painter.scale(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
 	var t := game.time
 	draw_texture(game.world.bg, Vector2.ZERO)
 
@@ -167,11 +171,8 @@ func _draw_critter(c, t: float) -> void:
 
 func _draw_dog(t: float) -> void:
 	var dog = game.dog
-	var bob := 0.0
-	if dog.moving:
-		bob = -1.0 if int(floor(t * 10.0)) % 2 != 0 else 0.0
-	else:
-		bob = 0.0 if sin(t * 2.2) > 0.0 else -1.0
+	# The 4/6-frame sprite bobs its body in the art; do not add a second
+	# code-driven lift or the feet leave the ground.
 	var dx := roundf(dog.x)
 	var dy := roundf(dog.y)
 
@@ -183,26 +184,26 @@ func _draw_dog(t: float) -> void:
 	_painter.pop()
 
 	if dog.ko > 0.0:
-		draw_set_transform(Vector2(dx, dy + 2.0), PI / 2.0)
-		draw_texture(ArtLibrary.dog_idle, Vector2(-8, -16), Color(1, 1, 1, 0.8))
+		draw_set_transform(Vector2(dx * WorldLayout.RENDER_SCALE, (dy + 2.0) * WorldLayout.RENDER_SCALE), PI / 2.0)
+		draw_texture(ArtLibrary.dog_idle, Vector2(-20, -48), Color(1, 1, 1, 0.8))
 		draw_set_transform(Vector2.ZERO)
 		for i in range(3):
 			var a := t * 3.0 + (float(i) / 3.0) * Util.TAU
 			_painter.px(dog.x + cos(a) * 8.0, dog.y - 18.0 + sin(a) * 2.0, 2, 2, Palette.C["gold"])
 		return
 
-	var y_bob := dy + bob
+	var y_bob := dy
 	if dog.dash > 0.0:
 		for i in range(1, 4):
 			var a := 0.22 * (4.0 - i) * 0.5
-			_blit(ArtLibrary.dog_idle, dx - dog.facing * i * 5.0 - 8.0, y_bob - 16.0, dog.facing < 0, a)
+			_blit(ArtLibrary.dog_idle, dx - dog.facing * i * 5.0 - 10.0, y_bob - 24.0, dog.facing < 0, a)
 
-	var fi := int(floor(t * (10.0 if dog.moving else 4.0))) % 2
+	var fi := int(floor(t * (10.0 if dog.moving else 4.0)))
 	var frame := ArtLibrary.dog_frame(dog.moving, fi)
 	var white := ArtLibrary.dog_frame_white(dog.moving, fi)
-	_blit(frame, dx - 8.0, y_bob - 16.0, dog.facing < 0, 1.0)
+	_blit(frame, dx - 10.0, y_bob - 24.0, dog.facing < 0, 1.0)
 	if dog.hurtFlash > 0.35:
-		_blit(white, dx - 8.0, y_bob - 16.0, dog.facing < 0, 0.7)
+		_blit(white, dx - 10.0, y_bob - 24.0, dog.facing < 0, 0.7)
 
 	if dog.weaponLevel > 0:
 		var wx := -8.0 if dog.facing < 0 else 6.0
@@ -212,7 +213,7 @@ func _draw_dog(t: float) -> void:
 		_painter.px(dx + wx, y_bob - 12.0, 1, 1, Palette.C["gold2"])
 
 	if dog.invuln > 0.0 and int(floor(t * 14.0)) % 2 == 0:
-		_blit(white, dx - 8.0, y_bob - 16.0, dog.facing < 0, 0.45)
+		_blit(white, dx - 10.0, y_bob - 24.0, dog.facing < 0, 0.45)
 
 
 func _draw_rowan(t: float) -> void:
@@ -255,7 +256,9 @@ func _draw_rowan(t: float) -> void:
 
 
 func _draw_enemy(e: Enemy, t: float) -> void:
-	var scale := 2.0 if e.type == "boss" else 1.0
+	# Sprites are already native 2x, so they draw at 1.0. The boss-only fx
+	# (shadow, status marks, crown) stays visually 2x the normal size.
+	var fx_scale := 2.0 if e.type == "boss" else 1.0
 	var bob := int(floor(t * 8.0 + e.seed)) % 2
 	var tex := ArtLibrary.spider(e.type, bob)
 	var white := ArtLibrary.spider_white(e.type, bob)
@@ -265,36 +268,41 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 	_painter.push()
 	_painter.translate(roundf(e.x), roundf(e.y))
 	_painter.alpha = 0.3
-	_painter.ellipse(0, 1, 7.0 * scale, 2.5 * scale, Palette.C["black"])
+	_painter.ellipse(0, 1, 7.0 * fx_scale, 2.5 * fx_scale, Palette.C["black"])
 	_painter.alpha = 1.0
 	_painter.pop()
 
 	var alpha := 0.8 if e.stun > 0.0 else 1.0
-	_blit_scaled(tex, e.x, e.y, flip, scale, alpha)
+	_blit_scaled(tex, e.x, e.y, flip, 1.0, alpha)
 	if e.flash > 0.05:
-		_blit_scaled(white, e.x, e.y, flip, scale, 0.75)
+		_blit_scaled(white, e.x, e.y, flip, 1.0, 0.75)
 
 	_painter.push()
 	_painter.translate(roundf(e.x), roundf(e.y))
-	if scale > 1.0:
-		_painter.scale(scale, scale)
+	if fx_scale > 1.0:
+		_painter.scale(fx_scale, fx_scale)
 	if e.slowTimer > 0.0:
-		_painter.px(-5.0 * scale, -9.0 * scale, 2, 1, Palette.C["blue4"])
-		_painter.px(3.0 * scale, -6.0 * scale, 1, 1, Palette.C["blue4"])
+		_painter.px(-5.0 * fx_scale, -9.0 * fx_scale, 2, 1, Palette.C["blue4"])
+		_painter.px(3.0 * fx_scale, -6.0 * fx_scale, 1, 1, Palette.C["blue4"])
 	if e.burnTimer > 0.0:
-		_painter.px(-2.0 * scale, -10.0 * scale, 1, 1, Palette.C["ember"])
-		_painter.px(3.0 * scale, -11.0 * scale, 1, 1, Palette.C["orange"])
+		_painter.px(-2.0 * fx_scale, -10.0 * fx_scale, 1, 1, Palette.C["ember"])
+		_painter.px(3.0 * fx_scale, -11.0 * fx_scale, 1, 1, Palette.C["orange"])
 	if e.stun > 0.0:
 		for i in range(3):
 			var a := t * 8.0 + (float(i) / 3.0) * Util.TAU
-			_painter.px(cos(a) * 8.0 * scale, -13.0 * scale + sin(a) * 2.0, 1, 1, Palette.C["gold"])
+			_painter.px(cos(a) * 8.0 * fx_scale, -13.0 * fx_scale + sin(a) * 2.0, 1, 1, Palette.C["gold"])
+	_painter.pop()
+
 	if e.type == "boss":
-		# Bone crown
+		# Crown offsets are already in boss sim units, so draw after the fx
+		# scale; the base painter still maps sim units to the 2x surface.
+		_painter.push()
+		_painter.translate(roundf(e.x), roundf(e.y))
 		_painter.px(-9, -24, 3, 2, Palette.C["cream2"])
 		_painter.px(0, -26, 3, 2, Palette.C["cream2"])
 		_painter.px(8, -24, 3, 2, Palette.C["cream2"])
 		_painter.px(-10, -22, 20, 2, Palette.C["cream3"])
-	_painter.pop()
+		_painter.pop()
 
 	# Health bar
 	if e.hp < e.maxHp or e.type == "armored" or e.type == "boss":
@@ -311,19 +319,27 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 # --------------------------------------------------------------------------
 
 func _blit(tex: Texture2D, x: float, y: float, flip: bool, alpha: float) -> void:
+	# Simulation coords in; native texture pixels out.
+	var px := roundf(x * WorldLayout.RENDER_SCALE)
+	var py := roundf(y * WorldLayout.RENDER_SCALE)
 	if flip:
-		draw_set_transform(Vector2(roundf(x) + tex.get_width(), roundf(y)), 0.0, Vector2(-1, 1))
+		draw_set_transform(Vector2(px + tex.get_width(), py), 0.0, Vector2(-1, 1))
 		draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, alpha))
 		draw_set_transform(Vector2.ZERO)
 	else:
-		draw_texture(tex, Vector2(roundf(x), roundf(y)), Color(1, 1, 1, alpha))
+		draw_texture(tex, Vector2(px, py), Color(1, 1, 1, alpha))
 
 
-## Blit with the original's "translate + scale(2,2) + blit(-6,-10)" math.
+## Bottom-centered blit. Textures are native 2x, so the sprite spans the same
+## simulation footprint the original 1x sprite did.
 func _blit_scaled(tex: Texture2D, cx: float, cy: float, flip: bool, scale: float, alpha: float) -> void:
+	var w := tex.get_width() * scale
+	var h := tex.get_height() * scale
+	var left := roundf(cx * WorldLayout.RENDER_SCALE) - w / 2.0
+	var top := roundf(cy * WorldLayout.RENDER_SCALE) - h
 	var sx := -scale if flip else scale
-	var px := roundf(cx) + (6.0 * scale if flip else -6.0 * scale)
-	var py := roundf(cy) - 10.0 * scale
-	draw_set_transform(Vector2(px, py), 0.0, Vector2(sx, scale))
+	if flip:
+		left += w
+	draw_set_transform(Vector2(left, top), 0.0, Vector2(sx, scale))
 	draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, alpha))
 	draw_set_transform(Vector2.ZERO)

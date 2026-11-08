@@ -4,7 +4,7 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance, pacing and the look are kept 1:1. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`); props, lighting, the UI font, music and sound are still generated in code.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance and pacing are kept 1:1. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font, music and sound are still generated in code.
 
 ## Sprites
 
@@ -28,7 +28,7 @@ A macOS build is vendored at `tools/Godot.app` (git-ignored, so it stays on this
 
 The launcher uses `tools/Godot.app` if present and falls back to `godot` on `PATH`. Or open `project.godot` in the Godot editor and press **F5**.
 
-The window opens at 1440×810; the game renders at a fixed logical resolution of **480×270** with nearest-neighbour filtering and integer scaling.
+The window opens at 1920×1080; the game renders at a fixed logical resolution of **960×540** (2× the original 480×270 simulation space) with nearest-neighbour filtering and integer scaling.
 
 ## How to play
 

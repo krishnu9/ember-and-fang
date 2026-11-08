@@ -16,6 +16,9 @@ const BORDER_LIGHT := Color("6b4d6e")
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# This node is scaled 2x, so drawing stays in 480x270 simulation coords
+	# while landing on the 960x540 render surface.
+	scale = Vector2(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
 	_art = ArtLibrary.art
 	_painter = CanvasPainter.new(self)
 
@@ -447,10 +450,10 @@ func _draw_title() -> void:
 	draw_texture_rect(ArtLibrary.vignette(), Rect2(0, 0, 480, 270), false)
 	draw_rect(Rect2(0, 0, 480, 270), Color(8.0 / 255.0, 6.0 / 255.0, 14.0 / 255.0, 0.35))
 
-	draw_set_transform(Vector2(120, 110), 0.0, Vector2(2, 2))
-	draw_texture(ArtLibrary.dog_idle, Vector2(-8, -16))
-	draw_set_transform(Vector2(360, 106), 0.0, Vector2(2, 2))
-	draw_texture(ArtLibrary.spider("crawler", int(floor(t * 3.0)) % 2), Vector2(-6, -10),
+	draw_set_transform(Vector2(120, 110), 0.0, Vector2(1, 1))
+	draw_texture(ArtLibrary.dog_idle, Vector2(-20, -48))
+	draw_set_transform(Vector2(360, 106), 0.0, Vector2(1, 1))
+	draw_texture(ArtLibrary.spider("crawler", int(floor(t * 3.0)) % 2), Vector2(-12, -20),
 		Color(1, 1, 1, 0.9))
 	draw_set_transform(Vector2.ZERO)
 

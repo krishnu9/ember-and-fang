@@ -1,10 +1,16 @@
 class_name WorldLayout
 extends RefCounted
-## Static map data, copied from world.js. Coordinates are in the 480x270
-## logical space; y grows downward like Canvas2D.
+## Static map data, copied from world.js. All simulation coordinates below are
+## in the 480x270 logical space; y grows downward like Canvas2D. Rendering runs
+## at 2x that: RENDER_W x RENDER_H physical pixels, with sprites drawn at native
+## (2x) texture sizes and procedural art scaled by RENDER_SCALE.
 
 const W := 480
 const H := 270
+
+const RENDER_SCALE := 2
+const RENDER_W := 960
+const RENDER_H := 540
 
 const BOUNDS := Rect2(20, 26, 440, 220)
 

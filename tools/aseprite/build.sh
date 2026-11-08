@@ -22,14 +22,17 @@ fi
 	echo "}"
 } > "$HERE/palette.lua"
 
-for name in dog rabbit spiders tower_arrow tower_bramble tower_brazier; do
-	mkdir -p "$OUT/$name"
+for entry in dog:dog rabbit:rabbit spiders:spiders spider_boss:spiders \
+	tower_arrow:tower_arrow tower_bramble:tower_bramble tower_brazier:tower_brazier; do
+	name="${entry%%:*}"
+	dir="${entry##*:}"
+	mkdir -p "$OUT/$dir"
 	"$ASEPRITE" -b \
 		--script-param here="$HERE" \
-		--script-param out="$OUT/$name" \
+		--script-param out="$OUT/$dir" \
 		--script "$HERE/$name.lua"
-	"$ASEPRITE" -b "$OUT/$name/$name.aseprite" \
+	"$ASEPRITE" -b "$OUT/$dir/$name.aseprite" \
 		--split-tags --filename-format "{tag}_{frame}" \
-		--save-as "$OUT/$name/{tag}_{frame}.png"
+		--save-as "$OUT/$dir/{tag}_{frame}.png"
 	echo "exported $name"
 done
