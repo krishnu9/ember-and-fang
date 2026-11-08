@@ -1,7 +1,11 @@
-# Project configuration read by the skills in .opencode/skills/.
-# See .opencode/skills/_docs/effects-map.md for the full setting reference.
+# Project configuration read by the skills in .claude/skills/.
+# See .claude/docs/effects-map.md for the full setting reference.
 
 schema_version: 1
+
+framework:
+  version: 1.2.0
+  last_upgraded: 2026-11-08
 
 engine:
   name: Godot

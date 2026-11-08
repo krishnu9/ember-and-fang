@@ -109,6 +109,86 @@ static func _nearest_tower(game, e: Enemy):
 	return best
 
 
+## The Widow fights in two phases. Below `enrage_at` she screams once, calls a
+## denser brood on a shorter timer, and starts throwing a telegraphed web.
+## Values live in `data/difficulty.json` under `boss`.
+static func _update_boss(game, e: Enemy, dt: float) -> void:
+	var cfg: Dictionary = GameData.boss_config()
+	e.specialCd -= dt
+	if e.specialCd <= 0.0:
+		var count: int = int(cfg.get("phase2_summons", 3)) if e.enraged else int(cfg.get("phase1_summons", 2))
+		e.specialCd = float(cfg.get("phase2_interval", 5.0)) if e.enraged else float(cfg.get("phase1_interval", 8.0))
+		game.toast("THE WIDOW CALLS HER BROOD!", Palette.C["purple4"], 2.2)
+		Audio.sfx("boss")
+		for _i in range(count):
+			var minion := create(game, "crawler", e.laneIndex,
+				e.x + (randf() - 0.5) * 20.0, e.y + (randf() - 0.5) * 20.0)
+			minion.spawnGrace = 0.4
+			minion.hp *= 0.8
+			minion.maxHp *= 0.8
+			game.enemies.append(minion)
+			Particles.spawn_particles(game, minion.x, minion.y, 6, {
+				"colors": [Palette.C["purple3"], Palette.C["purple4"], Palette.C["web"]],
+				"speed": 40,
+				"gravity": -30,
+				"life": 0.5,
+			})
+
+
+## Enrage is checked every frame, not only while she is standing still: the
+## phase must turn the instant her health crosses the line, wherever she is.
+static func _check_boss_enrage(game, e: Enemy) -> void:
+	if e.enraged:
+		return
+	var cfg: Dictionary = GameData.boss_config()
+	if e.hp > e.maxHp * float(cfg.get("enrage_at", 0.5)):
+		return
+	e.enraged = true
+	e.dmg *= 1.2
+	e.specialCd = 0.8
+	e.web_cd = minf(e.web_cd, 1.2)
+	game.show_banner("THE WIDOW SCREAMS", "HER BROOD ANSWERS", 2.6, 1)
+	game.toast("SHE IS WOUNDED — AND FASTER", Palette.C["eye"], 3.0)
+	game.shake = maxf(game.shake, 9.0)
+	Audio.sfx("boss")
+	Particles.spawn_ring(game, e.x, e.y, Palette.C["purple3"], 42, 110, 0.6)
+
+
+## Web is the phase-two pressure: a stationary boss that only summons is a fixed
+## damage check. Tying Sir Pip's feet makes the brood catch him. The windup lives
+## outside the movement branch so a frozen boss cannot park a telegraph forever.
+static func _update_boss_web(game, e: Enemy, dog, dog_dist: float, dt: float) -> void:
+	var cfg: Dictionary = GameData.boss_config()
+	e.web_cd = maxf(0.0, e.web_cd - dt)
+	if e.web_windup > 0.0:
+		e.web_windup = maxf(0.0, e.web_windup - dt)
+		if e.web_windup == 0.0:
+			_web_lands(game, e, dog, cfg)
+		return
+	if e.enraged and e.web_cd == 0.0 and dog.alive and dog_dist <= float(cfg.get("web_range", 90.0)):
+		e.web_cd = float(cfg.get("web_cooldown", 6.0))
+		e.web_windup = 0.6
+		e.web_x = dog.x
+		e.web_y = dog.y
+		game.toast("THE WIDOW SPINS A WEB!", Palette.C["web"], 1.6)
+		Audio.sfx("boss")
+
+
+static func _web_lands(game, e: Enemy, dog, cfg: Dictionary) -> void:
+	Particles.spawn_ring(game, e.web_x, e.web_y, Palette.C["web"], 28, 44, 0.35)
+	Audio.sfx("hurt")
+	if not dog.alive or Util.dist(dog.x, dog.y, e.web_x, e.web_y) > 26.0:
+		return
+	dog.apply_web(float(cfg.get("web_slow", 0.55)), float(cfg.get("web_slow_time", 3.0)))
+	game.toast("STICKY WEB — SIR PIP IS SLOWED", Palette.C["purple3"], 2.2)
+	Particles.spawn_particles(game, dog.x, dog.y - 6.0, 10, {
+		"colors": [Palette.C["web"], Palette.C["purple3"], Palette.C["purple4"]],
+		"speed": 45,
+		"gravity": 70,
+		"life": 0.55,
+	})
+
+
 static func update(game, dt: float) -> void:
 	var dog = game.dog
 	var enemies: Array = game.enemies
@@ -149,6 +229,9 @@ static func update(game, dt: float) -> void:
 		e.knockY *= pow(0.002, dt)
 
 		var dog_dist: float = Util.dist(e.x, e.y, dog.x, dog.y) if dog.alive else INF
+		if e.type == "boss":
+			_check_boss_enrage(game, e)
+			_update_boss_web(game, e, dog, dog_dist, dt)
 		var aggro_range := 72.0 if e.type == "boss" else 58.0
 		var mode := "lane"
 		var target_x := 0.0
@@ -234,24 +317,7 @@ static func update(game, dt: float) -> void:
 					if Util.dist(e.x, e.y, game.world.tentAttackPoint.x, game.world.tentAttackPoint.y) <= 22.0:
 						_attack_tent(game, e)
 			if e.type == "boss":
-				e.specialCd -= dt
-				if e.specialCd <= 0.0:
-					e.specialCd = 8.0
-					game.toast("THE WIDOW CALLS HER BROOD!", Palette.C["purple4"], 2.2)
-					Audio.sfx("boss")
-					for _i in range(2):
-						var minion := create(game, "crawler", e.laneIndex,
-							e.x + (randf() - 0.5) * 20.0, e.y + (randf() - 0.5) * 20.0)
-						minion.spawnGrace = 0.4
-						minion.hp *= 0.8
-						minion.maxHp *= 0.8
-						game.enemies.append(minion)
-						Particles.spawn_particles(game, minion.x, minion.y, 6, {
-							"colors": [Palette.C["purple3"], Palette.C["purple4"], Palette.C["web"]],
-							"speed": 40,
-							"gravity": -30,
-							"life": 0.5,
-						})
+				_update_boss(game, e, dt)
 
 	for i in range(enemies.size() - 1, -1, -1):
 		if enemies[i].dead:

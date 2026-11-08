@@ -1,0 +1,29 @@
+{
+  "enemy": {
+    "hp_per_night": 1.16,
+    "dmg_per_night": 0.05,
+    "hp_per_cycle": 1.6,
+    "dmg_per_cycle": 1.15,
+    "speed_per_night": 0.02,
+    "speed_cap": 1.25
+  },
+  "cycles": {"nights": 5, "camp_tier_per_cycle": 1, "max_camp_tier": 4},
+  "slots": {"start": 2, "max": 5, "awards": [2, 4, 5]},
+  "economy": {
+    "day_length": 55.0,
+    "start": {"wood": 6, "stone": 3, "berries": 2, "herbs": 2},
+    "clear": {
+      "wood_base": 8, "wood_per_night": 2,
+      "stone_base": 6, "stone_per_night": 1,
+      "berries": 2, "herbs": 2
+    },
+    "dawn_cache_ratio": 0.25,
+    "dawn_cache_cap": 6
+  },
+  "boss": {
+    "enrage_at": 0.5, "phase1_summons": 2, "phase1_interval": 8.0,
+    "phase2_summons": 3, "phase2_interval": 5.0,
+    "web_cooldown": 6.0, "web_range": 90.0,
+    "web_slow": 0.55, "web_slow_time": 3.0
+  }
+}

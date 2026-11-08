@@ -72,6 +72,31 @@ local function draw(img, level, frame)
     px(math.cos(a) * 11, math.sin(a) * 5 - 5, 1, 1, C.purple4)
   end
 
+  -- Thickened growth: a second, tighter ring of leaves and upright thorns.
+  if level >= 2 then
+    for i = 0, 11 do
+      local a = (i / 12) * L.TAU
+      px(math.cos(a) * 13, math.sin(a) * 4.5 - 5, 1, 1, C.green2)
+    end
+    for i = -2, 2 do
+      if i ~= 0 then
+        ln(i * 5, -6, i * 7, -12, C.stone3)
+        px(i * 7, -12, 1, 1, C.cream3)
+      end
+    end
+  end
+
+  -- Blooming bramble: a purple flower above the stone core.
+  if level >= 3 then
+    el(0, -13, 3, 2, C.purple4)
+    px(-3, -16, 2, 3, C.purple5)
+    px(1, -16, 2, 3, C.purple5)
+    px(-1, -19, 2, 3, C.purple4)
+    px(0, -20, 1, 1, C.cream3)
+    px(-5, -14, 2, 2, C.green3)
+    px(4, -14, 2, 2, C.green2)
+  end
+
   for i = 0, level - 1 do
     px(-4 + i * 4, 0, 2, 1, C.gold)
     px(-4 + i * 4, 1, 2, 1, C.gold2)

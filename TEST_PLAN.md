@@ -3,7 +3,7 @@
 Run the automated suite first; it should be green before manual testing:
 
 ```bash
-godot --headless --path . res://tests/test_runner.tscn   # 119 checks, 0 failures
+godot --headless --path . res://tests/test_runner.tscn   # 240 checks, 0 failures
 ```
 
 ## Debug shortcuts
@@ -23,6 +23,7 @@ Jump straight to a state with flags after `--`:
 | Dawn screen | `… -- --auto-start --phase=dawn` |
 | Victory screen | `… -- --auto-start --phase=win` |
 | Game-over screen | `… -- --auto-start --phase=gameover` |
+| First-run tutorial | `… -- --auto-start --tutorial` |
 
 `--build` only places one tower on pad 0; build the rest in-game. Night flags show the dusk banner for ~3 seconds — wait it out before judging the HUD.
 
@@ -63,6 +64,8 @@ Jump straight to a state with flags after `--`:
 - [ ] Depleted nodes change appearance: stump, flat rock, empty bush, cut herb.
 - [ ] Depleted nodes cannot be gathered until the next morning.
 - [ ] The first gather shows the follow-up hint toast about building on glowing pads.
+- [ ] With the tutorial active, the bottom-right hint reads `HOLD E AT A TREE, ROCK OR BUSH`, amber ticks mark the nearest node, and the old follow-up toast does not appear.
+- [ ] Once the tutorial is finished or skipped, the normal first-gather toast and hint return.
 - [ ] Holding `N` during the day shows `CALLING NIGHTFALL...`; at ~1.25 s dusk begins.
 - [ ] Standing near a build pad shows `E — BUILD DEFENSE` (or `E — MANAGE DEFENSE` with a tower).
 - [ ] Standing near the tent **or** campfire shows `E — CAMP UPGRADES`.
@@ -84,6 +87,7 @@ Jump straight to a state with flags after `--`:
 - [ ] Selecting an unaffordable option plays the error sound and shows “NOT ENOUGH MATERIALS”.
 - [ ] Building deducts the exact cost, closes the menu, and shows the tower + build particles/ring + `… BUILT` toast.
 - [ ] Arrow costs 12 wood/4 stone; Bramble 8 wood/2 herbs; Brazier 6 wood/10 stone/1 herb.
+- [ ] During the tutorial's build beat, the Bramble is the only affordable defense; building it completes the beat and returns the bottom-right hint to `HOLD N TO CALL NIGHTFALL`.
 - [ ] Re-open the pad: upgrade option appears (level display `LV 1/3`), plus salvage; repair appears only when damaged.
 - [ ] Upgrading goes to level 2 then 3, fully repairs the tower, and shows the new level.
 - [ ] At max level the upgrade option disappears.
@@ -182,6 +186,7 @@ Jump straight to a state with flags after `--`:
 - [ ] Opening a menu at night and waiting results in tent damage continuing.
 - [ ] Pause (`Esc`) shows the pause panel; world simulation freezes, but particles/flames/ambient animation continue.
 - [ ] While paused: `M` mutes, `F` fullscreen works, `Enter` restarts, `Esc` resumes.
+- [ ] With the tutorial active, the pause panel offers `BACKSPACE SKIP TUTORIAL`; skipping hides the hint and marker, shows `TUTORIAL SKIPPED`, and writes `tutorial_done=true`.
 - [ ] Pause overlay is drawn above the HUD/menus.
 
 ## 14. HUD and feedback
@@ -235,6 +240,7 @@ Jump straight to a state with flags after `--`:
   - Linux: `~/.local/share/godot/app_userdata/Ember & Fang/emberfang.cfg`
   - Windows: `%APPDATA%\Godot\app_userdata\Ember & Fang\emberfang.cfg`
 - [ ] The `best` value is ≥5; restarting the game does not erase it.
+- [ ] `tutorial_done=true` is written when the tutorial finishes or is skipped; a save with a recorded `best` but no key defaults to done.
 - [ ] For a clean check, note or move the existing file aside first — the automated suite snapshots and restores `best`, but an older test run may already have set it to 5.
 - [ ] (Matches the web build: the best value is not shown on screen.)
 
@@ -248,11 +254,12 @@ Jump straight to a state with flags after `--`:
 
 ## 20. End-to-end acceptance run (no debug flags)
 
-1. Start from the title; play Day 1: gather at least one of every resource, build one Arrow Tower, buy one camp upgrade, hunt a rabbit, eat a berry, dash, bark, crit a spider.
-2. Let nightfall come naturally; survive all 3 waves using at least two tower types and Sir Pip.
-3. Confirm dawn salvage, regrowth, and that depleted nodes return.
-4. Repeat until night 5, confirm the boss appears in wave 3, kill it, and confirm the victory screen.
-5. Start a second run, deliberately let the tent fall, and confirm the game-over screen and restart.
+1. Start from the title with no tutorial flag saved; follow the four tutorial beats (gather, build the Bramble, call nightfall, bite a spider), then confirm the hint does not return on the next run.
+2. Start from the title; play Day 1: gather at least one of every resource, build one Arrow Tower, buy one camp upgrade, hunt a rabbit, eat a berry, dash, bark, crit a spider.
+3. Let nightfall come naturally; survive all 3 waves using at least two tower types and Sir Pip.
+4. Confirm dawn salvage, regrowth, and that depleted nodes return.
+5. Repeat until night 5, confirm the boss appears in wave 3, kill it, and confirm the victory screen.
+6. Start a second run, deliberately let the tent fall, and confirm the game-over screen and restart.
 
 That run touches essentially every mechanic in one playthrough.
 
@@ -260,7 +267,7 @@ That run touches essentially every mechanic in one playthrough.
 
 # Appendix — automated coverage vs. this plan
 
-**Short answer: no, not every point is automated.** The 119-check suite covers the headless **logic/data/state** layer. Presentation, input wiring, UI navigation, audio quality, and several edge paths are manual-only or only partially asserted.
+**Short answer: no, not every point is automated.** The 240-check suite covers the headless **logic/data/state** layer. Presentation, input wiring, UI navigation, audio quality, and several edge paths are manual-only or only partially asserted.
 
 | Plan section | Automated? | What the suite actually covers | Left for manual |
 | --- | --- | --- | --- |
@@ -268,6 +275,7 @@ That run touches essentially every mechanic in one playthrough.
 | 2. Title screen | Partial | Game starts in `title` phase | rendering, blink, Enter/click start, decorations |
 | 3. Movement/collision | Partial | Right movement, rect blocking, bounds clamp, `circle_rect` | WASD/arrow input, aim/facing, bob, dust, per-object colliders |
 | 4. Interaction/gathering | Partial | One wood harvest (charges, resource, stat) | stone/berries/herbs, durations, cancel, depleted visuals, prompts, `N`, priority |
+| Tutorial (first run) | Partial | Four beats advance, target resolves, completion persists, no repeat | hint/marker rendering, skip from pause, no-repeat across a real relaunch |
 | 5. Day loop/economy | Partial | Day-1 start resources, dawn→day 2, node regrow | 72 s timer, automatic day→dusk, menu timer freeze, HUD bars |
 | 6. Build/upgrade/repair/sell | Partial | Builds all 3 towers, upgrade to 2, salvage, menu open via `E` | repair, level 3/max, exact costs, unaffordable path, tower destruction, HP bar, flash |
 | 7. Camp upgrades | Partial | Tent reinforce, weapon sharpen | tent patch, armor, fire, maxed toast, costs, index preservation |
@@ -281,7 +289,7 @@ That run touches essentially every mechanic in one playthrough.
 | 15. Pickups/rabbits/ambient | Partial | Berry pickup collected; particles/floaters expire | pickup expiry, meat heal, rabbit AI/respawn, ambient particles |
 | 16. Lighting/effects | Partial | Light-mask math, glow/vignette existence, bake determinism | actual rendered lighting transitions, shake, scanlines, screen-edge artifacts |
 | 17. Audio | Partial | SFX synthesis non-silent, music object exists, bus mute | audible quality/volume, per-action mapping, day/night music, cricket timing |
-| 18. Save | Partial | In-process write/read of `best` | persistence across process restart, real win path, file location |
+| 18. Save | Partial | In-process write/read of `best` and `tutorial_done` | persistence across process restart, real win path, file location |
 | 19. Performance/stability | Partial | 150 s multi-day simulation stays finite and reaches night/dawn/day 2 | FPS, alt-tab, rapid pause/menu stress, full 5-night stability |
 | 20. End-to-end acceptance | No | — | the entire 5-night playthrough |
 

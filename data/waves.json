@@ -64,7 +64,8 @@
           "type": "armored",
           "base": -1,
           "per_night": 1,
-          "min": 0
+          "min": 0,
+          "cycle_add": 1
         },
         {
           "type": "boss",
@@ -75,13 +76,17 @@
           "base": 0,
           "per_night": 0.4,
           "floor": true,
-          "min_night": 3
+          "min_night": 3,
+          "early": true,
+          "cycle_add": 1
         },
         {
           "type": "splitter",
           "base": 0,
           "per_night": 0.5,
-          "min_night": 4
+          "min_night": 4,
+          "early": true,
+          "cycle_add": 1
         }
       ]
     }

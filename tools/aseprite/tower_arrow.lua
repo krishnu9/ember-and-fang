@@ -8,6 +8,7 @@ local W, H, AX, AY = 128, 192, 64, 156
 local C = L.palette {
   brown0 = P.brown0, brown1 = P.brown1, brown2 = P.brown2, brown3 = P.brown3,
   stone1 = P.stone1, stone3 = P.stone3, cream2 = P.cream2, gold = P.gold,
+  gold2 = P.gold2, ember = P.ember,
   red = P.red, red2 = P.red2, red3 = P.red3,
 }
 local SHADOW = Color(7, 6, 12, 77)
@@ -39,17 +40,19 @@ local function draw(img, level, frame)
     px(img, -4, y + 1, 8, 1, C.brown1)
   end
 
-  -- Crossbar: dark rail behind, lighter beam in front.
-  px(img, -16, -h - 6, 32, 6, C.brown0)
-  px(img, -14, -h - 8, 28, 6, C.brown2)
-  px(img, -14, -h - 8, 28, 1, C.brown3)
-  px(img, -14, -h - 3, 28, 1, C.brown0)
+  -- Crossbar: dark rail behind, lighter beam in front. Each upgrade widens the
+  -- beam by 8px, which reads as a longer reach at a glance.
+  local bw = 16 + (level - 1) * 4
+  px(img, -bw, -h - 6, bw * 2, 6, C.brown0)
+  px(img, -bw + 2, -h - 8, bw * 2 - 4, 6, C.brown2)
+  px(img, -bw + 2, -h - 8, bw * 2 - 4, 1, C.brown3)
+  px(img, -bw + 2, -h - 3, bw * 2 - 4, 1, C.brown0)
   for i = 0, 2 do
-    px(img, -16, -h - 8 + i * 4, 2, 2, C.brown1)
-    px(img, 14, -h - 8 + i * 4, 2, 2, C.brown1)
+    px(img, -bw, -h - 8 + i * 4, 2, 2, C.brown1)
+    px(img, bw - 2, -h - 8 + i * 4, 2, 2, C.brown1)
   end
-  px(img, -12, -h - 5, 2, 2, C.stone3)
-  px(img, 10, -h - 5, 2, 2, C.stone3)
+  px(img, -bw + 4, -h - 5, 2, 2, C.stone3)
+  px(img, bw - 6, -h - 5, 2, 2, C.stone3)
 
   -- Housing and cap.
   px(img, -10, -h - 16, 20, 10, C.brown0)
@@ -64,15 +67,41 @@ local function draw(img, level, frame)
   px(img, -10, -h - 8, 2, 2, C.stone1)
   px(img, 8, -h - 8, 2, 2, C.stone1)
 
+  -- Reinforced frame: short diagonal braces under the crossbar and a second
+  -- lower rail. L1 is the bare post, L2 reads as a braced frame.
+  if level >= 2 then
+    ln(img, -bw + 3, -h - 4, -4, -h + 8, C.brown1)
+    ln(img, bw - 3, -h - 4, 4, -h + 8, C.brown1)
+    px(img, -12, -h + 6, 24, 2, C.brown0)
+    px(img, -12, -h + 6, 24, 1, C.brown2)
+    px(img, -12, -h + 5, 2, 4, C.brown1)
+    px(img, 10, -h + 5, 2, 4, C.brown1)
+  end
+
+  -- Crown finial: a gold band and three tall points, with an ember-lit gem.
+  if level >= 3 then
+    px(img, -10, -h - 22, 20, 3, C.gold2)
+    px(img, -10, -h - 22, 20, 1, C.gold)
+    px(img, -9, -h - 28, 3, 6, C.gold)
+    px(img, -1, -h - 30, 3, 8, C.gold)
+    px(img, 7, -h - 28, 3, 6, C.gold)
+    px(img, -8, -h - 27, 1, 5, C.gold2)
+    px(img, 0, -h - 29, 1, 7, C.gold2)
+    px(img, 8, -h - 27, 1, 5, C.gold2)
+    px(img, -1, -h - 23, 3, 2, C.ember)
+    px(img, -10, -h - 19, 20, 1, C.gold)
+  end
+
   -- Gold level pips under the beam.
   for i = 0, level - 1 do px(img, -8 + i * 8, -h - 2, 4, 4, C.gold) end
 
-  -- Pennant on a short staff.
-  px(img, 10, -h - 26, 2, 12, C.brown0)
-  px(img, 4, -h - 18, 6, 2, C.brown1)
-  px(img, 12, -h - 26 + flap, 10, 4, C.red2)
-  px(img, 12, -h - 26 + flap, 6, 2, C.red)
-  px(img, 12, -h - 24 + flap, 10, 1, C.red3)
+  -- Pennant on a short staff, mounted at the beam tip.
+  local sx = bw - 6
+  px(img, sx, -h - 26, 2, 12, C.brown0)
+  px(img, sx - 6, -h - 18, 6, 2, C.brown1)
+  px(img, sx + 2, -h - 26 + flap, 10, 4, C.red2)
+  px(img, sx + 2, -h - 26 + flap, 6, 2, C.red)
+  px(img, sx + 2, -h - 24 + flap, 10, 1, C.red3)
 end
 
 local spr = L.sprite(W, H, out, "tower_arrow")

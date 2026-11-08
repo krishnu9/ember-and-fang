@@ -9,6 +9,7 @@ var checks: int = 0
 var failures: int = 0
 
 var _saved_best: int = 0
+var _saved_tutorial: bool = false
 var _had_save: bool = false
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	# The save test writes a real ConfigFile. Snapshot it first so running the
 	# suite never changes the player's best night.
 	_saved_best = SaveGame.best
+	_saved_tutorial = SaveGame.tutorial_done
 	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
 	_test_balance()
@@ -31,9 +33,17 @@ func _ready() -> void:
 	_test_world()
 	_test_font_and_rng()
 	_test_movement_and_gather()
+	_test_interaction_rules()
+	_test_tutorial()
 	_test_menus()
 	_test_combat()
 	_test_waves_and_flow()
+	_test_difficulty_scaling()
+	_test_widow_phases()
+	_test_slot_budget()
+	_test_economy()
+	_test_cycle_loop()
+	_test_save_v3()
 	_test_abilities_and_status()
 	_test_save_and_particles()
 	_test_collision()
@@ -48,10 +58,12 @@ func _ready() -> void:
 
 func _restore_save() -> void:
 	SaveGame.best = _saved_best
+	SaveGame.tutorial_done = _saved_tutorial
 	if _had_save:
 		var cfg := ConfigFile.new()
 		if cfg.load(SaveGame.PATH) == OK:
 			cfg.set_value("progress", "best", _saved_best)
+			cfg.set_value("progress", "tutorial_done", _saved_tutorial)
 			cfg.save(SaveGame.PATH)
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.PATH))
@@ -92,8 +104,48 @@ func _test_art() -> void:
 	var brazier: Array = ArtLibrary.tower_frames("brazier", 1)
 	check(brazier.size() > 0 and brazier[0] != null and brazier[0].get_size() == Vector2(128, 176),
 		"brazier tower is 128x176")
+
+	# Upgraded towers and tents must change silhouette, not just scale.
+	for type in ["arrow", "bramble", "brazier"]:
+		var tiers: Array = []
+		for level in [1, 2, 3]:
+			var frames: Array = ArtLibrary.tower_frames(type, level)
+			check(frames.size() > 0, "%s tower level %d has frames" % [type, level])
+			tiers.append(frames[0] if frames.size() > 0 else null)
+		check(_distinct(tiers), "%s tower levels look different" % type)
+
+	var tents: Array = []
+	for level in [0, 1, 2]:
+		var baked: Array = ArtLibrary.art.bake_tent_frames(level)
+		check(baked.size() == 3, "tent level %d bakes 3 frames" % level)
+		tents.append(baked[0] if baked.size() > 0 else null)
+	check(_distinct(tents), "tent tiers look different")
+
+	var rowan_idle := ArtLibrary.rowan_frames("idle")
+	check(rowan_idle.size() == 2, "rowan has 2 idle frames")
+	check(rowan_idle.size() > 0 and rowan_idle[0] != null
+		and rowan_idle[0].get_size() == Vector2(48, 56), "rowan is 48x56")
+	check(ArtLibrary.rowan_frames("walk").size() == 4, "rowan has 4 walk frames")
+	check(ArtLibrary.rowan_frames("work").size() == 2, "rowan has 2 work frames")
+	check(ArtLibrary.rowan_frames("asleep").size() == 1, "rowan has an asleep frame")
+	check(ArtLibrary.rowan_frames("carry").size() == 2, "rowan has 2 carry frames")
+	check(ArtLibrary.ROWAN_ANCHOR == Vector2(24, 52), "rowan ground anchor")
+
 	check(ArtLibrary.icons.size() == 16, "16 icons baked")
 	check(ArtLibrary.icons.has("moon"), "moon icon")
+
+
+## True when every texture in the list has different pixels (or is missing).
+func _distinct(textures: Array) -> bool:
+	var seen: Dictionary = {}
+	for tex in textures:
+		if tex == null:
+			return false
+		var key := hash((tex as Texture2D).get_image().get_data())
+		if seen.has(key):
+			return false
+		seen[key] = true
+	return true
 
 
 func _test_balance() -> void:
@@ -144,7 +196,7 @@ func _test_world() -> void:
 	check(w.gates.size() == 4, "4 gates")
 	check(w.tent.hp == 130.0, "tent hp 130")
 	var wood = w.nodes[0]
-	check(wood.type == "wood" and wood.charges == 4, "wood node 4 charges")
+	check(wood.type == "wood" and wood.charges == 3, "wood node 3 charges")
 	check(w.pads[0].tower == null, "pads start empty")
 
 
@@ -168,7 +220,7 @@ func _test_movement_and_gather() -> void:
 	check(game.phase == "title", "starts on title")
 	game.start_run()
 	check(game.phase == "day" and game.day == 1, "start_run begins day 1")
-	check(game.resources["wood"] == 8, "starting wood")
+	check(game.resources["wood"] == 6, "starting wood")
 	check(game.world.pads.size() == 7, "run has pads")
 
 	var x0: float = game.dog.x
@@ -189,6 +241,55 @@ func _test_movement_and_gather() -> void:
 	check(node.charges < node.maxCharges, "wood node consumed a charge")
 	check(game.resources["wood"] > wood_before, "harvesting granted wood")
 	check(game.stats["gathered"] > 0, "gather stat tracked")
+
+
+func _test_interaction_rules() -> void:
+	print("- day/night interaction rules")
+	load("res://tests/unit/interaction_rules_test.gd").run(check)
+
+
+func _test_tutorial() -> void:
+	print("- tutorial")
+	SaveGame.tutorial_done = false
+	var game := Game.new()
+	game.start_run()
+	check(game.tutorial != null, "first run starts the tutorial")
+	check(game.tutorial.index == 0, "tutorial starts at gather")
+	check(game.tutorial.target(game).is_finite(), "gather beat points at a node")
+	check(game.tutorial.hint() == "TAP OR HOLD E AT A TREE, ROCK OR BUSH", "gather hint")
+
+	game.hints["gathered"] = true
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 1, "gathering advances the tutorial")
+
+	Towers.create(game, "bramble", game.world.pads[0])
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 2, "building advances the tutorial")
+
+	game.begin_dusk()
+	game.begin_night()
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 3, "nightfall advances the tutorial")
+
+	game.hints["bit"] = true
+	game.update(1.0 / 60.0)
+	check(game.tutorial == null, "first bite ends the tutorial")
+	check(SaveGame.tutorial_done, "completion is saved")
+
+	var again := Game.new()
+	again.start_run()
+	check(again.tutorial == null, "tutorial does not repeat")
+
+	SaveGame.tutorial_done = false
+	var skip := Game.new()
+	skip.start_run()
+	skip.paused = true
+	Input.action_press("skip_tutorial")
+	skip.update(1.0 / 60.0)
+	Input.action_release("skip_tutorial")
+	check(skip.tutorial == null, "pause menu skips the tutorial")
+	check(SaveGame.tutorial_done, "skip is saved")
+	SaveGame.tutorial_done = false
 
 
 func _test_menus() -> void:
@@ -339,20 +440,24 @@ func _test_waves_and_flow() -> void:
 			all_full = false
 	check(all_full, "resources regrow each day")
 
-	# Victory at day 5.
+	# Cycle rollover at day 5: the same camp continues, harder.
 	game.day = 5
 	game.phase = "night"
 	game.night_cleared()
-	check(game.victoryPending, "day 5 sets victory pending")
+	check(game.victoryPending and game.cycle_pending, "day 5 sets the cycle pending")
 	game.phaseTime = 0.0
 	game.update(1.0 / 60.0)
-	check(game.phase == "win", "dawn after day 5 wins")
-	check(SaveGame.best >= 5, "win records best night")
+	check(game.phase == "day", "dawn after day 5 starts a new cycle")
+	check(game.cycle == 2 and game.day == 1, "the new cycle resets to day 1")
+	check(not game.checkpoint.is_empty(), "the new cycle is checkpointed")
+	check(SaveGame.best >= 5, "cycle clear records best night")
 
-	# Defeat.
-	game.phase = "day"
-	game.damage_tent(999.0)
-	check(game.phase == "gameover", "tent destruction is game over")
+	# Defeat before any checkpoint exists is a game over.
+	var doomed := Game.new()
+	doomed.start_run()
+	doomed.phase = "day"
+	doomed.damage_tent(999.0)
+	check(doomed.phase == "gameover", "tent destruction is game over")
 
 	# Dusk -> night transition.
 	var dusk := Game.new()
@@ -363,6 +468,36 @@ func _test_waves_and_flow() -> void:
 	dusk.update(1.0 / 60.0)
 	check(dusk.phase == "night", "dusk turns into night")
 	check(dusk.waveRunner != null, "night creates a wave runner")
+
+
+func _test_difficulty_scaling() -> void:
+	print("- difficulty scaling")
+	load("res://tests/unit/difficulty_scaling_test.gd").run(check)
+
+
+func _test_widow_phases() -> void:
+	print("- widow phases")
+	load("res://tests/unit/widow_phases_test.gd").run(check)
+
+
+func _test_slot_budget() -> void:
+	print("- build slots")
+	load("res://tests/unit/slot_budget_test.gd").run(check)
+
+
+func _test_economy() -> void:
+	print("- economy")
+	load("res://tests/unit/economy_test.gd").run(check)
+
+
+func _test_cycle_loop() -> void:
+	print("- cycle loop")
+	load("res://tests/unit/cycle_loop_test.gd").run(check)
+
+
+func _test_save_v3() -> void:
+	print("- save v3")
+	load("res://tests/unit/save_v3_migration_test.gd").run(check)
 
 
 func _test_abilities_and_status() -> void:

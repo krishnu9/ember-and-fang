@@ -16,18 +16,18 @@ var waveInterval: float = 0.8
 var first: bool = true
 
 
-func _init(p_day: int) -> void:
+func _init(p_day: int, p_cycle: int = 1) -> void:
 	day = p_day
-	waves = build_waves(p_day)
+	waves = build_waves(p_day, p_cycle)
 
 
-static func build_waves(n: int) -> Array:
+static func build_waves(n: int, cycle: int = 1) -> Array:
 	GameData.ensure_loaded()
 	var out: Array = []
 	for wave in GameData.waves:
 		var groups: Array = []
 		for g in wave["groups"]:
-			var count := _group_count(g, n)
+			var count := _group_count(g, n, cycle)
 			if count > 0:
 				groups.append({"type": String(g["type"]), "count": count})
 		out.append({
@@ -40,10 +40,15 @@ static func build_waves(n: int) -> Array:
 
 ## Evaluate one group spec for a given night. Specs live in data/waves.json:
 ## `base + per_night*n`, or `fixed`, or `every` (1 when n divides evenly).
-static func _group_count(g: Dictionary, n: int) -> int:
+## `early` lets a late-night type arrive a night earlier per cycle, and
+## `cycle_add` thickens it without touching cycle 1.
+static func _group_count(g: Dictionary, n: int, cycle: int = 1) -> int:
+	var gate_n := n
+	if bool(g.get("early", false)):
+		gate_n = n + maxi(0, cycle - 1)
 	if g.has("every"):
-		return 1 if n % int(g["every"]) == 0 else 0
-	if int(g.get("min_night", 0)) > n:
+		return 1 if gate_n % int(g["every"]) == 0 else 0
+	if int(g.get("min_night", 0)) > gate_n:
 		return 0
 	var count := 0.0
 	if g.has("fixed"):
@@ -52,6 +57,7 @@ static func _group_count(g: Dictionary, n: int) -> int:
 		count = float(g.get("base", 0)) + float(g.get("per_night", 0)) * float(n)
 		if bool(g.get("floor", false)):
 			count = floor(count)
+	count += float(g.get("cycle_add", 0)) * float(maxi(0, cycle - 1))
 	return maxi(int(g.get("min", 0)), int(count))
 
 
@@ -178,4 +184,4 @@ func update(game, dt: float) -> void:
 			var next: Dictionary = waves[waveIndex]
 			game.show_banner("A MOMENT TO BREATHE",
 				"NEXT: %s" % wave_subtitle(next["groups"]), 3.4)
-			game.toast("REPAIR OR UPGRADE (E) BEFORE THE NEXT WAVE", Palette.C["cream2"], 3.5)
+			game.toast("REPAIR DEFENSES (E) BEFORE THE NEXT WAVE", Palette.C["cream2"], 3.5)

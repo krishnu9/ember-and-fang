@@ -99,7 +99,7 @@ static var RESOURCE_NODES: Array = [
 
 ## Resource config: charges, amount, collision radius.
 static var NODE_CONFIG := {
-	"wood": {"charges": 4, "amount": 1, "r": 5},
+	"wood": {"charges": 3, "amount": 1, "r": 5},
 	"stone": {"charges": 3, "amount": 1, "r": 8},
 	"berries": {"charges": 2, "amount": 2, "r": 6},
 	"herbs": {"charges": 2, "amount": 1, "r": 0},

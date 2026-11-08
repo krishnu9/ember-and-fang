@@ -44,7 +44,7 @@ static func _test_knockback_trap(check: Callable) -> void:
 
 static func _test_bottom_nodes(check: Callable) -> void:
 	var game := Game.new()
-	var bar := Rect2(6, 238, 230, 26)
+	var bar := Rect2(6, 242, 196, 22)
 	var hidden := 0
 	for node in game.world.nodes:
 		if bar.has_point(Vector2(node.x, node.y)):

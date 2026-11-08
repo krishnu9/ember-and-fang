@@ -23,7 +23,8 @@ fi
 } > "$HERE/palette.lua"
 
 for entry in dog:dog rabbit:rabbit spiders:spiders spider_boss:spiders \
-	tower_arrow:tower_arrow tower_bramble:tower_bramble tower_brazier:tower_brazier; do
+	tower_arrow:tower_arrow tower_bramble:tower_bramble tower_brazier:tower_brazier \
+	rowan:rowan; do
 	name="${entry%%:*}"
 	dir="${entry##*:}"
 	mkdir -p "$OUT/$dir"

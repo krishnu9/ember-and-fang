@@ -15,6 +15,9 @@ const TOWER_ANCHORS := {
 	"brazier": Vector2(32, 68),
 }
 
+## Ground point of Sir Rowan inside his sprite canvas (native 2x pixels).
+const ROWAN_ANCHOR := Vector2(24, 52)
+
 var art: ArtBuilder
 
 var dog_idle: Texture2D
@@ -29,6 +32,8 @@ var _dog: Dictionary = {}
 var _dog_white: Dictionary = {}
 var _spiders_white: Dictionary = {}
 var _towers: Dictionary = {}
+## Rowan's sequences are optional: the procedural drawing is a fallback.
+var _rowan: Dictionary = {}
 
 var _vignette: Texture2D = null
 var _glow: Texture2D = null
@@ -82,6 +87,16 @@ func tower_frames(type: String, level: int) -> Array[Texture2D]:
 	if not _towers.has(key):
 		_towers[key] = _seq("tower_%s/lv%d_" % [type, level])
 	var frames: Array[Texture2D] = _towers[key]
+	return frames
+
+
+## Sir Rowan's frames for a named sequence (idle, walk, work, asleep, carry).
+## Returns an empty array when the sprite is missing so the caller can fall back
+## to the procedural drawing.
+func rowan_frames(state: String) -> Array[Texture2D]:
+	if not _rowan.has(state):
+		_rowan[state] = _seq_optional("rowan/%s_" % state)
+	var frames: Array[Texture2D] = _rowan[state]
 	return frames
 
 
@@ -142,6 +157,18 @@ func _seq(prefix: String) -> Array[Texture2D]:
 			break
 		out.append(load(path))
 	assert(not out.is_empty(), "missing sprite sequence: " + prefix)
+	return out
+
+
+## Same as `_seq` but tolerates a missing sequence: optional art must not crash
+## the game, and the caller draws procedural art instead.
+func _seq_optional(prefix: String) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	for i in range(64):
+		var path := "%s%s%d.png" % [SPRITE_DIR, prefix, i]
+		if not ResourceLoader.exists(path):
+			break
+		out.append(load(path))
 	return out
 
 

@@ -10,6 +10,7 @@ const TOWER_FILE := "res://data/towers.json"
 const WAVE_FILE := "res://data/waves.json"
 const ROWAN_FILE := "res://data/rowan_orders.json"
 const NIGHTS_FILE := "res://data/nights.json"
+const DIFFICULTY_FILE := "res://data/difficulty.json"
 
 const ENEMY_KEYS := ["name", "hp", "speed", "dmg", "r", "armor", "bounty"]
 const LEVEL_KEYS := ["range", "dmg", "rate", "hp"]
@@ -19,6 +20,7 @@ static var towers: Dictionary = {}
 static var waves: Array = []
 static var rowan_orders: Dictionary = {}
 static var nights: Dictionary = {}
+static var difficulty_data: Dictionary = {}
 static var loaded: bool = false
 static var last_error: String = ""
 
@@ -56,6 +58,12 @@ static func ensure_loaded() -> bool:
 		return false
 	nights = nights_raw
 	if not _validate_nights():
+		return false
+	var difficulty_raw := _read(DIFFICULTY_FILE)
+	if difficulty_raw.is_empty():
+		return false
+	difficulty_data = difficulty_raw
+	if not _validate_difficulty():
 		return false
 	return true
 
@@ -116,6 +124,8 @@ static func _validate_waves() -> bool:
 			var type: String = String((group as Dictionary).get("type", ""))
 			if not enemies.has(type):
 				return _fail("%s: waves[%d] unknown type '%s'" % [WAVE_FILE, i, type])
+			if (group as Dictionary).has("cycle_add") and float(group["cycle_add"]) < 0.0:
+				return _fail("%s: waves[%d].%s cycle_add must be >= 0" % [WAVE_FILE, i, type])
 	return true
 
 
@@ -137,6 +147,82 @@ static func _validate_nights() -> bool:
 		if float(entry["darkness"]) < 0.0 or float(entry["darkness"]) > 1.0:
 			return _fail("%s: nights.%s darkness must be 0..1" % [NIGHTS_FILE, id])
 	return true
+
+
+static func _validate_difficulty() -> bool:
+	for section in ["enemy", "cycles", "slots", "economy", "boss"]:
+		if not difficulty_data.has(section):
+			return _fail("%s: missing '%s'" % [DIFFICULTY_FILE, section])
+		if typeof(difficulty_data[section]) != TYPE_DICTIONARY:
+			return _fail("%s: '%s' must be an object" % [DIFFICULTY_FILE, section])
+	for key in ["hp_per_night", "dmg_per_night", "hp_per_cycle", "dmg_per_cycle", "speed_cap"]:
+		var entry: Dictionary = difficulty_data["enemy"]
+		if not entry.has(key) or float(entry[key]) <= 0.0:
+			return _fail("%s: enemy.%s must be positive" % [DIFFICULTY_FILE, key])
+	var cycles: Dictionary = difficulty_data["cycles"]
+	if int(cycles.get("nights", 0)) < 1:
+		return _fail("%s: cycles.nights must be at least 1" % DIFFICULTY_FILE)
+	var slots: Dictionary = difficulty_data["slots"]
+	if int(slots.get("start", -1)) < 0 or int(slots.get("max", 0)) < int(slots.get("start", 0)):
+		return _fail("%s: slots start/max are invalid" % DIFFICULTY_FILE)
+	if not slots.has("awards") or not (slots["awards"] is Array) or (slots["awards"] as Array).is_empty():
+		return _fail("%s: slots.awards must be a non-empty array" % DIFFICULTY_FILE)
+	var economy: Dictionary = difficulty_data["economy"]
+	if float(economy.get("day_length", 0.0)) <= 0.0:
+		return _fail("%s: economy.day_length must be positive" % DIFFICULTY_FILE)
+	if not economy.has("start"):
+		return _fail("%s: economy.start is missing" % DIFFICULTY_FILE)
+	for resource in ["wood", "stone", "berries", "herbs"]:
+		if not (economy["start"] as Dictionary).has(resource):
+			return _fail("%s: economy.start.%s is missing" % [DIFFICULTY_FILE, resource])
+	var boss: Dictionary = difficulty_data["boss"]
+	if float(boss.get("enrage_at", 0.0)) <= 0.0 or float(boss.get("enrage_at", 0.0)) >= 1.0:
+		return _fail("%s: boss.enrage_at must be between 0 and 1" % DIFFICULTY_FILE)
+	return true
+
+
+## Whole tuning table. Falls back to the checked-in defaults so a headless tool
+## that loads `Game` before `ensure_loaded()` still runs.
+static func difficulty() -> Dictionary:
+	if not difficulty_data.is_empty():
+		return difficulty_data
+	return {
+		"enemy": {
+			"hp_per_night": 1.16, "dmg_per_night": 0.05,
+			"hp_per_cycle": 1.6, "dmg_per_cycle": 1.15,
+			"speed_per_night": 0.02, "speed_cap": 1.25,
+		},
+		"cycles": {"nights": 5, "camp_tier_per_cycle": 1, "max_camp_tier": 4},
+		"slots": {"start": 2, "max": 5, "awards": [2, 4, 5]},
+		"economy": {
+			"day_length": 72.0,
+			"start": {"wood": 8, "stone": 4, "berries": 3, "herbs": 2},
+			"clear": {
+				"wood_base": 8, "wood_per_night": 2,
+				"stone_base": 6, "stone_per_night": 1,
+				"berries": 2, "herbs": 2,
+			},
+			"dawn_cache_ratio": 0.25, "dawn_cache_cap": 6,
+		},
+		"boss": {
+			"enrage_at": 0.5, "phase1_summons": 2, "phase1_interval": 8.0,
+			"phase2_summons": 3, "phase2_interval": 5.0,
+			"web_cooldown": 6.0, "web_range": 90.0,
+			"web_slow": 0.55, "web_slow_time": 3.0,
+		},
+	}
+
+
+static func economy() -> Dictionary:
+	return difficulty().get("economy", {})
+
+
+static func slot_awards() -> Array:
+	return difficulty().get("slots", {}).get("awards", [2, 4, 5])
+
+
+static func boss_config() -> Dictionary:
+	return difficulty().get("boss", {})
 
 
 static func _fail(message: String) -> bool:
