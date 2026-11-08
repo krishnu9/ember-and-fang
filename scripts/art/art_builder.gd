@@ -184,7 +184,7 @@ func draw_herb(s, x: float, y: float, t: float = 0.0) -> void:
 	s.pop()
 
 
-func draw_tent(s, x: float, y: float, t: float = 0.0, sleeping: bool = true) -> void:
+func draw_tent(s, x: float, y: float, t: float = 0.0, sleeping: bool = true, level: int = 0) -> void:
 	s.push()
 	s.translate(roundf(x), roundf(y))
 	s.alpha = 0.32
@@ -261,6 +261,25 @@ func draw_tent(s, x: float, y: float, t: float = 0.0, sleeping: bool = true) -> 
 	s.alpha = 0.25
 	s.circle(24, -18, 8, C.gold)
 	s.alpha = 1.0
+
+	if level >= 1:
+		# Reinforced ridge: crossed poles over the roof, capped in gold.
+		s.line(-24, -14, 20, -34, C.brown1, 2)
+		s.line(24, -14, -20, -34, C.brown1, 2)
+		s.px(-26, -31, 2, 3, C.gold2)
+		s.px(24, -31, 2, 3, C.gold2)
+		for i in range(3):
+			s.px(-6 + i * 6, -22 - i * 2, 2, 2, C.stone3)
+	if level >= 2:
+		# Fur trim along the base and the opening, and a gold finial.
+		s.px(-27, -4, 54, 3, C.cream3)
+		s.px(-25, -5, 50, 2, C.cream2)
+		for i in range(7):
+			s.px(-24 + i * 8, -6, 2, 2, C.cream)
+		s.px(-9, -20, 2, 6, C.cream3)
+		s.px(7, -20, 2, 6, C.cream3)
+		s.px(-2, -49, 5, 3, C.gold2)
+		s.px(-1, -50, 3, 2, C.gold)
 	s.pop()
 
 
@@ -303,6 +322,33 @@ func draw_campfire(s, x: float, y: float, t: float, level: int = 0) -> void:
 	s.line(-5, -2, 6, 1, C.brown1, 2)
 	s.line(-3, 0, -1, 0, C.brown2, 1)
 	s.px(-1, -1, 2, 2, C.ink)
+
+	if level >= 1:
+		# Sharpened stakes ring the fire once the camp has been stoked.
+		for i in range(10):
+			var a := (float(i) / 10.0) * Util.TAU + 0.3
+			var sx := cos(a) * 15.0
+			var sy := sin(a) * 6.0 + 1.0
+			s.px(sx - 2, sy - 3, 3, 3, C.red2 if i % 2 == 0 else C.brown2)
+			s.px(sx, sy - 4, 2, 3, C.red if i % 2 == 0 else C.brown3)
+	if level >= 2:
+		# Pennants flank the firepit.
+		for side in [-1, 1]:
+			var pole_x: float = side * 22.0
+			s.px(pole_x, -30, 1, 30, C.brown0)
+			s.px(pole_x + (1.0 if side > 0 else -8.0), -30, 7, 4, C.blue2)
+			s.px(pole_x + (1.0 if side > 0 else -8.0), -30, 7, 1, C.blue3)
+	if level >= 3:
+		# A carved totem watches over the camp.
+		s.px(-4, -44, 8, 28, C.brown1)
+		s.px(-3, -44, 6, 28, C.brown2)
+		s.px(-5, -44, 10, 5, C.brown0)
+		s.px(-4, -43, 8, 3, C.red2)
+		s.px(-2, -42, 2, 2, C.ink)
+		s.px(1, -42, 2, 2, C.gold)
+		s.px(-6, -36, 12, 3, C.stone2)
+		s.px(-5, -35, 10, 1, C.stone3)
+
 	draw_flame(s, 0, 0, t, level)
 	s.pop()
 
@@ -399,6 +445,26 @@ func draw_pickup(s, kind: String, x: float, y: float) -> void:
 
 
 ## Draw a resource node at its current state (mirrors world.js drawNode).
+## Ground ring on the node the dog can interact with. A ring of dots fills with
+## gather progress, so a tap visibly commits and decorative trees stay unmarked.
+func draw_gather_ring(s, x: float, y: float, t: float, progress: float = 0.0) -> void:
+	s.push()
+	s.translate(roundf(x), roundf(y))
+	var lit := int(ceil(clampf(progress, 0.0, 1.0) * 12.0))
+	var pulse := 0.5 + 0.5 * sin(t * 5.0)
+	for i in range(12):
+		var a := (float(i) / 12.0) * Util.TAU
+		var rx := roundf(cos(a) * 11.0)
+		var ry := roundf(sin(a) * 4.0)
+		if i < lit:
+			s.px(rx, ry, 1, 1, C.cream)
+		else:
+			s.alpha = 0.3 + pulse * 0.25
+			s.px(rx, ry, 1, 1, C.gold2)
+	s.alpha = 1.0
+	s.pop()
+
+
 func draw_node(s, type: String, x: float, y: float, variant: int, charges: int, shake: float, t: float, near: bool) -> void:
 	var shake_x := roundf(sin(shake * 70.0) * 2.0) if shake > 0.0 else 0.0
 	x += shake_x
@@ -434,8 +500,8 @@ func draw_node(s, type: String, x: float, y: float, variant: int, charges: int, 
 		s.alpha = 1.0
 
 
-func draw_tent_node(s, x: float, y: float, t: float) -> void:
-	draw_tent(s, x, y, t, true)
+func draw_tent_node(s, x: float, y: float, t: float, level: int = 0) -> void:
+	draw_tent(s, x, y, t, true, level)
 
 
 func draw_projectile_arrow(s) -> void:
@@ -587,12 +653,12 @@ func bake_herb_frames(count: int = 8) -> Array[Texture2D]:
 	return out
 
 
-func bake_tent_frames() -> Array[Texture2D]:
+func bake_tent_frames(level: int = 0) -> Array[Texture2D]:
 	var out: Array[Texture2D] = []
 	for i in range(3):
 		var t := float(i) / 1.2
 		var d := _bake(128, 112, 64, 92, func(s: PixelSurface) -> void:
-			draw_tent(s, 0, 0, t, true))
+			draw_tent(s, 0, 0, t, true, level))
 		out.append(d["texture"])
 	return out
 

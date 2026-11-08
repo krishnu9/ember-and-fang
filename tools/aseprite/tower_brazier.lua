@@ -77,7 +77,31 @@ local function draw(img, level, frame)
   ln(img, -7, -h + 4, -3, -h + 6, C.stone0)
   ln(img, 4, -h + 5, 9, -h + 2, C.stone0)
 
+  -- Hanging side cups, so a braced brazier reads wider than the plain tripod.
+  if level >= 2 then
+    for _, s in ipairs({ -1, 1 }) do
+      ln(img, s * 12, -h * 0.5, s * 18, -h * 0.62, C.stone1, 2)
+      px(img, s * 18 - 4, -h * 0.62 - 3, 8, 3, C.stone0)
+      px(img, s * 18 - 3, -h * 0.62 - 5, 6, 3, C.stone2)
+      px(img, s * 18 - 2, -h * 0.62 - 4, 2, 1, C.orange2)
+      px(img, s * 18 - 1, -h * 0.62 - 6, 1, 1, C.gold)
+    end
+  end
+
   flame(img, 0, -h - 2, t, level + 1)
+
+  -- Gold fire-cage: two uprights and an arch clear of the flame tips.
+  if level >= 3 then
+    px(img, -17, -h - 22, 2, 20, C.gold2)
+    px(img, -17, -h - 22, 1, 20, C.gold)
+    px(img, 15, -h - 22, 2, 20, C.gold2)
+    px(img, 16, -h - 22, 1, 20, C.gold)
+    px(img, -18, -h - 24, 36, 2, C.gold2)
+    px(img, -18, -h - 24, 36, 1, C.gold)
+    px(img, -18, -h - 26, 2, 3, C.gold)
+    px(img, 16, -h - 26, 2, 3, C.gold)
+    px(img, -1, -h - 27, 2, 2, C.ember)
+  end
 
   for i = 0, level - 1 do
     px(img, -8 + i * 8, 10, 4, 4, C.gold)

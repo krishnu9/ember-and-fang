@@ -21,12 +21,14 @@ static func run(check: Callable) -> void:
 	game.day = 1
 	check.call(absf(game.darkness() - 0.78) < 0.001, "nights: earlier night is lighter")
 
-	# Epilogue: surviving night 5 wakes Sir Rowan and reaches the win state.
+	# Epilogue: surviving night 5 rolls the camp into a harder cycle.
 	game.day = 5
 	game.victoryPending = true
+	game.cycle_pending = true
 	game.phase = "dawn"
 	game.phaseTime = 0.0
 	game.finish_dawn()
-	check.call(game.phase == "win", "nights: night 5 reaches the win state")
-	check.call(game.rowan != null and game.rowan.state == "awake", "nights: Sir Rowan wakes")
-	check.call(game.banner != null and game.banner["title"] == "DAWN", "nights: dawn epilogue banner")
+	check.call(game.phase == "day", "nights: night 5 opens the next cycle")
+	check.call(game.cycle == 2 and game.day == 1, "nights: the next cycle starts at day 1")
+	check.call(game.banner != null and game.banner["title"] == "CYCLE 2", "nights: cycle banner")
+	check.call(not game.checkpoint.is_empty(), "nights: the cycle start is checkpointed")

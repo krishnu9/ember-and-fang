@@ -61,10 +61,14 @@ func _draw() -> void:
 		match item["kind"]:
 			"node":
 				var node = item["obj"]
+				if game.nearNode == node and game.menu == null:
+					var progress: float = game.gatherProgress if game.gatherTarget == node else 0.0
+					_art.draw_gather_ring(_painter, node.x, node.y, t, progress)
 				_art.draw_node(_painter, node.type, node.x, node.y, node.variant, node.charges,
 					node.shake, t, game.nearNode == node)
 			"tent":
-				_art.draw_tent_node(_painter, game.world.tent.x, game.world.tent.y, t)
+				_art.draw_tent_node(_painter, game.world.tent.x, game.world.tent.y, t,
+					game.upgrades["tent"])
 			"fire":
 				_art.draw_campfire(_painter, game.world.campfire.x, game.world.campfire.y, t,
 					game.upgrades["fire"])
@@ -205,6 +209,17 @@ func _draw_dog(t: float) -> void:
 	if dog.hurtFlash > 0.35:
 		_blit(white, dx - 10.0, y_bob - 24.0, dog.facing < 0, 0.7)
 
+	# Caught in the Widow's web: strands across the body until it wears off.
+	if dog.slowTimer > 0.0:
+		var web: Color = Palette.C["web"]
+		var wobble := int(floor(t * 6.0)) % 2
+		_painter.alpha = 0.85
+		_painter.px(dx - 9.0, dy - 18.0 + wobble, 18, 1, web)
+		_painter.px(dx - 7.0, dy - 12.0 - wobble, 14, 1, web)
+		_painter.px(dx - 5.0, dy - 22.0, 1, 6, web)
+		_painter.px(dx + 4.0, dy - 22.0, 1, 6, Palette.C["purple3"])
+		_painter.alpha = 1.0
+
 	if dog.weaponLevel > 0:
 		var wx := -8.0 if dog.facing < 0 else 6.0
 		_painter.px(dx + wx, y_bob - 7.0, 2, 2, Palette.C["gold"])
@@ -226,6 +241,41 @@ func _draw_rowan(t: float) -> void:
 	_painter.ellipse(0, 1, 5, 2, Palette.C["black"])
 	_painter.alpha = 1.0
 	_painter.pop()
+
+	var frames := ArtLibrary.rowan_frames(r.anim_state())
+	if frames.is_empty():
+		_draw_rowan_fallback(t, r)
+		return
+	# Native 2x sprite: blit on the render surface at the shared ground anchor.
+	var rate := 10.0 if r.state == "walking" else 5.0
+	var fi := int(floor(t * rate)) % frames.size()
+	var anchor := ArtLibrary.ROWAN_ANCHOR / WorldLayout.RENDER_SCALE
+	_blit(frames[fi], r.x - anchor.x, r.y - anchor.y, r.facing < 0, 1.0)
+	# His current order shows as a coloured flash at the shoulder.
+	var tint := _rowan_order_color(r)
+	_painter.px(px + (5.0 if r.facing >= 0 else -7.0), py - 21.0, 3, 2, tint)
+	if r.state == "working" and int(floor(t * 3.0)) % 2 == 0:
+		_painter.px(px + 10, py - 23, 2, 1, Palette.C["gold"])
+
+
+func _rowan_order_color(r: Rowan) -> Color:
+	match r.order:
+		"gather":
+			return Palette.C["brown3"]
+		"fortify":
+			return Palette.C["stone3"]
+		"scout":
+			return Palette.C["green4"]
+		"rest":
+			return Palette.C["blue3"]
+		_:
+			return Palette.C["gold2"]
+
+
+## Procedural standing-in art, used when the optional Rowan sprite is absent.
+func _draw_rowan_fallback(t: float, r: Rowan) -> void:
+	var px := roundf(r.x)
+	var py := roundf(r.y)
 	if r.state == "asleep":
 		# Curled by the fire, cloak over him.
 		_painter.px(px - 5, py - 5, 10, 4, Palette.C["blue4"])
@@ -263,6 +313,26 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 	var tex := ArtLibrary.spider(e.type, bob)
 	var white := ArtLibrary.spider_white(e.type, bob)
 	var flip := e.vx < -2.0
+
+	# Web telegraph: a sticky patch at the landing point, shrinking as the web
+	# falls. Drawn first so the spider and the dog stay readable on top of it.
+	if e.web_windup > 0.0:
+		var lead := 1.0 - clampf(e.web_windup / 0.6, 0.0, 1.0)
+		_painter.push()
+		_painter.translate(roundf(e.web_x), roundf(e.web_y))
+		_painter.alpha = 0.25 + 0.3 * lead
+		_painter.ellipse(0, 0, 26.0 - 10.0 * lead, 9.0 - 4.0 * lead, Palette.C["purple3"])
+		_painter.alpha = 1.0
+		_painter.pop()
+
+	# An enraged Widow sits in a pulsing bruise of light.
+	if e.enraged:
+		_painter.push()
+		_painter.translate(roundf(e.x), roundf(e.y))
+		_painter.alpha = 0.22 + 0.16 * sin(t * 9.0)
+		_painter.ellipse(0, 1, 22.0, 8.0, Palette.C["purple3"])
+		_painter.alpha = 1.0
+		_painter.pop()
 
 	# Ground shadow (unscaled, same as the original).
 	_painter.push()

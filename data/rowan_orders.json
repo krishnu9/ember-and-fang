@@ -4,6 +4,8 @@
     "desc": "Wood and stone by dusk",
     "wood": 2,
     "stone": 1,
+    "tick": 2.5,
+    "ticks": 3,
     "target": [392, 120]
   },
   "fortify": {

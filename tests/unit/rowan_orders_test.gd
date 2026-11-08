@@ -61,3 +61,38 @@ static func run(check: Callable) -> void:
 	# Walking to the job.
 	game.rowan.assign("gather", Vector2(120, 120))
 	check.call(game.rowan.state == "walking", "rowan: walks to the job")
+
+	# Gather is delivered in visible instalments while he works.
+	var g2 := Game.new()
+	g2.start_run()
+	g2.rowan_order = "gather"
+	g2.rowan_last_order = ""
+	g2.rowan_streak = 0
+	g2.rowan_gain = {}
+	g2.resources["wood"] = 0
+	g2.resources["stone"] = 0
+	g2.rowan.assign("gather", Vector2(120, 120))
+	g2.rowan.state = "working"
+	g2.rowan.work_time = 99.0
+	g2.rowan.work_ticks = 0
+	g2._update_rowan_work(1.0 / 60.0)
+	check.call(g2.resources["wood"] == 2, "rowan: wood arrives while he works")
+	check.call(g2.resources["stone"] == 1, "rowan: stone arrives while he works")
+	check.call(int(g2.rowan_gain.get("wood", 0)) == 2, "rowan: visible gain tracks instalments")
+	var wood_at_dusk: int = g2.resources["wood"]
+	g2._apply_rowan_order()
+	check.call(g2.resources["wood"] == wood_at_dusk, "rowan: dusk does not pay gathered wood twice")
+
+	# A day cut short still pays the remainder at dusk.
+	var g3 := Game.new()
+	g3.start_run()
+	g3.rowan_order = "gather"
+	g3.rowan_last_order = ""
+	g3.rowan_streak = 0
+	g3.rowan_gain = {"wood": 0, "stone": 0}
+	g3.resources["wood"] = 0
+	g3.resources["stone"] = 0
+	g3.rowan.state = "walking"
+	g3._apply_rowan_order()
+	check.call(g3.resources["wood"] == 2 and g3.resources["stone"] == 1,
+		"rowan: dusk pays what he did not deliver")

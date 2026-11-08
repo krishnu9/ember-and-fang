@@ -29,6 +29,8 @@ var armorLevel: int = 0
 var bonus_hp: float = 0.0
 var biteTimer: float = 0.0
 var dashTrail: float = 0.0
+var slowTimer: float = 0.0
+var slowMul: float = 1.0
 
 
 func _init(px: float, py: float) -> void:
@@ -63,6 +65,9 @@ func update(game, dt: float) -> void:
 	healCd = maxf(0.0, healCd - dt)
 	dash = maxf(0.0, dash - dt)
 	biteTimer = maxf(0.0, biteTimer - dt)
+	slowTimer = maxf(0.0, slowTimer - dt)
+	if slowTimer == 0.0:
+		slowMul = 1.0
 
 	if ko > 0.0:
 		ko -= dt
@@ -117,7 +122,8 @@ func update(game, dt: float) -> void:
 				})
 	else:
 		if axis.x != 0.0 or axis.y != 0.0:
-			Util.move_circle(self, axis.x * speed * dt, axis.y * speed * dt, game.world.colliders, WorldLayout.BOUNDS)
+			Util.move_circle(self, axis.x * speed * slowMul * dt, axis.y * speed * slowMul * dt,
+				game.world.colliders, WorldLayout.BOUNDS)
 			moving = true
 			footTimer -= dt
 			if footTimer <= 0.0:
@@ -296,6 +302,13 @@ func eat_berry(game) -> void:
 		"size": 1,
 	})
 	Audio.sfx("pickup")
+
+
+## The Widow's web. It bypasses invulnerability on purpose: it is crowd control,
+## not damage, and a dodge-roll should not make it meaningless.
+func apply_web(mul: float, duration: float) -> void:
+	slowMul = clampf(mul, 0.1, 1.0)
+	slowTimer = maxf(slowTimer, duration)
 
 
 func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN) -> void:

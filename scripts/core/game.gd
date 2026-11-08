@@ -58,6 +58,22 @@ var hints: Dictionary = {}
 var tutorial = null
 var victoryPending: bool = false
 
+# --- Cycles and build slots ----------------------------------------------
+## 1-based run cycle; each cycle is `cycles.nights` nights long.
+var cycle: int = 1
+## Nights survived across the whole run, used by the cycle summary.
+var total_nights: int = 0
+## How many defenses the player may own at once (a budget across all pads).
+var slots_total: int = 2
+## Night numbers whose slot award has already been paid. Survives a cycle reset.
+var slot_awards_claimed: Array = []
+## Set when the last night of a cycle is cleared; `finish_dawn` starts the next cycle.
+var cycle_pending: bool = false
+## Cycle-start snapshot used to rewind a tent loss.
+var checkpoint: Dictionary = {}
+## Guards `restore_checkpoint` against re-entering itself from a save.
+var _restoring_checkpoint: bool = false
+
 # --- Per-frame input (filled by Main) ------------------------------------
 var mouse := {"x": 240.0, "y": 135.0, "inside": false, "down": false, "clicked": false}
 ## Tests and future cutscenes can disable player input without changing state.
@@ -101,6 +117,12 @@ func setup_title() -> void:
 	hints = {}
 	tutorial = null
 	victoryPending = false
+	cycle = 1
+	total_nights = 0
+	slots_total = _rules_slots_start()
+	slot_awards_claimed = []
+	cycle_pending = false
+	checkpoint = {}
 	paused = false
 
 
@@ -121,7 +143,8 @@ func start_run() -> void:
 	foreshadow = {}
 	foreshadow_timer = 0.0
 	dog.bonus_hp = 0.0
-	resources = {"wood": 8, "stone": 4, "berries": 3, "herbs": 2}
+	dayLength = float(GameData.economy().get("day_length", dayLength))
+	resources = _starting_resources()
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 	enemies = []
 	projectiles = []
@@ -147,12 +170,118 @@ func start_run() -> void:
 	hints = {}
 	tutorial = Tutorial.new() if not SaveGame.tutorial_done else null
 	victoryPending = false
+	cycle = 1
+	total_nights = 0
+	slots_total = _rules_slots_start()
+	slot_awards_claimed = []
+	cycle_pending = false
+	checkpoint = {}
 	paused = false
 	Audio.set_night(false)
 	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
 	if tutorial == null:
-		toast("HOLD E BESIDE TREES, ROCKS, BUSHES AND HERBS", Palette.C["cream2"], 5.0)
+		toast("E BESIDE TREES, ROCKS, BUSHES AND HERBS — TAP OR HOLD", Palette.C["cream2"], 5.0)
 	SaveGame.save_run(self)
+
+
+func _starting_resources() -> Dictionary:
+	var start: Dictionary = GameData.economy().get("start", {})
+	return {
+		"wood": int(start.get("wood", 8)),
+		"stone": int(start.get("stone", 4)),
+		"berries": int(start.get("berries", 3)),
+		"herbs": int(start.get("herbs", 2)),
+	}
+
+
+func _rules_slots_start() -> int:
+	return int(GameData.difficulty().get("slots", {}).get("start", 2))
+
+
+## Nights in one cycle, from `data/difficulty.json`.
+func cycle_nights() -> int:
+	return int(GameData.difficulty().get("cycles", {}).get("nights", 5))
+
+
+## Camp upgrades unlock one tier per cycle, up to the configured ceiling. Cycle 1
+## keeps the old cap of two.
+func camp_tier_cap() -> int:
+	var cycles: Dictionary = GameData.difficulty().get("cycles", {})
+	var max_tier := int(cycles.get("max_camp_tier", 4))
+	return mini(max_tier, 2 + (cycle - 1))
+
+
+## What survives a cycle boundary: a quarter of each leftover pile, capped. It
+## rewards banking materials without letting a hoard trivialize the next cycle.
+func dawn_cache() -> Dictionary:
+	var eco: Dictionary = GameData.economy()
+	var ratio := float(eco.get("dawn_cache_ratio", 0.25))
+	var cap := int(eco.get("dawn_cache_cap", 6))
+	var cache := {}
+	for kind in ["wood", "stone", "berries", "herbs"]:
+		cache[kind] = mini(cap, int(floor(float(resources.get(kind, 0)) * ratio)))
+	return cache
+
+
+# --------------------------------------------------------------------------
+# Build slots
+# --------------------------------------------------------------------------
+
+## Defenses standing on the map. A broken tower still occupies its slot until it
+## is salvaged.
+func slots_used() -> int:
+	var used := 0
+	for pad in world.pads:
+		if pad.tower != null:
+			used += 1
+	return used
+
+
+func has_free_slot() -> bool:
+	return slots_used() < slots_total
+
+
+## The single place a defense is bought. The pad menu, the balance harness and
+## the debug flags all come through here, so no path can bypass the budget.
+func try_build(type: String, pad) -> bool:
+	if pad == null or pad.tower != null:
+		return false
+	if not has_free_slot():
+		Audio.sfx("error")
+		toast("NO FREE SLOT — SALVAGE A TOWER", Palette.C["eye"], 2.4)
+		return false
+	if not TowerData.DEFS.has(type):
+		return false
+	var def: Dictionary = TowerData.DEFS[type]
+	if not TowerData.can_afford(resources, def["cost"]):
+		Audio.sfx("error")
+		toast("NOT ENOUGH MATERIALS", Palette.C["red"], 1.8)
+		return false
+	TowerData.pay(resources, def["cost"])
+	Towers.create(self, type, pad)
+	stats["towersBuilt"] += 1
+	toast("%s BUILT" % def["name"], Palette.C["gold"], 2.2)
+	return true
+
+
+## Pay a slot award the first time a qualifying night is cleared. The same night
+## replayed in a later cycle does not pay again, and the total is capped.
+func award_slots_for_night(cleared_day: int) -> void:
+	# JSON numbers arrive as floats, and Array.has is type-strict: compare as int.
+	var qualifies := false
+	for award_day in GameData.slot_awards():
+		if int(award_day) == cleared_day:
+			qualifies = true
+			break
+	if not qualifies or slot_awards_claimed.has(cleared_day):
+		return
+	slot_awards_claimed.append(cleared_day)
+	var cap := int(GameData.difficulty().get("slots", {}).get("max", 5))
+	if slots_total >= cap:
+		return
+	slots_total = mini(cap, slots_total + 1)
+	toast("BUILD SLOT EARNED — %d TOTAL" % slots_total, Palette.C["gold"], 4.0)
+	Audio.sfx("upgrade")
 
 
 # --------------------------------------------------------------------------
@@ -300,6 +429,8 @@ func update_play(dt: float) -> void:
 	dog.update(self, dt)
 	if rowan != null and phase in ["day", "dusk", "dawn"]:
 		rowan.update(dt)
+		if phase == "day":
+			_update_rowan_work(dt)
 	update_critters(dt)
 	update_pickups(dt)
 
@@ -365,34 +496,38 @@ func update_interaction(dt: float) -> void:
 		return
 	if not (phase == "day" or phase == "dusk" or phase == "night"):
 		return
+	# Gathering and camp work are daylight verbs. Night keeps tower repair only.
+	var day_or_dusk := phase == "day" or phase == "dusk"
 
 	var best = null
 	var best_d := INF
 
-	for node in world.nodes:
-		if node.charges <= 0:
-			continue
-		var d := Util.dist(dog.x, dog.y, node.x, node.y - 4.0)
-		var radius := 32.0 if node.type == "wood" else (27.0 if node.type == "stone" else 24.0)
-		if d < radius and d < best_d:
-			best_d = d
-			best = {"kind": "node", "obj": node, "d": d}
+	if day_or_dusk:
+		for node in world.nodes:
+			if node.charges <= 0:
+				continue
+			var d := Util.dist(dog.x, dog.y, node.x, node.y - 4.0)
+			var radius := 32.0 if node.type == "wood" else (27.0 if node.type == "stone" else 24.0)
+			if d < radius and d < best_d:
+				best_d = d
+				best = {"kind": "node", "obj": node, "d": d}
 	for pad in world.pads:
 		var d := Util.dist(dog.x, dog.y, pad.x, pad.y)
 		if d < 27.0 and d < best_d:
 			best_d = d
 			best = {"kind": "pad", "obj": pad, "d": d}
-	var tent = world.tent
-	var tent_dist := Util.dist(dog.x, dog.y, tent.x, tent.y + 2.0)
-	if tent_dist < 46.0 and tent_dist < best_d:
-		best_d = tent_dist
-		best = {"kind": "tent", "obj": tent, "d": tent_dist}
-	var fire: Vector2 = world.campfire
-	var fire_dist := Util.dist(dog.x, dog.y, fire.x, fire.y)
-	if fire_dist < 28.0 and fire_dist < best_d:
-		best_d = fire_dist
-		best = {"kind": "fire", "obj": fire, "d": fire_dist}
-	if rowan != null and phase in ["day", "dusk"] and rowan.is_available():
+	if day_or_dusk:
+		var tent = world.tent
+		var tent_dist := Util.dist(dog.x, dog.y, tent.x, tent.y + 2.0)
+		if tent_dist < 46.0 and tent_dist < best_d:
+			best_d = tent_dist
+			best = {"kind": "tent", "obj": tent, "d": tent_dist}
+		var fire: Vector2 = world.campfire
+		var fire_dist := Util.dist(dog.x, dog.y, fire.x, fire.y)
+		if fire_dist < 28.0 and fire_dist < best_d:
+			best_d = fire_dist
+			best = {"kind": "fire", "obj": fire, "d": fire_dist}
+	if rowan != null and day_or_dusk and rowan.is_available():
 		var rowan_dist := Util.dist(dog.x, dog.y, rowan.x, rowan.y)
 		if rowan_dist < 26.0 and rowan_dist < best_d:
 			best_d = rowan_dist
@@ -402,17 +537,19 @@ func update_interaction(dt: float) -> void:
 		gatherTarget = null
 		gatherProgress = 0.0
 		return
-
 	if best["kind"] == "node":
 		var node = best["obj"]
 		nearNode = node
 		var label: String = RESOURCE_LABELS.get(node.type, String(node.type).to_upper())
-		prompt = {"text": "HOLD E — GATHER %s" % label, "color": Palette.C["cream"]}
-		if down("interact"):
-			if gatherTarget != node:
-				gatherTarget = node
-				gatherProgress = 0.0
-			gatherProgress += dt / (1.0 if node.type == "wood" else 0.8)
+		prompt = {"text": "E — GATHER %s" % label, "color": Palette.C["cream"]}
+		# A tap commits the gather; the swing then finishes on its own while the
+		# dog stays in reach. Holding E still works.
+		var duration := 0.8 if node.type == "wood" else 0.65
+		if pressed("interact") and gatherTarget != node:
+			gatherTarget = node
+			gatherProgress = 0.0
+		if gatherTarget == node:
+			gatherProgress += dt / duration
 			node.shake = minf(0.4, node.shake + dt)
 			if gatherProgress >= 1.0:
 				harvest(node)
@@ -428,10 +565,17 @@ func update_interaction(dt: float) -> void:
 
 	if best["kind"] == "pad":
 		var pad = best["obj"]
-		prompt = {
-			"text": "E — MANAGE DEFENSE" if pad.tower != null else "E — BUILD DEFENSE",
-			"color": Palette.C["gold"] if pad.tower != null else Palette.C["cream"],
-		}
+		if phase == "night" and pad.tower == null:
+			prompt = {"text": "DEFENSES ARE SET AT DAY", "color": Palette.C["cream3"]}
+			return
+		if pad.tower == null and not has_free_slot():
+			prompt = {"text": "NO FREE SLOT — SALVAGE A TOWER", "color": Palette.C["red"]}
+		else:
+			prompt = {
+				"text": "E — REPAIR DEFENSE" if phase == "night" else (
+					"E — MANAGE DEFENSE" if pad.tower != null else "E — BUILD DEFENSE"),
+				"color": Palette.C["gold"] if pad.tower != null else Palette.C["cream"],
+			}
 		if pressed("interact"):
 			open_pad_menu(pad)
 		return
@@ -592,11 +736,12 @@ func begin_night() -> void:
 	phase = "night"
 	phaseTime = 0.0
 	Events.phase_changed.emit(phase)
-	waveRunner = WaveRunner.new(day)
+	waveRunner = WaveRunner.new(day, cycle)
 	if rowan != null:
 		rowan.sleep()
 	Audio.set_night(true)
 	toast("SURVIVE %s — THE TENT MUST HOLD" % night_name(), Palette.C["cream2"], 4.0)
+	toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 4.0)
 	menu = null
 
 
@@ -611,19 +756,25 @@ func night_cleared() -> void:
 	enemies = []
 	Audio.set_night(false)
 	Audio.sfx("dawn")
-	show_banner("SUNRISE", "NIGHT %d SURVIVED" % day, 4.0)
-	var bonus_wood := 8 + day * 2
-	var bonus_stone := 6 + day
+	show_banner("SUNRISE", "NIGHT %d SURVIVED" % day, 4.0, 1)
+	total_nights += 1
+	award_slots_for_night(day)
+	var clear: Dictionary = GameData.economy().get("clear", {})
+	var bonus_wood := int(clear.get("wood_base", 8)) + day * int(clear.get("wood_per_night", 2))
+	var bonus_stone := int(clear.get("stone_base", 6)) + day * int(clear.get("stone_per_night", 1))
+	var bonus_berries := int(clear.get("berries", 2))
+	var bonus_herbs := int(clear.get("herbs", 2))
 	resources["wood"] += bonus_wood
 	resources["stone"] += bonus_stone
-	resources["berries"] += 2
-	resources["herbs"] += 2
-	toast("SALVAGE: +%d WOOD  +%d STONE  +2 HERBS" % [bonus_wood, bonus_stone], Palette.C["cream"], 4.5)
+	resources["berries"] += bonus_berries
+	resources["herbs"] += bonus_herbs
+	toast("SALVAGE: +%d WOOD  +%d STONE  +%d HERBS" % [bonus_wood, bonus_stone, bonus_herbs], Palette.C["cream"], 4.5)
 	if day >= 2 and day <= 4 and rowan_last_order != "":
 		toast("WEB STRANDS CURL AROUND THE CAMP — SIR ROWAN FINISHED HIS %s" % rowan_last_order.to_upper(), Palette.C["purple4"], 4.0)
 	dog.hp = dog.effective_max_hp(self)
 	world.tent.hp = minf(world.tent.maxHp, world.tent.hp + 22.0)
-	victoryPending = day >= 5
+	victoryPending = day >= cycle_nights()
+	cycle_pending = victoryPending
 	if victoryPending:
 		SaveGame.save_best(maxi(SaveGame.best, day))
 	Events.night_cleared.emit(day)
@@ -637,16 +788,8 @@ func night_cleared() -> void:
 
 
 func finish_dawn() -> void:
-	if victoryPending:
-		phase = "win"
-		if rowan != null:
-			rowan.wake()
-		Events.phase_changed.emit(phase)
-		menu = null
-		banner = null
-		show_banner("DAWN", "SIR ROWAN WAKES. THE CAMP HELD.", 6.0)
-		Audio.sfx("upgrade")
-		SaveGame.save_best(maxi(SaveGame.best, 5))
+	if cycle_pending:
+		_begin_new_cycle()
 		return
 	day += 1
 	rowan_order = ""
@@ -685,6 +828,162 @@ func finish_dawn() -> void:
 	SaveGame.save_run(self)
 
 
+## Close out a cycle and open the next. What carries over is deliberate: the
+## camp's own upgrades and the earned build slots survive; defenses, materials
+## and the day counter start again, with a quarter of the leftover stock.
+func _begin_new_cycle() -> void:
+	cycle += 1
+	cycle_pending = false
+	victoryPending = false
+
+	# Dismantle the defenses at half value; everything banked now is subject to
+	# the same dawn cache as the rest of the stock.
+	for pad in world.pads:
+		if pad.tower == null:
+			continue
+		for key in pad.tower.spent.keys():
+			var refund := int(floor(float(pad.tower.spent[key]) * 0.5))
+			resources[key] = int(resources.get(key, 0)) + refund
+		pad.tower = null
+	var cache := dawn_cache()
+	resources = _starting_resources()
+	for key in cache.keys():
+		resources[key] += int(cache[key])
+
+	# The tent keeps its upgrades but is rebuilt to full at the new cycle.
+	world.tent.maxHp = WorldLayout.TENT_MAX_HP + 40.0 * int(upgrades.get("tent", 0))
+	world.tent.hp = world.tent.maxHp
+	dog.bonus_hp = 0.0
+	dog.ko = 0.0
+	dog.x = WorldLayout.SPAWN_DOG.x
+	dog.y = WorldLayout.SPAWN_DOG.y
+	dog.hp = dog.effective_max_hp(self)
+
+	day = 1
+	phase = "day"
+	phaseTime = dayLength
+	rowan_order = ""
+	rowan_last_order = ""
+	rowan_streak = 0
+	rowan_gain = {}
+	next_wave_preview = ""
+	foreshadow = {}
+	foreshadow_timer = 0.0
+	if rowan != null:
+		rowan.reset()
+	enemies = []
+	projectiles = []
+	pickups = []
+	particles = []
+	floaters = []
+	waveRunner = null
+	menu = null
+	banner = null
+	prompt = null
+	skipHold = 0.0
+	for node in world.nodes:
+		node.charges = node.maxCharges
+		node.shake = 0.0
+	for c in world.critters:
+		c.alive = true
+		c.hp = 2
+		c.x = c.homeX
+		c.y = c.homeY
+		c.respawn = 0.0
+
+	Events.phase_changed.emit(phase)
+	capture_checkpoint()
+	show_banner("CYCLE %d" % cycle, "THE FOREST GROWS STRONGER", 4.0, 1)
+	toast("THE WIDOW REMEMBERS. EVERY NIGHT IS WORSE NOW.", Palette.C["purple4"], 5.0)
+	Audio.sfx("upgrade")
+	SaveGame.save_run(self)
+
+
+## Snapshot the first morning of a cycle. A tent loss inside the cycle rewinds
+## here instead of ending the run.
+func capture_checkpoint() -> void:
+	checkpoint = {
+		"cycle": cycle,
+		"total_nights": total_nights,
+		"day": day,
+		"resources": resources.duplicate(),
+		"upgrades": upgrades.duplicate(),
+		"slots_total": slots_total,
+		"slot_awards_claimed": slot_awards_claimed.duplicate(),
+		"dog": {"x": dog.x, "y": dog.y, "hp": dog.effective_max_hp(self)},
+		"tent_hp": world.tent.hp,
+		"tent_max_hp": world.tent.maxHp,
+	}
+
+
+## Rewind to the checkpoint. Returns false when there is none, so the caller can
+## fall through to the real game over.
+func restore_checkpoint() -> bool:
+	if checkpoint.is_empty() or _restoring_checkpoint:
+		return false
+	_restoring_checkpoint = true
+
+	# Whatever is mid-update must stop: the caller's loop still holds the old
+	# array, so mark every enemy dead before swapping it out.
+	for e in enemies:
+		e.dead = true
+	enemies = []
+	projectiles = []
+	pickups = []
+	particles = []
+	floaters = []
+
+	cycle = int(checkpoint.get("cycle", cycle))
+	total_nights = int(checkpoint.get("total_nights", total_nights))
+	slots_total = int(checkpoint.get("slots_total", slots_total))
+	slot_awards_claimed = []
+	for award_day in checkpoint.get("slot_awards_claimed", []):
+		slot_awards_claimed.append(int(award_day))
+	resources = (checkpoint.get("resources", resources) as Dictionary).duplicate()
+	upgrades = (checkpoint.get("upgrades", upgrades) as Dictionary).duplicate()
+	world.tent.maxHp = float(checkpoint.get("tent_max_hp", world.tent.maxHp))
+	world.tent.hp = float(checkpoint.get("tent_hp", world.tent.maxHp))
+	for pad in world.pads:
+		pad.tower = null
+
+	var d: Dictionary = checkpoint.get("dog", {})
+	dog.x = float(d.get("x", WorldLayout.SPAWN_DOG.x))
+	dog.y = float(d.get("y", WorldLayout.SPAWN_DOG.y))
+	dog.ko = 0.0
+	dog.bonus_hp = 0.0
+	dog.hp = dog.effective_max_hp(self)
+
+	day = int(checkpoint.get("day", 1))
+	phase = "day"
+	phaseTime = dayLength
+	cycle_pending = false
+	victoryPending = false
+	rowan_order = ""
+	rowan_last_order = ""
+	rowan_streak = 0
+	rowan_gain = {}
+	next_wave_preview = ""
+	foreshadow = {}
+	foreshadow_timer = 0.0
+	if rowan != null:
+		rowan.reset()
+	for node in world.nodes:
+		node.charges = node.maxCharges
+		node.shake = 0.0
+	waveRunner = null
+	menu = null
+	prompt = null
+	paused = false
+	skipHold = 0.0
+
+	_restoring_checkpoint = false
+	Events.phase_changed.emit(phase)
+	show_banner("THE CYCLE REWINDS", "CYCLE %d — DAY %d" % [cycle, day], 4.0, 1)
+	toast("THE CAMP FALLS. YOU WAKE AT THE CYCLE'S DAWN.", Palette.C["cream3"], 5.0)
+	SaveGame.save_run(self)
+	return true
+
+
 ## Restore the last mid-run save, if it is usable. Returns false when there is
 ## nothing to resume so the caller can start a fresh run.
 func try_resume() -> bool:
@@ -697,23 +996,46 @@ func try_resume() -> bool:
 func restore_run(data: Dictionary) -> bool:
 	if data.is_empty():
 		return false
+	dayLength = float(GameData.economy().get("day_length", dayLength))
+	cycle = int(data.get("cycle", 1))
+	total_nights = int(data.get("total_nights", int(data.get("day", 1))))
+	slots_total = int(data.get("slots_total", _rules_slots_start()))
+	# JSON numbers arrive as floats, so normalise the claimed nights to int.
+	slot_awards_claimed = []
+	for award_day in data.get("slot_awards_claimed", []):
+		slot_awards_claimed.append(int(award_day))
+	cycle_pending = false
+	checkpoint = (data.get("checkpoint", {}) as Dictionary).duplicate(true)
 	world_seed = int(data.get("world_seed", 11))
 	world = GameWorld.create(world_seed)
 	var d: Dictionary = data.get("dog", {})
 	dog = Dog.new(float(d.get("x", WorldLayout.SPAWN_DOG.x)), float(d.get("y", WorldLayout.SPAWN_DOG.y)))
 	dog.hp = float(d.get("hp", dog.maxHp))
+	dog.weaponLevel = int(d.get("weapon_level", 0))
+	dog.armorLevel = int(d.get("armor_level", 0))
 	rowan = Rowan.new()
-	rowan_order = ""
-	rowan_last_order = ""
-	rowan_streak = 0
-	rowan_gain = {}
+	var r: Dictionary = data.get("rowan", {})
+	rowan_order = String(r.get("order", ""))
+	rowan_last_order = String(r.get("last_order", ""))
+	rowan_streak = int(r.get("streak", 0))
+	rowan_gain = (r.get("gain", {}) as Dictionary).duplicate()
+	if not r.is_empty():
+		rowan.x = float(r.get("x", rowan.x))
+		rowan.y = float(r.get("y", rowan.y))
+		rowan.order = rowan_order
+		rowan.state = String(r.get("state", "idle"))
+		rowan.work_time = float(r.get("work_time", 0.0))
+		rowan.work_ticks = int(r.get("work_ticks", 0))
+		rowan.facing = int(r.get("facing", 1))
 	next_wave_preview = ""
 	foreshadow = {}
 	foreshadow_timer = 0.0
 	dog.bonus_hp = 0.0
 	resources = data.get("resources", resources).duplicate()
 	upgrades = data.get("upgrades", upgrades).duplicate()
-	world.tent.hp = float(data.get("tent_hp", world.tent.maxHp))
+	world.tent.maxHp = float(data.get("tent_max_hp",
+		WorldLayout.TENT_MAX_HP + 40.0 * int(upgrades.get("tent", 0))))
+	world.tent.hp = minf(world.tent.maxHp, float(data.get("tent_hp", world.tent.maxHp)))
 	for t in data.get("towers", []):
 		var pad = world.pads[int(t["pad"])]
 		var tower := Tower.new(String(t["type"]), pad)
@@ -748,7 +1070,10 @@ func damage_tent(amount: float) -> void:
 	world.tent.hp -= amount
 	if world.tent.hp <= 0.0:
 		world.tent.hp = 0.0
-		game_over()
+		# From cycle 2 on there is real progress to protect: rewind instead of
+		# ending the run. Cycle 1 has no checkpoint, so it plays for keeps.
+		if not restore_checkpoint():
+			game_over()
 
 
 func game_over() -> void:
@@ -782,26 +1107,31 @@ func open_pad_menu(pad) -> void:
 
 
 func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
+	if phase == "night":
+		return _night_pad_menu(pad, keep_index)
 	var options: Array = []
 	if pad.tower == null:
-		for type in TowerData.ORDER:
-			var def: Dictionary = TowerData.DEFS[type]
-			var opt := {
-				"label": def["name"],
-				"desc": def["desc"],
-				"cost": def["cost"],
-				"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else ("fire" if type == "brazier" else "shield")),
-			}
-			opt["action"] = func() -> bool:
-				if not TowerData.can_afford(resources, def["cost"]):
-					return false
-				TowerData.pay(resources, def["cost"])
-				Towers.create(self, type, pad)
-				stats["towersBuilt"] += 1
-				toast("%s BUILT" % def["name"], Palette.C["gold"], 2.2)
-				menu = null
-				return true
-			options.append(opt)
+		if not has_free_slot():
+			options.append({
+				"label": "NO FREE SLOT",
+				"desc": "SALVAGE A DEFENSE TO FREE ONE",
+				"icon": "shield",
+			})
+		else:
+			for type in TowerData.ORDER:
+				var def: Dictionary = TowerData.DEFS[type]
+				var opt := {
+					"label": def["name"],
+					"desc": def["desc"],
+					"cost": def["cost"],
+					"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else ("fire" if type == "brazier" else "shield")),
+				}
+				opt["action"] = func() -> bool:
+					if not try_build(type, pad):
+						return false
+					menu = null
+					return true
+				options.append(opt)
 	else:
 		var tower: Tower = pad.tower
 		var def: Dictionary = TowerData.DEFS[tower.type]
@@ -882,8 +1212,134 @@ func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
 	}
 
 
+## Night keeps the pad useful for repair only: no building, upgrading or salvage.
+## Rows carry `night_ok` so `execute_menu_option` can refuse anything else.
+func _night_pad_menu(pad, keep_index: int) -> Dictionary:
+	var options: Array = []
+	var tower: Tower = pad.tower
+	if tower != null:
+		var def: Dictionary = TowerData.DEFS[tower.type]
+		if tower.broken:
+			var rebuild_cost := Towers.repair_cost(tower)
+			var repair_broken := {
+				"label": "REPAIR DEFENSE",
+				"desc": "RESTORE FULL STRUCTURE",
+				"cost": rebuild_cost,
+				"icon": "shield",
+				"night_ok": true,
+			}
+			repair_broken["action"] = func() -> bool:
+				if not TowerData.can_afford(resources, rebuild_cost):
+					return false
+				var ok := Towers.repair(self, pad)
+				if ok:
+					toast("%s REPAIRED" % def["name"], Palette.C["gold"], 2.0)
+					refresh_menu()
+				return ok
+			options.append(repair_broken)
+		elif tower.hp < tower.maxHp:
+			var cost := {"wood": 4, "stone": 2}
+			var repair_opt := {
+				"label": "REPAIR DEFENSE",
+				"desc": "RESTORE 45 STRUCTURE",
+				"cost": cost,
+				"icon": "shield",
+				"night_ok": true,
+			}
+			repair_opt["action"] = func() -> bool:
+				if not TowerData.can_afford(resources, cost):
+					return false
+				TowerData.pay(resources, cost)
+				tower.hp = minf(tower.maxHp, tower.hp + 45.0)
+				Particles.spawn_particles(self, pad.x, pad.y - 8.0, 8, {
+					"colors": [Palette.C["gold"], Palette.C["cream3"], Palette.C["brown3"]],
+					"speed": 35,
+					"gravity": -20,
+					"life": 0.5,
+				})
+				Audio.sfx("upgrade")
+				refresh_menu()
+				return true
+			options.append(repair_opt)
+	if options.is_empty():
+		options.append({
+			"label": "NOTHING TO REPAIR",
+			"desc": "DEFENSES ARE SET DURING THE DAY",
+		})
+	return {
+		"kind": "pad",
+		"title": "REPAIR" if tower != null else "DEFENSE",
+		"subtitle": ("BROKEN" if tower.broken else TowerData.DEFS[tower.type]["name"]) if tower != null else "SET AT DAY",
+		"options": options,
+		"index": mini(keep_index, maxi(0, options.size() - 1)),
+		"pad": pad,
+	}
+
+
+## The multiplier the current order will pay, including a repeat penalty.
+func _rowan_multiplier() -> float:
+	var streak := rowan_streak
+	if rowan_order == rowan_last_order:
+		streak = mini(rowan_streak + 1, ROWAN_MULT.size() - 1)
+	return float(ROWAN_MULT[streak])
+
+
+## Split an integer total across `ticks` instalments without losing or gaining
+## a unit: the shares are `floor(total*(i+1)/ticks) - floor(total*i/ticks)`.
+static func _rowan_share(total: int, ticks: int, index: int) -> int:
+	var a := int(floor(float(total) * float(index) / float(ticks)))
+	var b := int(floor(float(total) * float(index + 1) / float(ticks)))
+	return b - a
+
+
+## Pay one instalment of Sir Rowan's gathering while he is visibly working.
+func _pay_rowan_tick(index: int) -> void:
+	var def: Dictionary = GameData.rowan_orders.get("gather", {})
+	if def.is_empty():
+		return
+	var mul := _rowan_multiplier()
+	var ticks := maxi(1, int(def.get("ticks", 3)))
+	var wood := _rowan_share(roundi(float(def.get("wood", 0)) * mul), ticks, index)
+	var stone := _rowan_share(roundi(float(def.get("stone", 0)) * mul), ticks, index)
+	if wood <= 0 and stone <= 0:
+		return
+	resources["wood"] += wood
+	resources["stone"] += stone
+	rowan_gain["wood"] = int(rowan_gain.get("wood", 0)) + wood
+	rowan_gain["stone"] = int(rowan_gain.get("stone", 0)) + stone
+	var text := ""
+	if wood > 0:
+		text += "+%d WOOD" % wood
+	if stone > 0:
+		text += (" " if text != "" else "") + "+%d STONE" % stone
+	Particles.spawn_text(self, text, rowan.x, rowan.y - 30.0, Palette.C["gold"], {"scale": 1})
+	Particles.spawn_particles(self, rowan.x, rowan.y - 10.0, 6, {
+		"colors": [Palette.C["brown3"], Palette.C["gold2"], Palette.C["cream3"]],
+		"speed": 32,
+		"gravity": 60,
+		"life": 0.45,
+		"size": 1,
+	})
+	Audio.sfx("gather")
+
+
+## Deliver gather instalments as Rowan works, so the day shows progress instead
+## of one invisible payout at dusk.
+func _update_rowan_work(_dt: float) -> void:
+	if rowan_order != "gather" or rowan == null or rowan.state != "working":
+		return
+	var def: Dictionary = GameData.rowan_orders.get("gather", {})
+	var tick := maxf(0.1, float(def.get("tick", 2.5)))
+	var ticks := maxi(1, int(def.get("ticks", 3)))
+	while rowan.work_ticks < ticks and rowan.work_time >= float(rowan.work_ticks + 1) * tick:
+		_pay_rowan_tick(rowan.work_ticks)
+		rowan.work_ticks += 1
+
+
 ## Apply Sir Rowan's order at dusk, with diminishing returns for repeats.
+## Gathering already paid during the day is not paid again.
 func _apply_rowan_order() -> void:
+	var already_paid: Dictionary = rowan_gain.duplicate()
 	rowan_gain = {}
 	if rowan_order == "" or not GameData.rowan_orders.has(rowan_order):
 		return
@@ -896,11 +1352,13 @@ func _apply_rowan_order() -> void:
 	var def: Dictionary = GameData.rowan_orders[rowan_order]
 	match rowan_order:
 		"gather":
-			var wood := roundi(float(def["wood"]) * mul)
-			var stone := roundi(float(def["stone"]) * mul)
+			var total_wood := roundi(float(def["wood"]) * mul)
+			var total_stone := roundi(float(def["stone"]) * mul)
+			var wood := maxi(0, total_wood - int(already_paid.get("wood", 0)))
+			var stone := maxi(0, total_stone - int(already_paid.get("stone", 0)))
 			resources["wood"] += wood
 			resources["stone"] += stone
-			rowan_gain = {"wood": wood, "stone": stone}
+			rowan_gain = {"wood": total_wood, "stone": total_stone}
 		"fortify":
 			var heal := roundi(float(def["tent"]) * mul)
 			world.tent.hp = minf(world.tent.maxHp, world.tent.hp + heal)
@@ -917,7 +1375,7 @@ func _apply_rowan_order() -> void:
 
 
 func _preview_text() -> String:
-	var preview := WaveRunner.new(day)
+	var preview := WaveRunner.new(day, cycle)
 	if preview.waves.is_empty():
 		return ""
 	return "SCOUT: " + preview.wave_subtitle(preview.waves[0]["groups"])
@@ -958,6 +1416,9 @@ func build_rowan_menu(keep_index: int = 0) -> Dictionary:
 
 
 func open_camp_menu() -> void:
+	if phase == "night":
+		toast("CAMP WORK IS FOR DAYLIGHT", Palette.C["cream3"], 2.0)
+		return
 	var built = build_camp_menu()
 	if built == null:
 		toast("THE CAMP IS FULLY UPGRADED", Palette.C["cream3"], 2.0)
@@ -995,13 +1456,14 @@ func build_camp_menu(keep_index: int = 0):
 			return true
 		options.append(patch)
 
-	if u["tent"] < 2:
+	var tier_cap := camp_tier_cap()
+	if u["tent"] < tier_cap:
 		var cost := {"wood": 14 + u["tent"] * 8, "stone": 6 + u["tent"] * 4}
 		var reinforce := {
 			"label": "REINFORCE TENT",
 			"desc": "+40 MAX TENT HP  ·  FULLY REPAIRS",
 			"cost": cost,
-			"level": "LV %d/3" % (u["tent"] + 1),
+			"level": "LV %d/%d" % [u["tent"] + 1, tier_cap],
 			"icon": "shield",
 		}
 		reinforce["action"] = func() -> bool:
@@ -1017,13 +1479,13 @@ func build_camp_menu(keep_index: int = 0):
 			return true
 		options.append(reinforce)
 
-	if u["weapon"] < 2:
+	if u["weapon"] < tier_cap:
 		var cost := {"stone": 10 + u["weapon"] * 8, "wood": 4 + u["weapon"] * 4}
 		var sharpen := {
 			"label": "SHARPEN THE BLADE",
 			"desc": "SIR PIP BITES HARDER (+4 DAMAGE)",
 			"cost": cost,
-			"level": "LV %d/3" % (u["weapon"] + 1),
+			"level": "LV %d/%d" % [u["weapon"] + 1, tier_cap],
 			"icon": "sword",
 		}
 		sharpen["action"] = func() -> bool:
@@ -1037,13 +1499,13 @@ func build_camp_menu(keep_index: int = 0):
 			return true
 		options.append(sharpen)
 
-	if u["armor"] < 2:
+	if u["armor"] < tier_cap:
 		var cost := {"stone": 8 + u["armor"] * 8, "herbs": 2}
 		var armor := {
 			"label": "REINFORCE ARMOR",
 			"desc": "+18 MAX HP  ·  REDUCES DAMAGE TAKEN",
 			"cost": cost,
-			"level": "LV %d/3" % (u["armor"] + 1),
+			"level": "LV %d/%d" % [u["armor"] + 1, tier_cap],
 			"icon": "shield",
 		}
 		armor["action"] = func() -> bool:
@@ -1058,13 +1520,13 @@ func build_camp_menu(keep_index: int = 0):
 			return true
 		options.append(armor)
 
-	if u["fire"] < 2:
+	if u["fire"] < tier_cap:
 		var cost := {"wood": 10 + u["fire"] * 6, "stone": 4 + u["fire"] * 4}
 		var stoke := {
 			"label": "STOKE THE CAMPFIRE",
 			"desc": "MORE LIGHT  ·  +12% DEFENSE DAMAGE",
 			"cost": cost,
-			"level": "LV %d/3" % (u["fire"] + 1),
+			"level": "LV %d/%d" % [u["fire"] + 1, tier_cap],
 			"icon": "fire",
 		}
 		stoke["action"] = func() -> bool:
@@ -1149,6 +1611,10 @@ func execute_menu_option(i: int) -> void:
 	if i < 0 or i >= m["options"].size():
 		return
 	var opt: Dictionary = m["options"][i]
+	if phase == "night" and not bool(opt.get("night_ok", false)):
+		Audio.sfx("error")
+		toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 2.0)
+		return
 	if opt.has("cost") and not TowerData.can_afford(resources, opt["cost"]):
 		Audio.sfx("error")
 		toast("NOT ENOUGH MATERIALS", Palette.C["red"], 1.8)
@@ -1177,8 +1643,13 @@ func menu_layout():
 # Helpers
 # --------------------------------------------------------------------------
 
-func show_banner(title: String, sub: String, duration: float = 3.0) -> void:
-	banner = {"title": title, "sub": sub, "life": duration, "maxLife": duration}
+## `emphasis` 0 is the compact one-line banner used for waves, day and dusk;
+## 1 keeps the large treatment for milestone moments (dawn, boss, cycle).
+func show_banner(title: String, sub: String, duration: float = 3.0, emphasis: int = 0) -> void:
+	banner = {
+		"title": title, "sub": sub, "life": duration, "maxLife": duration,
+		"emphasis": emphasis,
+	}
 	Events.banner_shown.emit(title, sub)
 
 

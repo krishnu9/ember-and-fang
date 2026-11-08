@@ -64,8 +64,9 @@ static func run(check: Callable) -> void:
 	check.call(seen.has("splitter"), "playthrough: splitters appeared")
 	check.call(seen.has("armored"), "playthrough: carapaces appeared")
 	check.call(seen.has("boss"), "playthrough: The Widow appeared")
-	check.call(game.phase == "win", "playthrough: night 5 reaches the win state")
-	check.call(game.rowan != null and game.rowan.state == "awake", "playthrough: Sir Rowan wakes")
+	check.call(game.phase == "day", "playthrough: night 5 opens the next cycle")
+	check.call(game.cycle == 2 and game.day == 1, "playthrough: the next cycle starts at day 1")
+	check.call(not game.checkpoint.is_empty(), "playthrough: the cycle start is checkpointed")
 	sim.free()
 	SaveGame.suspended = was_suspended
 

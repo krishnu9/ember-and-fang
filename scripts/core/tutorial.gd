@@ -7,7 +7,7 @@ extends RefCounted
 ## the bottom-right hint slot and marks its target in the world.
 
 const STEPS := [
-	{"hint": "HOLD E AT A TREE, ROCK OR BUSH", "done": "gathered"},
+	{"hint": "TAP OR HOLD E AT A TREE, ROCK OR BUSH", "done": "gathered"},
 	{"hint": "STAND ON A RING. BUILD THE BRAMBLE.", "done": "tower"},
 	{"hint": "HOLD N TO CALL NIGHTFALL", "done": "night"},
 	{"hint": "LMB OR J TO BITE A SPIDER", "done": "bit"},

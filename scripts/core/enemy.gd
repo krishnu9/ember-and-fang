@@ -33,6 +33,11 @@ var dead: bool = false
 var seed: float = 0.0
 var atTent: bool = false
 var specialCd: float = 0.0
+var enraged: bool = false
+var web_cd: float = 0.0
+var web_windup: float = 0.0
+var web_x: float = 0.0
+var web_y: float = 0.0
 var spawnGrace: float = 0.25
 var ranged_range: float = 0.0
 var ranged_cd: float = 1.4
@@ -43,10 +48,16 @@ var split_count: int = 0
 func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float = NAN) -> void:
 	var cfg: Dictionary = EnemyData.TYPES[p_type]
 	var night: int = maxi(1, int(game.day))
-	var hp_mul: float = pow(1.16, night - 1)
-	# The boss already scales with every enemy. A second exponential made night 5
-	# a cliff (28% survival vs 100% on nights 1-4); see balance-v1.1.md.
-	var speed_mul: float = minf(1.25, 1.0 + (night - 1) * 0.02)
+	var cycle: int = maxi(1, int(game.cycle))
+	var rules: Dictionary = GameData.difficulty().get("enemy", {})
+	var hp_mul: float = pow(float(rules.get("hp_per_night", 1.16)), night - 1) \
+		* pow(float(rules.get("hp_per_cycle", 1.6)), cycle - 1)
+	# Speed stays readable across cycles: a night-5 spider that moves faster than
+	# the dog cannot be kited. Only night scales it, up to the cap.
+	var speed_mul: float = minf(float(rules.get("speed_cap", 1.25)),
+		1.0 + (night - 1) * float(rules.get("speed_per_night", 0.02)))
+	var dmg_mul: float = (1.0 + (night - 1) * float(rules.get("dmg_per_night", 0.05))) \
+		* pow(float(rules.get("dmg_per_cycle", 1.15)), cycle - 1)
 
 	uid = _next_uid
 	_next_uid += 1
@@ -60,7 +71,7 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 	hp = cfg["hp"] * hp_mul
 	maxHp = hp
 	speed = cfg["speed"] * speed_mul
-	dmg = cfg["dmg"] * (1.0 + (night - 1) * 0.05)
+	dmg = cfg["dmg"] * dmg_mul
 	armor = cfg["armor"]
 	bounty = cfg["bounty"]
 	var ranged: Dictionary = cfg.get("ranged", {})
@@ -73,4 +84,7 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 		split_count = int(split.get("count", 0))
 	attackCd = 0.6 + randf() * 0.5
 	seed = randf() * 10.0
-	specialCd = 6.0 if p_type == "boss" else 0.0
+	if p_type == "boss":
+		var boss: Dictionary = GameData.boss_config()
+		specialCd = float(boss.get("phase1_interval", 8.0))
+		web_cd = float(boss.get("web_cooldown", 6.0))

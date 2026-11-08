@@ -243,18 +243,18 @@ func _draw_hud() -> void:
 
 	# ---- Left: dog, tent and phase in one compact block ----
 	# The north lane enters at x=240, so nothing is drawn across the top centre.
-	_panel(6, 6, 176, 58)
+	_panel(6, 6, 150, 62)
 	_icon("paw", 11, 10)
 	_text("SIR PIP", 22, 11, Palette.C["cream"])
 	var max_hp: float = dog.effective_max_hp(game)
 	var hp_pct: float = dog.hp / max_hp
 	var hp_color: Color = Palette.C["green4"] if hp_pct > 0.55 else (Palette.C["gold"] if hp_pct > 0.28 else Palette.C["red"])
-	_text("%d/%d" % [ceili(dog.hp), roundi(max_hp)], 175, 11,
+	_text("%d/%d" % [ceili(dog.hp), roundi(max_hp)], 149, 11,
 		Palette.C["eye"] if dog.ko > 0.0 else Palette.C["cream2"], 1, "right")
-	_draw_bar(11, 20, 160, 4, hp_pct, Palette.C["red2"] if dog.ko > 0.0 else hp_color)
-	_icon("bag", 11, 29)
-	_text("TENT", 22, 30, Palette.C["cream3"])
-	_draw_bar(52, 32, 119, 3, tent.hp / tent.maxHp,
+	_draw_bar(11, 19, 134, 3, hp_pct, Palette.C["red2"] if dog.ko > 0.0 else hp_color)
+	_icon("bag", 11, 25)
+	_text("TENT", 22, 26, Palette.C["cream3"])
+	_draw_bar(50, 28, 95, 3, tent.hp / tent.maxHp,
 		Palette.C["gold"] if tent.hp / tent.maxHp > 0.4 else Palette.C["red"])
 
 	var is_night := phase == "night"
@@ -273,26 +273,32 @@ func _draw_hud() -> void:
 	elif phase == "win":
 		label = "DAWN"
 		sub = "RESCUED"
-	_icon("moon" if is_night else "sun", 11, 40)
-	_text(label, 22, 41, Palette.C["blue4"] if is_night else Palette.C["gold"])
-	_text(sub, 175, 41, Palette.C["cream2"], 1, "right")
+	_icon("moon" if is_night else "sun", 11, 34)
+	_text(label, 22, 35, Palette.C["blue4"] if is_night else Palette.C["gold"])
+	_text(sub, 149, 35, Palette.C["cream2"], 1, "right")
 	if phase == "day":
-		_draw_bar(11, 50, 160, 2, game.phaseTime / game.dayLength, Palette.C["gold"])
+		_draw_bar(11, 44, 134, 2, game.phaseTime / game.dayLength, Palette.C["gold"])
 	elif phase == "night":
-		_draw_bar(11, 50, 160, 2, game.night_progress(), Palette.C["purple4"])
+		_draw_bar(11, 44, 134, 2, game.night_progress(), Palette.C["purple4"])
 	elif phase == "dusk":
-		_draw_bar(11, 50, 160, 2, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
+		_draw_bar(11, 44, 134, 2, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
 	else:
-		_draw_bar(11, 50, 160, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
+		_draw_bar(11, 44, 134, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
+
+	# Progress and the defense budget share the last line of the block.
+	var slots_full: bool = game.slots_used() >= game.slots_total
+	_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
+	_text("SLOTS %d/%d" % [game.slots_used(), game.slots_total], 149, 50,
+		Palette.C["red"] if slots_full else Palette.C["cream2"], 1, "right")
 
 	# ---- Right: resources ----
-	_panel(314, 6, 160, 26)
+	_panel(342, 6, 132, 22)
 	var res: Dictionary = game.resources
 	var kinds := ["wood", "stone", "berries", "herbs"]
 	for i in range(kinds.size()):
-		var x := 320 + i * 38
-		_icon(kinds[i], x, 12)
-		_text(str(int(res[kinds[i]])), x + 10, 13, Palette.C["cream"])
+		var x := 348 + i * 32
+		_icon(kinds[i], x, 10)
+		_text(str(int(res[kinds[i]])), x + 10, 11, Palette.C["cream"])
 
 	# ---- Bottom-left: abilities ----
 	var abilities := [
@@ -302,27 +308,27 @@ func _draw_hud() -> void:
 		{"icon": "berries", "key": "R", "cd": 0.0, "max": 1.0, "label": "EAT"},
 	]
 	var bx := 6.0
-	var by := 238.0
-	_panel(bx, by, 230, 26)
+	var by := 242.0
+	_panel(bx, by, 196, 22)
 	for i in range(abilities.size()):
 		var ab: Dictionary = abilities[i]
-		var x := bx + 6.0 + i * 55.0
+		var x := bx + 4.0 + i * 48.0
 		var ready: bool = ab["cd"] <= 0.0
-		draw_rect(Rect2(x, by + 4, 18, 18), Palette.C["ink2"])
-		_painter.px(x, by + 4, 18, 1, Palette.C["gold2"] if ready else Palette.C["ink3"])
-		_icon(ab["icon"], x + 6, by + 9)
+		draw_rect(Rect2(x, by + 3, 16, 16), Palette.C["ink2"])
+		_painter.px(x, by + 3, 16, 1, Palette.C["gold2"] if ready else Palette.C["ink3"])
+		_icon(ab["icon"], x + 5, by + 7)
 		if not ready:
 			var frac: float = minf(1.0, ab["cd"] / ab["max"])
-			draw_rect(Rect2(x, by + 4, 18, ceilf(18.0 * frac)), Color(0, 0, 0, 0.64))
-			_text(str(ceili(ab["cd"])), x + 9, by + 9, Palette.C["cream2"], 1, "center")
+			draw_rect(Rect2(x, by + 3, 16, ceilf(16.0 * frac)), Color(0, 0, 0, 0.64))
+			_text(str(ceili(ab["cd"])), x + 8, by + 7, Palette.C["cream2"], 1, "center")
 		var dim: bool = i == 3 and res["berries"] <= 0
-		_text(ab["label"], x + 22, by + 6, Palette.C["cream2"] if ready and not dim else Palette.C["cream3"])
-		_text(ab["key"], x + 22, by + 15, Palette.C["gold"] if ready and not dim else Palette.C["cream3"])
+		_text(ab["label"], x + 19, by + 4, Palette.C["cream2"] if ready and not dim else Palette.C["cream3"])
+		_text(ab["key"], x + 19, by + 12, Palette.C["gold"] if ready and not dim else Palette.C["cream3"])
 		if i == 3:
-			_text("x%d" % int(res["berries"]), x + 42, by + 6,
+			_text("x%d" % int(res["berries"]), x + 28, by + 12,
 				Palette.C["red2"] if dim else Palette.C["gold"])
 		if i < 3:
-			_painter.px(x + 50, by + 5, 1, 15, Palette.C["ink3"])
+			_painter.px(x + 45, by + 3, 1, 16, Palette.C["ink3"])
 
 	# ---- Bottom-right hint ----
 	var hint := ""
@@ -367,17 +373,25 @@ func _draw_hud() -> void:
 		var fade_in: float = minf(1.0, (b["maxLife"] - b["life"]) * 3.0)
 		var fade_out: float = minf(1.0, b["life"] * 2.2)
 		var a: float = minf(fade_in, fade_out)
-		draw_rect(Rect2(0, 86, 480, 46), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
-		var gold_line := Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.6 * a)
-		draw_rect(Rect2(120, 86, 240, 1), gold_line)
-		draw_rect(Rect2(120, 131, 240, 1), gold_line)
 		var title_col: Color = Palette.C["gold"]
 		title_col.a = a
 		var sub_col: Color = Palette.C["cream2"]
 		sub_col.a = a
 		var sh := Color(0, 0, 0, a)
-		_text(b["title"], 240, 94, title_col, 2, "center", sh)
-		_text(b["sub"], 240, 118, sub_col, 1, "center", sh)
+		var gold_line := Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.6 * a)
+		if int(b.get("emphasis", 0)) == 1:
+			draw_rect(Rect2(0, 86, 480, 46), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
+			draw_rect(Rect2(120, 86, 240, 1), gold_line)
+			draw_rect(Rect2(120, 131, 240, 1), gold_line)
+			_text(b["title"], 240, 94, title_col, 2, "center", sh)
+			_text(b["sub"], 240, 118, sub_col, 1, "center", sh)
+		else:
+			# Compact banner: one band, title at glyph scale 1.
+			draw_rect(Rect2(0, 104, 480, 28), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
+			draw_rect(Rect2(150, 104, 180, 1), gold_line)
+			draw_rect(Rect2(150, 131, 180, 1), gold_line)
+			_text(b["title"], 240, 108, title_col, 1, "center", sh)
+			_text(b["sub"], 240, 120, sub_col, 1, "center", sh)
 
 	# ---- Night wave pips ----
 	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
@@ -390,7 +404,7 @@ func _draw_hud() -> void:
 
 func _day_hint() -> String:
 	if game.day == 1 and not game.hints.get("gathered", false):
-		return "HOLD E TO GATHER"
+		return "TAP E TO GATHER"
 	if game.phaseTime < 12.0:
 		return "NIGHTFALL IS CLOSE"
 	return "HOLD N TO CALL NIGHT EARLY"
@@ -499,7 +513,7 @@ func _draw_title() -> void:
 
 	_panel(62, 184, 356, 68, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.8)})
 	_text("DAY - GATHER & BUILD", 78, 193, Palette.C["gold"])
-	_text("WASD MOVE · HOLD E GATHER / INTERACT", 78, 204, Palette.C["cream2"])
+	_text("WASD MOVE · TAP OR HOLD E GATHER / INTERACT", 60, 204, Palette.C["cream2"])
 	_text("E AT PADS BUILD · E AT TENT UPGRADE", 78, 215, Palette.C["cream2"])
 	_text("NIGHT - DEFEND THE TENT", 78, 228, Palette.C["eye"])
 	_text("LMB BITE · SPACE DASH · Q BARK · R BERRY", 78, 239, Palette.C["cream2"])
@@ -523,15 +537,15 @@ func _draw_end_screen(victory: bool) -> void:
 
 	_panel(130, 100, 220, 92, {"fill": Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.85)})
 	_text("NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
-	_text(str(5 if victory else maxi(0, game.day - 1)), 334, 112, Palette.C["gold"], 1, "right")
-	_text("SPIDERS SLAIN", 146, 128, Palette.C["cream3"])
-	_text(str(game.stats["kills"]), 334, 128, Palette.C["cream"], 1, "right")
-	_text("RESOURCES GATHERED", 146, 144, Palette.C["cream3"])
-	_text(str(game.stats["gathered"]), 334, 144, Palette.C["cream"], 1, "right")
-	_text("DEFENSES BUILT", 146, 160, Palette.C["cream3"])
-	_text(str(game.stats["towersBuilt"]), 334, 160, Palette.C["cream"], 1, "right")
-	_text("DARING DASHES", 146, 176, Palette.C["cream3"])
-	_text(str(game.stats["dashes"]), 334, 176, Palette.C["cream"], 1, "right")
+	_text(str(game.total_nights), 334, 112, Palette.C["gold"], 1, "right")
+	_text("CYCLE REACHED", 146, 128, Palette.C["cream3"])
+	_text(str(game.cycle), 334, 128, Palette.C["cream"], 1, "right")
+	_text("SPIDERS SLAIN", 146, 144, Palette.C["cream3"])
+	_text(str(game.stats["kills"]), 334, 144, Palette.C["cream"], 1, "right")
+	_text("RESOURCES GATHERED", 146, 160, Palette.C["cream3"])
+	_text(str(game.stats["gathered"]), 334, 160, Palette.C["cream"], 1, "right")
+	_text("DEFENSES BUILT", 146, 176, Palette.C["cream3"])
+	_text(str(game.stats["towersBuilt"]), 334, 176, Palette.C["cream"], 1, "right")
 
 	_text("PRESS ENTER TO PLAY AGAIN", 240, 216, Palette.C["cream"], 2, "center", Palette.C["black"])
 	_text("OR CLICK ANYWHERE", 240, 236, Palette.C["cream3"], 1, "center", Palette.C["black"])
