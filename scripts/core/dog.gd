@@ -212,6 +212,7 @@ func try_bite(game) -> void:
 	Particles.spawn_slash(game, x, y - 8.0, angle, Palette.C["cream"])
 	Audio.sfx("biteHit" if hit_any else "bite")
 	if hit_any:
+		game.hints["bit"] = true
 		game.shake = maxf(game.shake, 1.6)
 
 

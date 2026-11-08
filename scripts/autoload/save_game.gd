@@ -6,6 +6,8 @@ const RUN_PATH := "user://emberfang_run.json"
 const VERSION := 2
 
 var best: int = 0
+## First-run tutorial finished or skipped. Keyed off `best` for older saves.
+var tutorial_done: bool = false
 ## Tests set this so a simulated run never overwrites a real save.
 var suspended: bool = false
 
@@ -14,6 +16,7 @@ func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		best = int(cfg.get_value("progress", "best", 0))
+		tutorial_done = bool(cfg.get_value("progress", "tutorial_done", best > 0))
 
 
 func save_best(day: int) -> void:
@@ -23,6 +26,16 @@ func save_best(day: int) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)
 	cfg.set_value("progress", "best", best)
+	cfg.save(PATH)
+
+
+func save_tutorial_done() -> void:
+	tutorial_done = true
+	if suspended:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("progress", "tutorial_done", true)
 	cfg.save(PATH)
 
 

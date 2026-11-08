@@ -9,6 +9,7 @@ var checks: int = 0
 var failures: int = 0
 
 var _saved_best: int = 0
+var _saved_tutorial: bool = false
 var _had_save: bool = false
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	# The save test writes a real ConfigFile. Snapshot it first so running the
 	# suite never changes the player's best night.
 	_saved_best = SaveGame.best
+	_saved_tutorial = SaveGame.tutorial_done
 	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
 	_test_balance()
@@ -31,6 +33,7 @@ func _ready() -> void:
 	_test_world()
 	_test_font_and_rng()
 	_test_movement_and_gather()
+	_test_tutorial()
 	_test_menus()
 	_test_combat()
 	_test_waves_and_flow()
@@ -48,10 +51,12 @@ func _ready() -> void:
 
 func _restore_save() -> void:
 	SaveGame.best = _saved_best
+	SaveGame.tutorial_done = _saved_tutorial
 	if _had_save:
 		var cfg := ConfigFile.new()
 		if cfg.load(SaveGame.PATH) == OK:
 			cfg.set_value("progress", "best", _saved_best)
+			cfg.set_value("progress", "tutorial_done", _saved_tutorial)
 			cfg.save(SaveGame.PATH)
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.PATH))
@@ -189,6 +194,50 @@ func _test_movement_and_gather() -> void:
 	check(node.charges < node.maxCharges, "wood node consumed a charge")
 	check(game.resources["wood"] > wood_before, "harvesting granted wood")
 	check(game.stats["gathered"] > 0, "gather stat tracked")
+
+
+func _test_tutorial() -> void:
+	print("- tutorial")
+	SaveGame.tutorial_done = false
+	var game := Game.new()
+	game.start_run()
+	check(game.tutorial != null, "first run starts the tutorial")
+	check(game.tutorial.index == 0, "tutorial starts at gather")
+	check(game.tutorial.target(game).is_finite(), "gather beat points at a node")
+	check(game.tutorial.hint() == "HOLD E AT A TREE, ROCK OR BUSH", "gather hint")
+
+	game.hints["gathered"] = true
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 1, "gathering advances the tutorial")
+
+	Towers.create(game, "bramble", game.world.pads[0])
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 2, "building advances the tutorial")
+
+	game.begin_dusk()
+	game.begin_night()
+	game.update(1.0 / 60.0)
+	check(game.tutorial.index == 3, "nightfall advances the tutorial")
+
+	game.hints["bit"] = true
+	game.update(1.0 / 60.0)
+	check(game.tutorial == null, "first bite ends the tutorial")
+	check(SaveGame.tutorial_done, "completion is saved")
+
+	var again := Game.new()
+	again.start_run()
+	check(again.tutorial == null, "tutorial does not repeat")
+
+	SaveGame.tutorial_done = false
+	var skip := Game.new()
+	skip.start_run()
+	skip.paused = true
+	Input.action_press("skip_tutorial")
+	skip.update(1.0 / 60.0)
+	Input.action_release("skip_tutorial")
+	check(skip.tutorial == null, "pause menu skips the tutorial")
+	check(SaveGame.tutorial_done, "skip is saved")
+	SaveGame.tutorial_done = false
 
 
 func _test_menus() -> void:

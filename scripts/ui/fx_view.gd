@@ -29,6 +29,10 @@ func _draw() -> void:
 	_draw_projectiles()
 	_draw_particles()
 	_draw_foreshadow()
+	if game.tutorial != null:
+		var at: Vector2 = game.tutorial.target(game)
+		if at.is_finite():
+			_draw_tutorial_marker(at)
 
 	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
 	if in_play:
@@ -73,6 +77,29 @@ func _draw_foreshadow() -> void:
 	_painter.px(x + 2, y - 1, 3, 2, Color(eye.r, eye.g, eye.b, a * pulse))
 	_painter.px(x - 3, y - 1, 1, 1, Color(1, 1, 1, a * 0.7))
 	_painter.px(x + 3, y - 1, 1, 1, Color(1, 1, 1, a * 0.7))
+
+
+## Amber corner ticks around the tutorial's target. Above the light mask, so
+## the target stays findable at night.
+func _draw_tutorial_marker(at: Vector2) -> void:
+	var col: Color = Palette.C["gold"]
+	col.a = 0.8 + 0.2 * sin(game.time * 4.0)
+	var x := roundf(at.x) - 11.0
+	var y := roundf(at.y) - 11.0
+	# Corner ticks: shape as well as colour, so it reads without colour vision.
+	_painter.px(x, y, 5, 1, col)
+	_painter.px(x, y, 1, 5, col)
+	_painter.px(x + 18, y, 5, 1, col)
+	_painter.px(x + 22, y, 1, 5, col)
+	_painter.px(x, y + 22, 5, 1, col)
+	_painter.px(x, y + 18, 1, 5, col)
+	_painter.px(x + 18, y + 22, 5, 1, col)
+	_painter.px(x + 22, y + 18, 1, 5, col)
+	var bob := roundf(sin(game.time * 4.0) * 1.5)
+	_painter.px(at.x - 3.0, y - 6.0 + bob, 7, 1, col)
+	_painter.px(at.x - 2.0, y - 5.0 + bob, 5, 1, col)
+	_painter.px(at.x - 1.0, y - 4.0 + bob, 3, 1, col)
+	_painter.px(at.x, y - 3.0 + bob, 1, 1, col)
 
 
 # --------------------------------------------------------------------------
@@ -299,12 +326,16 @@ func _draw_hud() -> void:
 
 	# ---- Bottom-right hint ----
 	var hint := ""
-	if phase == "day":
+	if game.tutorial != null:
+		hint = game.tutorial.hint()
+	elif phase == "day":
 		hint = _day_hint()
 	elif phase == "night":
 		hint = "STOP THEM BEFORE THE TENT"
 	if hint != "":
-		_text(hint, 470, 252, Color(244.0 / 255.0, 227.0 / 255.0, 193.0 / 255.0, 0.55), 1, "right")
+		var hint_col := Color(244.0 / 255.0, 227.0 / 255.0, 193.0 / 255.0,
+			0.9 if game.tutorial != null else 0.55)
+		_text(hint, 470, 252, hint_col, 1, "right")
 
 	# ---- Interaction prompt ----
 	if game.prompt != null:
@@ -518,7 +549,8 @@ func _draw_pause() -> void:
 	_text("M MUTE SOUND", 240, 144, Palette.C["cream2"], 1, "center")
 	_text("ENTER RESTART RUN", 240, 158, Palette.C["cream2"], 1, "center")
 	_text("F FULLSCREEN", 240, 172, Palette.C["cream2"], 1, "center")
-	_text("THE FOREST WAITS...", 240, 187, Palette.C["cream3"], 1, "center")
+	_text("BACKSPACE SKIP TUTORIAL" if game.tutorial != null else "THE FOREST WAITS...",
+		240, 187, Palette.C["cream3"], 1, "center")
 
 
 func _draw_cursor() -> void:

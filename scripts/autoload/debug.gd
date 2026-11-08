@@ -19,6 +19,7 @@ var build_tower: String = ""
 var grant_resources: int = 0
 var spawn_types: Array = []
 var break_defense: bool = false
+var force_tutorial: bool = false
 
 
 func _ready() -> void:
@@ -26,6 +27,10 @@ func _ready() -> void:
 		_parse(arg)
 	for arg in OS.get_cmdline_user_args():
 		_parse(arg)
+	# Before the main scene boots, so start_run() attaches the tutorial and
+	# suppresses the normal first-run toast.
+	if force_tutorial:
+		SaveGame.tutorial_done = false
 
 
 func _parse(arg: String) -> void:
@@ -51,6 +56,8 @@ func _parse(arg: String) -> void:
 		grant_resources = int(arg.substr(12))
 	elif arg == "--break-defense":
 		break_defense = true
+	elif arg == "--tutorial":
+		force_tutorial = true
 	elif arg.begins_with("--spawn="):
 		for t in arg.substr(8).split(","):
 			if t != "":
@@ -103,3 +110,6 @@ func prepare(game_ref) -> void:
 		game.open_rowan_menu()
 	if start_paused:
 		game.paused = true
+
+	if force_tutorial and game.tutorial == null:
+		game.tutorial = Tutorial.new()

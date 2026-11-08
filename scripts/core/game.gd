@@ -54,6 +54,8 @@ var emberTimer: float = 0.0
 var cricketTimer: float = 2.0
 var skipHold: float = 0.0
 var hints: Dictionary = {}
+## First-run teaching sequence; null once done, skipped, or on later runs.
+var tutorial = null
 var victoryPending: bool = false
 
 # --- Per-frame input (filled by Main) ------------------------------------
@@ -97,6 +99,7 @@ func setup_title() -> void:
 	cricketTimer = 2.0
 	skipHold = 0.0
 	hints = {}
+	tutorial = null
 	victoryPending = false
 	paused = false
 
@@ -142,11 +145,13 @@ func start_run() -> void:
 	shake = 0.0
 	skipHold = 0.0
 	hints = {}
+	tutorial = Tutorial.new() if not SaveGame.tutorial_done else null
 	victoryPending = false
 	paused = false
 	Audio.set_night(false)
 	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
-	toast("HOLD E BESIDE TREES, ROCKS, BUSHES AND HERBS", Palette.C["cream2"], 5.0)
+	if tutorial == null:
+		toast("HOLD E BESIDE TREES, ROCKS, BUSHES AND HERBS", Palette.C["cream2"], 5.0)
 	SaveGame.save_run(self)
 
 
@@ -223,6 +228,10 @@ func update(dt: float) -> void:
 			Audio.sfx("ui")
 
 	if paused:
+		if tutorial != null and pressed("skip_tutorial"):
+			tutorial = null
+			SaveGame.save_tutorial_done()
+			toast("TUTORIAL SKIPPED", Palette.C["cream3"], 1.8)
 		if pressed("confirm"):
 			start_run()
 		return
@@ -305,6 +314,8 @@ func update_play(dt: float) -> void:
 
 	update_interaction(dt)
 	update_ambient(dt)
+	if tutorial != null:
+		tutorial.update(self)
 
 	Audio.set_night(phase == "night" or phase == "dusk")
 	if phase == "night":
@@ -477,7 +488,8 @@ func harvest(node) -> void:
 		Particles.spawn_ring(self, node.x, node.y, colors[1], 18, 60, 0.3)
 	if not hints.get("gathered", false):
 		hints["gathered"] = true
-		toast("GOOD. NOW BUILD A DEFENSE ON A GLOWING PAD (E)", Palette.C["cream2"], 4.0)
+		if tutorial == null:
+			toast("GOOD. NOW BUILD A DEFENSE ON A GLOWING PAD (E)", Palette.C["cream2"], 4.0)
 
 
 func update_critters(dt: float) -> void:
@@ -724,6 +736,7 @@ func restore_run(data: Dictionary) -> bool:
 	floaters = []
 	waveRunner = null
 	menu = null
+	tutorial = null
 	banner = null
 	prompt = null
 	Events.phase_changed.emit(phase)

@@ -16,6 +16,7 @@ const BINDINGS := {
 	"mute": [KEY_M],
 	"fullscreen": [KEY_F],
 	"pause": [KEY_ESCAPE],
+	"skip_tutorial": [KEY_BACKSPACE],
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"menu_up": [KEY_UP, KEY_W],
 	"menu_down": [KEY_DOWN, KEY_S],

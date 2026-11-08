@@ -12,7 +12,7 @@ and a v1.1 content/QA pass.
 
 ```bash
 ./run.sh                                             # play (Godot is vendored)
-./run.sh --headless res://tests/test_runner.tscn     # 225 checks, 0 failures
+./run.sh --headless res://tests/test_runner.tscn     # 240 checks, 0 failures
 ./run.sh --headless res://tests/balance_sim.tscn -- --seeds=50
 ```
 
@@ -30,6 +30,7 @@ Debug-only capture flags (see `scripts/autoload/debug.gd`):
 ./run.sh -- --auto-start --day=3 --phase=night --capture=/tmp/n3.png --frames=40
 ./run.sh -- --auto-start --build=lantern --open-menu=pad --capture=/tmp/menu.png
 ./run.sh -- --auto-start --break-defense --open-menu=pad --capture=/tmp/broken.png
+./run.sh -- --auto-start --tutorial --capture=/tmp/tutorial.png
 ./run.sh -- --auto-start --spawn=boss,splitter,spitter --phase=night --capture=/tmp/boss.png
 ```
 
@@ -68,6 +69,8 @@ Debug-only capture flags (see `scripts/autoload/debug.gd`):
 - Broken defenses stay on the pad and repair for 50% of total spend.
 - Compact HUD: left block holds dog/tent/phase; top centre is clear for the
   north lane.
+- First-run tutorial: gather → build → call night → bite, a world marker and
+  pause-menu skip, persisted in `SaveGame`. `scripts/core/tutorial.gd`.
 
 Verification lives in `tests/`:
 

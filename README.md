@@ -34,6 +34,8 @@ The window opens at 1920×1080; the game renders at a fixed logical resolution o
 
 You survive **5 nights**. Each day you gather and fortify; each night three waves of spiders crawl out of the treeline toward the tent. If the tent falls, the run ends.
 
+The first run opens with a short tutorial: gather, build a Bramble Patch, call nightfall, take a bite. The bottom-right hint keeps the current objective, amber ticks mark the target, and the pause menu (`Backspace`) skips it. It never repeats once finished, and saves with a recorded best skip it.
+
 ### Day — gather and build
 
 | Input | Action |
@@ -75,6 +77,7 @@ Reinforce the tent, sharpen Sir Pip's bite, reinforce his armor, or stoke the ca
 | Key | Action |
 | --- | --- |
 | `Esc` | Pause / close a menu |
+| `Backspace` | Skip the tutorial (pause menu only) |
 | `M` | Mute / unmute |
 | `F` | Toggle fullscreen |
 | `Enter` | Start or restart |
@@ -102,7 +105,7 @@ scripts/art/                PixelSurface (CPU RGBA rasterizer), CanvasPainter,
                             ArtBuilder (all procedural art), BitmapFont
 scripts/core/               Game (state machine), GameWorld, Dog, Enemy,
                             Enemies, Tower, Towers, WaveRunner, Particles,
-                            WorldLayout, EnemyData, TowerData
+                            WorldLayout, EnemyData, TowerData, Tutorial
 scripts/ui/                 WorldView, LightView, FxView (HUD/menus/screens)
 scripts/fx/light_map.gd     darkness mask with radial light holes
 tests/                      headless test scene
@@ -152,7 +155,7 @@ The best night survived is stored in `user://emberfang.cfg` (the web build used 
   --phase=night --capture=/tmp/shot.png --frames=60
 ```
 
-Supported flags: `--auto-start`, `--phase=title|night|dawn|win|gameover`, `--day=N`, `--build=arrow|bramble|brazier`, `--resources=N`, `--open-menu=pad|camp`, `--paused`, `--capture=PATH`, `--frames=N`, `--keep-open`.
+Supported flags: `--auto-start`, `--phase=title|night|dawn|win|gameover`, `--day=N`, `--build=arrow|bramble|brazier|lantern`, `--resources=N`, `--open-menu=pad|camp|rowan`, `--paused`, `--tutorial`, `--capture=PATH`, `--frames=N`, `--keep-open`.
 
 ### Parity notes
 
