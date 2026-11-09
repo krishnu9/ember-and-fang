@@ -12,5 +12,8 @@ CLAUDE.local.md
 production/session-logs/
 production/session-state/
 
+# OpenCode skill mirror — kept local, not part of the game repo
+.opencode/skills/
+
 # Vendored Godot build (local to this machine; reinstall instead of committing)
 tools/Godot.app/
