@@ -3,9 +3,12 @@ extends Node
 
 const PATH := "user://emberfang.cfg"
 const RUN_PATH := "user://emberfang_run.json"
-## v3 adds the cycle model: cycle, total nights, build slots, the cycle-start
-## checkpoint and Rowan's working state. v1/v2 saves are migrated on load.
-const VERSION := 3
+## v3 added the cycle model: cycle, total nights, build slots, the cycle-start
+## checkpoint and Rowan's working state. v4 adds the Fang Mark build and the
+## dawn draft. v5 replaces pad indices with tower coordinates and adds the
+## merchant's daily offers and Rowan's walk target. Every older save is migrated
+## on load, one version at a time.
+const VERSION := 5
 
 var best: int = 0
 ## First-run tutorial finished or skipped. Keyed off `best` for older saves.
@@ -58,11 +61,11 @@ func save_run(game) -> bool:
 	if not (game.phase in ["day", "dawn"]):
 		return false
 	var towers: Array = []
-	for i in range(game.world.pads.size()):
-		var tower = game.world.pads[i].tower
+	for pad in game.world.pads:
+		var tower = pad.tower
 		if tower != null:
 			towers.append({
-				"pad": i, "type": tower.type, "level": tower.level,
+				"x": pad.x, "y": pad.y, "type": tower.type, "level": tower.level,
 				"hp": tower.hp, "spent": tower.spent, "broken": tower.broken,
 			})
 	var data := {
@@ -72,6 +75,14 @@ func save_run(game) -> bool:
 		"slots_total": game.slots_total,
 		"slot_awards_claimed": game.slot_awards_claimed,
 		"checkpoint": game.checkpoint,
+		"marks": game.marks,
+		"widow_claimed_cycle": game.widow_claimed_cycle,
+		"merchant": {
+			"offers": game.merchant_offers,
+			"offers_day": game.merchant_offers_day,
+			"offers_cycle": game.merchant_offers_cycle,
+			"purchased_days": game.merchant_purchased_days,
+		},
 		"day": game.day,
 		"world_seed": game.world_seed,
 		"resources": game.resources,
@@ -93,6 +104,11 @@ func save_run(game) -> bool:
 			"work_time": game.rowan.work_time if game.rowan != null else 0.0,
 			"work_ticks": game.rowan.work_ticks if game.rowan != null else 0,
 			"facing": game.rowan.facing if game.rowan != null else 1,
+			"target": {
+				"x": game.rowan.target.x if game.rowan != null else Rowan.HOME.x,
+				"y": game.rowan.target.y if game.rowan != null else Rowan.HOME.y,
+			},
+			"target_node": game.rowan.target_node if game.rowan != null else -1,
 		},
 		"towers": towers,
 	}
@@ -127,11 +143,95 @@ func load_run() -> Dictionary:
 		push_error("save version %d is not supported (game expects %d)" % [version, VERSION])
 		return {}
 	if version < VERSION:
-		data = _migrate_legacy(data)
+		data = _migrate(data, version)
 	return data
 
 
-## Bring a v1/v2 save into the cycle model. Towers, stock and camp upgrades are
+## Walk a save up one schema at a time. The step is chosen by the version the
+## file *claims*, never by the current constant: running the v1/v2 reset over a
+## v3 save would wipe its cycle and checkpoint. Each step stamps the version it
+## produced, so a step can never be skipped.
+func _migrate(data: Dictionary, version: int) -> Dictionary:
+	if version <= 2:
+		data = _migrate_legacy(data)
+		version = 3
+	if version == 3:
+		data = _migrate_v3(data)
+		version = 4
+	if version == 4:
+		data = _migrate_v4(data)
+	return data
+
+
+## v4 adds the Fang Mark build. A v3 run keeps its cycle, checkpoint, slots,
+## Rowan state and towers; it simply owns no marks yet.
+## Stamps 4 — never `VERSION` — so the v4 step still runs.
+func _migrate_v3(data: Dictionary) -> Dictionary:
+	data["version"] = 4
+	if typeof(data.get("marks", null)) != TYPE_DICTIONARY:
+		data["marks"] = {}
+	data["widow_claimed_cycle"] = 0
+	# Only touch a checkpoint that exists: an empty one means cycle 1, which
+	# must keep playing for keeps rather than starting to rewind.
+	var checkpoint: Dictionary = data.get("checkpoint", {})
+	if not checkpoint.is_empty():
+		checkpoint["marks"] = (data["marks"] as Dictionary).duplicate()
+		checkpoint["widow_claimed_cycle"] = 0
+		data["checkpoint"] = checkpoint
+	return data
+
+
+## v5 stores towers by coordinate and adds the merchant's daily offers and
+## Rowan's walk target. Pad indices map through the immutable `WorldLayout.PADS`
+## table; an out-of-range index has no position, so the tower is dropped.
+func _migrate_v4(data: Dictionary) -> Dictionary:
+	data["version"] = 5
+	var towers: Array = []
+	for t in data.get("towers", []):
+		if not (t.has("x") and t.has("y")):
+			var pad_index := int(t.get("pad", -1))
+			if pad_index < 0 or pad_index >= WorldLayout.PADS.size():
+				push_warning("save v4: tower pad %d is out of range; dropping it" % pad_index)
+				continue
+			var anchor: Vector2 = WorldLayout.PADS[pad_index]
+			t["x"] = anchor.x
+			t["y"] = anchor.y
+		t.erase("pad")
+		towers.append(t)
+	data["towers"] = towers
+
+	# The forced dawn draft is gone: its state belongs to the removed v4 flow.
+	data.erase("draft_pending")
+	data.erase("draft_offers")
+	data.erase("draft_rerolled")
+	data.erase("drafted_days")
+
+	# The merchant and Rowan's target did not exist in v4: start them empty.
+	var merchant = data.get("merchant", {})
+	if typeof(merchant) != TYPE_DICTIONARY:
+		merchant = {}
+	if not merchant.has("offers"):
+		merchant["offers"] = []
+	if not merchant.has("offers_day"):
+		merchant["offers_day"] = 0
+	if not merchant.has("offers_cycle"):
+		merchant["offers_cycle"] = 0
+	if not merchant.has("purchased_days"):
+		merchant["purchased_days"] = []
+	data["merchant"] = merchant
+
+	var rowan = data.get("rowan", {})
+	if typeof(rowan) != TYPE_DICTIONARY:
+		rowan = {}
+	if not rowan.has("target"):
+		rowan["target"] = {"x": Rowan.HOME.x, "y": Rowan.HOME.y}
+	if not rowan.has("target_node"):
+		rowan["target_node"] = -1
+	data["rowan"] = rowan
+	return data
+
+
+
 ## kept; the slot budget is derived *upward* from the defenses already standing
 ## so a migrated save can never lose a tower it had on the map.
 func _migrate_legacy(data: Dictionary) -> Dictionary:
@@ -147,7 +247,7 @@ func _migrate_legacy(data: Dictionary) -> Dictionary:
 	dog["weapon_level"] = int(upgrades.get("weapon", 0))
 	dog["armor_level"] = int(upgrades.get("armor", 0))
 
-	data["version"] = VERSION
+	data["version"] = 3
 	data["cycle"] = 1
 	data["total_nights"] = int(data.get("day", 1))
 	data["slots_total"] = slots

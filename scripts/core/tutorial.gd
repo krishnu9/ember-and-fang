@@ -37,8 +37,8 @@ func target(game) -> Vector2:
 			var node = _nearest(game, game.world.nodes, func(n): return n.charges > 0)
 			return Vector2(node.x, node.y - 8.0) if node != null else Vector2.INF
 		"tower":
-			var pad = _nearest(game, game.world.pads, func(p): return p.tower == null)
-			return Vector2(pad.x, pad.y) if pad != null else Vector2.INF
+			var spot = _nearest(game, game.world.build_spots, func(_p): return true)
+			return spot if spot != null else Vector2.INF
 		"bit":
 			var enemy = _nearest(game, game.enemies, func(e): return not e.dead)
 			return Vector2(enemy.x, enemy.y - 10.0) if enemy != null else Vector2.INF

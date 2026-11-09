@@ -34,6 +34,9 @@ func _ready() -> void:
 	_test_font_and_rng()
 	_test_movement_and_gather()
 	_test_interaction_rules()
+	_test_hold_gather()
+	_test_battle_drops()
+	_test_placement()
 	_test_tutorial()
 	_test_menus()
 	_test_combat()
@@ -44,6 +47,14 @@ func _ready() -> void:
 	_test_economy()
 	_test_cycle_loop()
 	_test_save_v3()
+	_test_save_v5()
+	_test_merchant_flow()
+	_test_fang_marks()
+	_test_hook_primitives()
+	_test_fang_marks_bite()
+	_test_fang_marks_dash()
+	_test_fang_marks_survival()
+	_test_widow_marks()
 	_test_abilities_and_status()
 	_test_save_and_particles()
 	_test_collision()
@@ -184,12 +195,19 @@ func _test_feedback_fixes() -> void:
 	load("res://tests/unit/feedback_fixes_test.gd").run(check)
 
 
+func _test_placement() -> void:
+	print("- placement")
+	load("res://tests/unit/placement_test.gd").run(check)
+
+
 func _test_world() -> void:
 	print("- world")
 	var w := GameWorld.create(11)
 	check(w.bg.get_size() == Vector2(960, 540), "world bg 960x540")
 	check(w.nodes.size() == 20, "20 resource nodes")
-	check(w.pads.size() == 7, "7 build pads")
+	check(w.pads.is_empty(), "pads start empty")
+	check(not w.build_spots.is_empty(), "buildable ground is generated")
+	check(_spots_clear_of_camp(w.build_spots, w.nodes), "build spots clear the camp and nodes")
 	check(w.critters.size() == 3, "3 critters")
 	check(w.colliders.size() == 18, "18 colliders")
 	check(w.lanes.size() == 4, "4 lanes")
@@ -197,7 +215,25 @@ func _test_world() -> void:
 	check(w.tent.hp == 130.0, "tent hp 130")
 	var wood = w.nodes[0]
 	check(wood.type == "wood" and wood.charges == 3, "wood node 3 charges")
-	check(w.pads[0].tower == null, "pads start empty")
+
+
+## Every generated spot must keep the placement rules: 14-42 px from a lane and
+## clear of the tent, fire, dog spawn and every resource node.
+func _spots_clear_of_camp(spots: Array, nodes: Array) -> bool:
+	for p in spots:
+		var lane_d: float = WorldLayout._distance_to_lanes(p)
+		if lane_d < WorldLayout.BUILD_LANE_MIN or lane_d > WorldLayout.BUILD_LANE_MAX:
+			return false
+		if p.distance_to(Vector2(WorldLayout.TENT_X, WorldLayout.TENT_Y)) < WorldLayout.BUILD_TENT_CLEAR:
+			return false
+		if p.distance_to(WorldLayout.CAMPFIRE) < WorldLayout.BUILD_FIRE_CLEAR:
+			return false
+		if p.distance_to(WorldLayout.SPAWN_DOG) < WorldLayout.BUILD_SPAWN_CLEAR:
+			return false
+		for node in nodes:
+			if p.distance_to(Vector2(node.x, node.y)) < float(node.r) + WorldLayout.BUILD_NODE_CLEAR:
+				return false
+	return true
 
 
 func _test_font_and_rng() -> void:
@@ -221,7 +257,8 @@ func _test_movement_and_gather() -> void:
 	game.start_run()
 	check(game.phase == "day" and game.day == 1, "start_run begins day 1")
 	check(game.resources["wood"] == 6, "starting wood")
-	check(game.world.pads.size() == 7, "run has pads")
+	check(game.world.pads.is_empty(), "run starts with no pads")
+	check(not game.world.build_spots.is_empty(), "run has buildable ground")
 
 	var x0: float = game.dog.x
 	Input.action_press("move_right")
@@ -248,6 +285,16 @@ func _test_interaction_rules() -> void:
 	load("res://tests/unit/interaction_rules_test.gd").run(check)
 
 
+func _test_hold_gather() -> void:
+	print("- hold to gather")
+	load("res://tests/unit/hold_gather_test.gd").run(check)
+
+
+func _test_battle_drops() -> void:
+	print("- battle drops")
+	load("res://tests/unit/battle_drops_test.gd").run(check)
+
+
 func _test_tutorial() -> void:
 	print("- tutorial")
 	SaveGame.tutorial_done = false
@@ -262,7 +309,9 @@ func _test_tutorial() -> void:
 	game.update(1.0 / 60.0)
 	check(game.tutorial.index == 1, "gathering advances the tutorial")
 
-	Towers.create(game, "bramble", game.world.pads[0])
+	var build_pad := GameWorld.Pad.new(WorldLayout.PADS[0].x, WorldLayout.PADS[0].y)
+	game.world.pads.append(build_pad)
+	Towers.create(game, "bramble", build_pad)
 	game.update(1.0 / 60.0)
 	check(game.tutorial.index == 2, "building advances the tutorial")
 
@@ -297,21 +346,22 @@ func _test_menus() -> void:
 	var game := Game.new()
 	game.start_run()
 	game.resources = {"wood": 200, "stone": 200, "berries": 5, "herbs": 200}
-	var pad = game.world.pads[0]
-	game.dog.x = pad.x
-	game.dog.y = pad.y
-
-	Input.action_press("interact")
-	game.update(1.0 / 60.0)
-	Input.action_release("interact")
-	check(game.menu != null, "pad menu opened with E")
+	var spot: Vector2 = game.world.build_spots[0]
+	game.dog.x = spot.x
+	game.dog.y = spot.y
+	check(game.begin_placement(), "placement mode starts")
+	game.update_placement()
+	check(game.placement_spot == spot, "the spot under the dog is selected")
+	game.open_placement_menu()
+	check(game.menu != null, "placement menu opened")
 	check(game.menu["options"].size() == 4, "4 build options")
 
 	game.execute_menu_option(0)
-	check(pad.tower != null, "arrow tower built")
+	check(game.world.pads.size() == 1 and game.world.pads[0].tower != null, "arrow tower built")
+	var pad = game.world.pads[0]
 	check(pad.tower.type == "arrow" and pad.tower.level == 1, "tower starts level 1")
 	check(game.stats["towersBuilt"] == 1, "build stat tracked")
-	check(game.menu == null, "menu closes after build")
+	check(game.menu == null and not game.placing, "menu closes and placement ends")
 
 	var wood_after_build: int = game.resources["wood"]
 	game.open_pad_menu(pad)
@@ -325,24 +375,24 @@ func _test_menus() -> void:
 	var refund_wood: int = game.resources["wood"]
 	game.execute_menu_option(1)
 	check(pad.tower == null, "tower salvaged")
+	check(game.world.pads.is_empty(), "salvage removes the pad")
 	check(game.resources["wood"] > refund_wood, "salvage refunds materials")
 
 	# The menu closures must capture the right tower type inside the loop.
-	game.open_pad_menu(pad)
-	game.execute_menu_option(1)
-	check(pad.tower != null and pad.tower.type == "bramble", "bramble built from option 2")
-	game.open_pad_menu(pad)
-	game.execute_menu_option(1)
-	check(pad.tower == null, "bramble salvaged")
-	game.open_pad_menu(pad)
-	game.execute_menu_option(2)
-	check(pad.tower != null and pad.tower.type == "brazier", "brazier built from option 3")
-	game.open_pad_menu(pad)
-	game.execute_menu_option(1)
-	check(pad.tower == null, "brazier salvaged")
+	for row in [{"i": 1, "type": "bramble"}, {"i": 2, "type": "brazier"}]:
+		game.begin_placement()
+		game.update_placement()
+		game.open_placement_menu()
+		game.execute_menu_option(int(row["i"]))
+		var built = game.world.pads[0].tower if not game.world.pads.is_empty() else null
+		check(built != null and built.type == String(row["type"]),
+			"%s built from option %d" % [row["type"], int(row["i"])])
+		game.open_pad_menu(game.world.pads[0])
+		game.execute_menu_option(1)
+		check(game.world.pads.is_empty(), "%s salvaged" % row["type"])
 
 	game.open_camp_menu()
-	check(game.menu != null and game.menu["options"].size() == 4, "camp options")
+	check(game.menu != null and game.menu["options"].size() == 5, "camp options")
 	game.execute_menu_option(0)
 	check(game.upgrades["tent"] == 1, "tent reinforced")
 	check(game.world.tent.maxHp == 170.0, "tent max hp +40")
@@ -377,7 +427,8 @@ func _test_combat() -> void:
 	check(not game.enemies.has(e), "dead enemies are culled")
 
 	# Tower firing.
-	var pad = game.world.pads[2]
+	var pad = GameWorld.Pad.new(WorldLayout.PADS[2].x, WorldLayout.PADS[2].y)
+	game.world.pads.append(pad)
 	Towers.create(game, "arrow", pad)
 	var target := Enemies.create(game, "crawler", 0, pad.x, pad.y - 10.0)
 	game.enemies.append(target)
@@ -391,7 +442,8 @@ func _test_combat() -> void:
 	check(target.hp < target_hp, "projectile hit the target")
 
 	# Bramble slows.
-	var pad2 = game.world.pads[3]
+	var pad2 = GameWorld.Pad.new(WorldLayout.PADS[3].x, WorldLayout.PADS[3].y)
+	game.world.pads.append(pad2)
 	Towers.create(game, "bramble", pad2)
 	var slowed := Enemies.create(game, "crawler", 0, pad2.x + 5.0, pad2.y)
 	game.enemies.append(slowed)
@@ -498,6 +550,46 @@ func _test_cycle_loop() -> void:
 func _test_save_v3() -> void:
 	print("- save v3")
 	load("res://tests/unit/save_v3_migration_test.gd").run(check)
+
+
+func _test_fang_marks() -> void:
+	print("- fang marks")
+	load("res://tests/unit/fang_marks_test.gd").run(check)
+
+
+func _test_save_v5() -> void:
+	print("- save v5")
+	load("res://tests/unit/save_v5_migration_test.gd").run(check)
+
+
+func _test_merchant_flow() -> void:
+	print("- merchant flow")
+	load("res://tests/unit/merchant_flow_test.gd").run(check)
+
+
+func _test_hook_primitives() -> void:
+	print("- hook primitives")
+	load("res://tests/unit/hook_primitives_test.gd").run(check)
+
+
+func _test_fang_marks_bite() -> void:
+	print("- fang marks: bite")
+	load("res://tests/unit/fang_marks_bite_test.gd").run(check)
+
+
+func _test_fang_marks_dash() -> void:
+	print("- fang marks: dash")
+	load("res://tests/unit/fang_marks_dash_test.gd").run(check)
+
+
+func _test_fang_marks_survival() -> void:
+	print("- fang marks: survival")
+	load("res://tests/unit/fang_marks_survival_test.gd").run(check)
+
+
+func _test_widow_marks() -> void:
+	print("- widow signatures")
+	load("res://tests/unit/widow_marks_test.gd").run(check)
 
 
 func _test_abilities_and_status() -> void:
@@ -613,6 +705,10 @@ func _test_long_run() -> void:
 	game.input_enabled = false
 	game.resources = {"wood": 9999, "stone": 9999, "berries": 99, "herbs": 9999}
 	var types := ["arrow", "bramble", "brazier"]
+	# Free placement leaves the world without pads; stand the defenses on the
+	# legacy anchors so the long simulation has towers to fight with.
+	for p in WorldLayout.PADS:
+		game.world.pads.append(GameWorld.Pad.new(p.x, p.y))
 	for i in range(game.world.pads.size()):
 		Towers.create(game, types[i % 3], game.world.pads[i])
 	game.dog.maxHp = 2000.0

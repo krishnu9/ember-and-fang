@@ -1,6 +1,6 @@
 # Playtest report — v1.1
 
-**Status**: NOT RUN — awaiting five external testers.
+**Status**: CLOSED 2026-11-09 by owner decision — one author playthrough of the post-v1.4 build; the five-external-tester criterion was waived. That session's feedback was about UI, mechanics feel, difficulty and art, with no new content wanted; the items feed the v1.5 refinement scope in `design/game-brief.md`.
 
 Method: give each tester `playtest-session-guide.md` and let them play one run
 without narration. Record what they did, not what they liked.

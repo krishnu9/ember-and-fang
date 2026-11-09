@@ -26,8 +26,25 @@ var spawn_at := Vector2.INF
 var break_defense: bool = false
 var force_enrage: bool = false
 var force_tutorial: bool = false
+## `--placing` boots straight into placement mode so the ground markers can be
+## captured without driving input.
+var placing_on_boot: bool = false
+## `--salvage` places one tower and salvages it, so the returned slot is visible.
+var salvage_on_boot: bool = false
 ## `--rowan=gather` assigns an order at boot so the work pose can be captured.
 var rowan_order_spec: String = ""
+## `--buy-mark` buys today's first offer at boot, for the purchase capture.
+var buy_mark_on_boot: bool = false
+## `--widow-gift` claims the Widow's signature at boot, for the grant capture.
+var widow_gift_on_boot: bool = false
+## `--hold-gather` stands the dog at the bottom tree with E held, so the chain
+## can be captured without driving input.
+var hold_gather_on_boot: bool = false
+## `--drop-demo` kills crawlers through the real loot table until a wood pickup
+## lands, so the drop can be captured without fighting a night.
+var drop_demo_on_boot: bool = false
+## `--marks=cinder_fang:2,red_tooth:1` seeds held marks at boot.
+var mark_specs: Dictionary = {}
 
 
 func _ready() -> void:
@@ -77,8 +94,25 @@ func _parse(arg: String) -> void:
 		force_enrage = true
 	elif arg == "--tutorial":
 		force_tutorial = true
+	elif arg == "--placing":
+		placing_on_boot = true
+	elif arg == "--salvage":
+		salvage_on_boot = true
 	elif arg.begins_with("--rowan="):
 		rowan_order_spec = arg.substr(8)
+	elif arg == "--buy-mark":
+		buy_mark_on_boot = true
+	elif arg == "--widow-gift":
+		widow_gift_on_boot = true
+	elif arg == "--hold-gather":
+		hold_gather_on_boot = true
+	elif arg == "--drop-demo":
+		drop_demo_on_boot = true
+	elif arg.begins_with("--marks="):
+		for pair in arg.substr(8).split(","):
+			var parts := String(pair).split(":")
+			if parts.size() == 2:
+				mark_specs[parts[0]] = int(parts[1])
 	elif arg.begins_with("--spawn="):
 		for t in arg.substr(8).split(","):
 			if t != "":
@@ -100,9 +134,15 @@ func prepare(game_ref) -> void:
 	if spawn_at.is_finite():
 		game.dog.x = spawn_at.x
 		game.dog.y = spawn_at.y
+	# Before the phase switch: a dusk transition pays the day's Rowan order out,
+	# so `--rowan=scout --phase=dusk` reports before the night it describes.
+	if rowan_order_spec != "" and GameData.rowan_orders.has(rowan_order_spec):
+		game.assign_rowan_order(rowan_order_spec)
 	if start_phase == "night" and game.phase == "day":
 		game.begin_dusk()
 		game.begin_night()
+	elif start_phase == "dusk" and game.phase == "day":
+		game.begin_dusk()
 	elif start_phase == "title":
 		game.setup_title()
 	elif start_phase == "win":
@@ -129,23 +169,26 @@ func prepare(game_ref) -> void:
 			"herbs": grant_resources,
 		}
 	var pad_index := 0
+	if build_specs.size() > game.slots_total:
+		# Debug builds bypass the slot budget; keep the HUD honest for captures.
+		game.slots_total = build_specs.size()
 	for spec in build_specs:
-		if pad_index >= game.world.pads.size():
+		var spot = _next_free_spot(game)
+		if spot == null:
 			break
 		var parts: PackedStringArray = String(spec).split(":")
 		var level := 1
 		if parts.size() > 1:
 			level = clampi(int(parts[1]), 1, 3)
-		var tower: Tower = Towers.create(game, parts[0], game.world.pads[pad_index])
+		if not game.try_place_build(parts[0], spot):
+			continue
+		var tower: Tower = game.world.pads[game.world.pads.size() - 1].tower
 		if tower != null:
 			var stats: Dictionary = TowerData.DEFS[tower.type]["levels"][level - 1]
 			tower.level = level
 			tower.maxHp = stats["hp"]
 			tower.hp = stats["hp"]
-			pad_index += 1
-	if pad_index > game.slots_total:
-		# Debug builds bypass the slot budget; keep the HUD honest for captures.
-		game.slots_total = pad_index
+		pad_index += 1
 
 	for t in spawn_types:
 		Enemies.spawn(game, String(t), 0)
@@ -156,26 +199,85 @@ func prepare(game_ref) -> void:
 				e.hp = e.maxHp * 0.4
 				e.web_cd = 0.0
 
-	if break_defense and game.world.pads.size() > 0:
-		var pad = game.world.pads[0]
-		if pad.tower == null:
-			Towers.create(game, "arrow", pad)
-		pad.tower.broken = true
-		pad.tower.hp = 0.0
+	if break_defense:
+		if game.world.pads.is_empty():
+			game.try_place_build("arrow", _next_free_spot(game))
+		if not game.world.pads.is_empty():
+			var pad = game.world.pads[0]
+			pad.tower.broken = true
+			pad.tower.hp = 0.0
 
 	if open_menu == "pad" and game.world.pads.size() > 0:
 		game.open_pad_menu(game.world.pads[0])
 	elif open_menu == "camp":
 		game.open_camp_menu()
+	elif open_menu == "merchant":
+		game.open_merchant_menu()
+	elif open_menu == "marks":
+		game.open_merchant_marks()
+	elif open_menu == "trades":
+		game.open_merchant_trades()
 	elif open_menu == "rowan":
 		game.open_rowan_menu()
+	if salvage_on_boot and not game.world.pads.is_empty():
+		# Capture the slot coming back: place, then salvage what was just placed.
+		var salvage_pad = game.world.pads[0]
+		game.open_pad_menu(salvage_pad)
+		if game.menu != null:
+			game.execute_menu_option(game.menu["options"].size() - 1)
+	elif placing_on_boot and game.begin_placement():
+		# Stand on the marked spot so the brighter marker shows in the capture.
+		if game.placement_spot != null:
+			game.dog.x = game.placement_spot.x
+			game.dog.y = game.placement_spot.y
+			game.update_placement()
+	for key in mark_specs.keys():
+		if FangMarks.has(String(key)):
+			game.marks[String(key)] = clampi(int(mark_specs[key]), 1,
+				maxi(1, FangMarks.max_stacks(String(key))))
+	if buy_mark_on_boot:
+		game.ensure_merchant_offers()
+		if not game.merchant_offers.is_empty():
+			game.buy_mark(String(game.merchant_offers[0]))
+	if widow_gift_on_boot:
+		game.capture_checkpoint()
+		game.claim_widow_signature()
+	if hold_gather_on_boot:
+		for node in game.world.nodes:
+			if node.type == "wood" and node.x == 112.0 and node.y == 214.0:
+				game.dog.x = node.x
+				game.dog.y = node.y + 14.0
+				break
+		Input.action_press("interact")
+	if drop_demo_on_boot:
+		# Sixty rolls at the real 12% wood chance; the loop stops at the first.
+		var got_wood := false
+		for _i in range(60):
+			Enemies.kill(game, Enemies.create(game, "crawler", 0, 282.0, 148.0))
+			for p in game.pickups:
+				if String(p["kind"]) == "wood":
+					got_wood = true
+					break
+			if got_wood:
+				break
 	if start_paused:
 		game.paused = true
 
 	if force_tutorial and game.tutorial == null:
 		game.tutorial = Tutorial.new()
 
-	if rowan_order_spec != "" and GameData.rowan_orders.has(rowan_order_spec):
-		game.rowan_order = rowan_order_spec
-		var target: Array = GameData.rowan_orders[rowan_order_spec]["target"]
-		game.rowan.assign(rowan_order_spec, Vector2(float(target[0]), float(target[1])))
+
+
+## The free build spot nearest the campfire, used by the debug flags so a
+## capture frames the placements instead of putting them at the screen edge.
+func _next_free_spot(game):
+	var best = null
+	var best_d := INF
+	for spot in game.world.build_spots:
+		if not game.spot_is_clear(spot):
+			continue
+		var d: float = Util.dist(spot.x, spot.y, WorldLayout.CAMPFIRE.x, WorldLayout.CAMPFIRE.y)
+		if d < best_d:
+			best_d = d
+			best = spot
+	return best

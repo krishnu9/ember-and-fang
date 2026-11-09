@@ -11,6 +11,9 @@ var y: float = HOME.y
 var order: String = ""
 var state: String = "idle"  # idle, walking, working, asleep, awake
 var target: Vector2 = HOME
+## Index into `GameWorld.nodes` when the order names a resource node; -1 for a
+## point target. Persisted so a gather walk resumes where it left off.
+var target_node: int = -1
 var work_time: float = 0.0
 ## Instalments already delivered for this order (see `data/rowan_orders.json`).
 var work_ticks: int = 0
@@ -24,14 +27,18 @@ func reset() -> void:
 	order = ""
 	state = "idle"
 	target = HOME
+	target_node = -1
 	work_time = 0.0
 	work_ticks = 0
 	facing = 1
 
 
-func assign(p_order: String, p_target: Vector2) -> void:
+## Point him at an order's destination. `p_node` is the resource-node index for
+## a gather order, or -1 when the destination is just a point.
+func assign(p_order: String, p_target: Vector2, p_node: int = -1) -> void:
 	order = p_order
 	target = p_target
+	target_node = p_node
 	state = "walking"
 	work_time = 0.0
 	work_ticks = 0

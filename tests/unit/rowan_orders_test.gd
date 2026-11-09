@@ -47,6 +47,10 @@ static func run(check: Callable) -> void:
 	game.rowan_order = "scout"
 	game._apply_rowan_order()
 	check.call(game.next_wave_preview != "", "rowan: scout reveals a wave")
+	check.call(game.next_wave_preview.begins_with("SCOUT: 3 WAVES"),
+		"rowan: scout reports the wave count")
+	check.call(not _mentions_an_enemy(game.next_wave_preview),
+		"rowan: scout names no enemy, only the mood")
 
 	# One order per day: the menu is open before a choice and read-only after.
 	game.rowan_order = ""
@@ -96,3 +100,176 @@ static func run(check: Callable) -> void:
 	g3._apply_rowan_order()
 	check.call(g3.resources["wood"] == 2 and g3.resources["stone"] == 1,
 		"rowan: dusk pays what he did not deliver")
+
+	_test_gather_targets_a_node(check)
+	_test_depleted_node_is_skipped(check)
+	_test_no_node_falls_back(check)
+	_test_walking_retargets(check)
+	_test_working_finishes_first(check)
+	_test_save_round_trip(check)
+	_test_wave_flavor(check)
+
+
+## True when a line counts an enemy kind. No player-facing wave text may.
+static func _mentions_an_enemy(line: String) -> bool:
+	for word in ["CRAWLER", "SKITTERER", "CARAPACE", "SPITTER", "SPLITTER"]:
+		if line.to_upper().contains(word):
+			return true
+	return false
+
+
+## Wave banners read their atmosphere from `data/waves.json`; a wave with no
+## subtitle renders nothing rather than falling back to a headcount.
+static func _test_wave_flavor(check: Callable) -> void:
+	var waves := WaveRunner.build_waves(1)
+	check.call(waves.size() == 3, "waves: three waves a night")
+	for wave in waves:
+		check.call(wave.has("subtitle"), "waves: every built wave carries a subtitle")
+		check.call(not _mentions_an_enemy(String(wave["subtitle"])),
+			"waves: the banner names no enemy")
+	var runner := WaveRunner.new(1, 1)
+	check.call(runner.wave_flavor(waves[0]) == String(GameData.waves[0]["subtitle"]),
+		"waves: the flavour comes from the data")
+	check.call(runner.wave_flavor({"groups": []}) == "",
+		"waves: a wave with no subtitle renders nothing")
+
+
+## The gather order walks him to a real wood or stone node — the nearest one
+## that still has charges — and working it costs it nothing.
+static func _test_gather_targets_a_node(check: Callable) -> void:
+	var game := _game()
+	game.assign_rowan_order("gather")
+	var index: int = game.rowan.target_node
+	check.call(index >= 0, "rowan: gather walks him to a resource node")
+	if index < 0:
+		return
+	var node = game.world.nodes[index]
+	check.call(node.type in ["wood", "stone"], "rowan: gather picks wood or stone")
+	check.call(node.charges > 0, "rowan: gather never picks an empty node")
+	check.call(is_equal_approx(game.rowan.target.x, node.x)
+		and is_equal_approx(game.rowan.target.y, node.y),
+		"rowan: the walk target is the node itself")
+	check.call(game.rowan.state == "walking", "rowan: the order starts him walking")
+
+	var chosen_d := Util.dist(game.rowan.x, game.rowan.y, node.x, node.y)
+	for i in range(game.world.nodes.size()):
+		var other = game.world.nodes[i]
+		if not (other.type in ["wood", "stone"]) or other.charges <= 0:
+			continue
+		check.call(Util.dist(game.rowan.x, game.rowan.y, other.x, other.y) >= chosen_d,
+			"rowan: no nearer node was passed over")
+
+	var before: int = int(node.charges)
+	game.rowan.state = "working"
+	game.rowan.work_time = 99.0
+	game._update_rowan_work(1.0 / 60.0)
+	check.call(int(node.charges) == before, "rowan: working a node spends no charges")
+	check.call(int(game.resources["wood"]) >= 2,
+		"rowan: the payout is the same as any gather")
+
+
+static func _test_depleted_node_is_skipped(check: Callable) -> void:
+	var game := _game()
+	game.assign_rowan_order("gather")
+	var first: int = game.rowan.target_node
+	if first < 0:
+		return
+	game.world.nodes[first].charges = 0
+	game.assign_rowan_order("gather")
+	check.call(game.rowan.target_node != first,
+		"rowan: an emptied node is not assigned again")
+	check.call(game.rowan.target_node >= 0,
+		"rowan: another node is available to assign")
+
+
+static func _test_no_node_falls_back(check: Callable) -> void:
+	var game := _game()
+	for node in game.world.nodes:
+		if node.type in ["wood", "stone"]:
+			node.charges = 0
+	game.assign_rowan_order("gather")
+	check.call(game.rowan.target_node == -1,
+		"rowan: with no node left he has a point target")
+	var point: Array = GameData.rowan_orders["gather"]["target"]
+	check.call(is_equal_approx(game.rowan.target.x, float(point[0]))
+		and is_equal_approx(game.rowan.target.y, float(point[1])),
+		"rowan: the fallback is the order's own point")
+	var before: int = int(game.resources["wood"])
+	game._apply_rowan_order()
+	check.call(int(game.resources["wood"]) > before,
+		"rowan: the order still pays out with no node left")
+
+
+static func _test_walking_retargets(check: Callable) -> void:
+	var game := _game()
+	game.assign_rowan_order("gather")
+	var first: int = game.rowan.target_node
+	if first < 0:
+		return
+	game.world.nodes[first].charges = 0
+	game.rowan.state = "walking"
+	game._update_rowan_work(1.0 / 60.0)
+	check.call(game.rowan.target_node != first,
+		"rowan: a node emptying underfoot sends him elsewhere")
+
+
+static func _test_working_finishes_first(check: Callable) -> void:
+	var game := _game()
+	game.assign_rowan_order("gather")
+	var index: int = game.rowan.target_node
+	if index < 0:
+		return
+	game.rowan.state = "working"
+	game.rowan.work_time = 0.0
+	game.rowan.work_ticks = 0
+	game.resources["wood"] = 0
+	game.resources["stone"] = 0
+	game.rowan_gain = {}
+	game.world.nodes[index].charges = 0
+	game._update_rowan_work(1.0 / 60.0)
+	check.call(game.rowan.target_node == index,
+		"rowan: a node emptying while he works does not move him")
+	check.call(int(game.resources["wood"]) == 0,
+		"rowan: the first instalment has not come due yet")
+
+
+static func _test_save_round_trip(check: Callable) -> void:
+	var was_suspended := SaveGame.suspended
+	SaveGame.suspended = false
+	var had_run := SaveGame.has_run()
+	var backup := FileAccess.get_file_as_string(SaveGame.RUN_PATH) if had_run else ""
+	var game := _game()
+	game.day = 3
+	game.phase = "day"
+	game.assign_rowan_order("gather")
+	var index: int = game.rowan.target_node
+	check.call(SaveGame.save_run(game), "rowan: the run saves at a day boundary")
+
+	var restored := Game.new()
+	check.call(restored.try_resume(), "rowan: the run resumes")
+	check.call(restored.rowan_order == "gather", "rowan: the order round-trips")
+	check.call(restored.rowan.target_node == index,
+		"rowan: the node index round-trips")
+	check.call(restored.rowan.target == game.rowan.target,
+		"rowan: the walk target round-trips")
+
+	# A rewind to a save whose node has since been picked clean drops the index.
+	restored.world.nodes[index].charges = 0
+	restored.rowan.target_node = index
+	check.call(not restored._rowan_node_usable(index),
+		"rowan: an emptied restored node is refused")
+
+	if had_run:
+		var f := FileAccess.open(SaveGame.RUN_PATH, FileAccess.WRITE)
+		f.store_string(backup)
+		f.close()
+	else:
+		SaveGame.clear_run()
+	SaveGame.suspended = was_suspended
+
+
+static func _game() -> Game:
+	var game := Game.new()
+	game.start_run()
+	game.resources = {"wood": 0, "stone": 0, "berries": 0, "herbs": 0}
+	return game

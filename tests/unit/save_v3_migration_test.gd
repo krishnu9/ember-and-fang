@@ -84,7 +84,9 @@ static func _test_v3_round_trip(check: Callable) -> void:
 	game.resources = {"wood": 44, "stone": 21, "berries": 6, "herbs": 7}
 	game.dog.weaponLevel = 3
 	game.dog.armorLevel = 2
-	Towers.create(game, "arrow", game.world.pads[4])
+	var pad := GameWorld.Pad.new(WorldLayout.PADS[4].x, WorldLayout.PADS[4].y)
+	game.world.pads.append(pad)
+	Towers.create(game, "arrow", pad)
 	game.rowan_order = "gather"
 	game.rowan_last_order = "fortify"
 	game.rowan_streak = 1
@@ -118,7 +120,11 @@ static func _test_v3_round_trip(check: Callable) -> void:
 	check.call(restored.rowan.work_ticks == 1, "save v3: Rowan's worked instalments round-trip")
 	check.call(is_equal_approx(restored.world.tent.maxHp, WorldLayout.TENT_MAX_HP + 40.0),
 		"save v3: the tent max HP round-trips")
-	check.call(restored.world.pads[4].tower != null, "save v3: a tower round-trips")
+	check.call(restored.world.pads.size() == 1, "save v3: the saved tower brings its pad")
+	check.call(is_equal_approx(restored.world.pads[0].x, WorldLayout.PADS[4].x)
+		and is_equal_approx(restored.world.pads[0].y, WorldLayout.PADS[4].y),
+		"save v3: the tower round-trips by coordinate")
+	check.call(restored.world.pads[0].tower != null, "save v3: a tower round-trips")
 
 
 static func _test_unknown_version(check: Callable) -> void:

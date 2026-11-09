@@ -6,6 +6,7 @@
     "stone": 1,
     "tick": 2.5,
     "ticks": 3,
+    "node_types": ["wood", "stone"],
     "target": [392, 120]
   },
   "fortify": {

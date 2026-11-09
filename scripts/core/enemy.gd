@@ -27,6 +27,10 @@ var slowTimer: float = 0.0
 var slowMul: float = 1.0
 var burnTimer: float = 0.0
 var burnDps: float = 0.0
+## Widow's Kiss venom. Separate from burn so the two damage-over-time effects
+## stack, and so each keeps its own colour signature.
+var venomTimer: float = 0.0
+var venomDps: float = 0.0
 var attackCd: float = 0.6
 var localCd: float = 0.0
 var dead: bool = false

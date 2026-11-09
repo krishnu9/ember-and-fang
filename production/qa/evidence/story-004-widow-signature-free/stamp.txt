@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scripts/core/fang_marks.gd 5cd5f2554a89e850163305d3593395b3e96dcf01
+Reviewed-Content-Hash: scripts/core/game.gd b121e4374b769a3201c25683613b471a7be56449
+Reviewed-Content-Hash: scripts/autoload/debug.gd 6511379fd58102ef5578cd74319235afcf903add
+Reviewed-Content-Hash: tests/unit/fang_marks_test.gd 697083d26d3ed8b11ccaed5dbd3d10b6eadcffc7
+Reviewed-Content-Hash: tests/unit/widow_marks_test.gd 889ff9bc61afdac7940025bc7d0cd7a91ee98745

@@ -1,0 +1,21 @@
+{
+  "offer_count": 3,
+  "max_purchases_per_day": 1,
+  "mark_prices": {
+    "cinder_fang": {"berries": 4, "herbs": 2},
+    "wide_fang": {"berries": 3, "herbs": 2},
+    "red_tooth": {"berries": 3, "herbs": 2},
+    "thorncoat": {"berries": 3, "herbs": 2},
+    "echo_step": {"berries": 4, "herbs": 2},
+    "silk_sever": {"berries": 3, "herbs": 3},
+    "guard": {"berries": 2, "herbs": 3},
+    "regrow": {"berries": 2, "herbs": 3},
+    "scavenge": {"berries": 3, "herbs": 1}
+  },
+  "trades": [
+    {"label": "WOOD FOR BERRIES", "desc": "4 WOOD BECOMES 2 BERRIES", "cost": {"wood": 4}, "gain": {"berries": 2}},
+    {"label": "STONE FOR HERBS", "desc": "3 STONE BECOMES 2 HERBS", "cost": {"stone": 3}, "gain": {"herbs": 2}},
+    {"label": "HERBS FOR WOOD", "desc": "2 HERBS BECOMES 5 WOOD", "cost": {"herbs": 2}, "gain": {"wood": 5}},
+    {"label": "BERRIES FOR STONE", "desc": "3 BERRIES BECOMES 2 STONE", "cost": {"berries": 3}, "gain": {"stone": 2}}
+  ]
+}

@@ -28,10 +28,14 @@ static func run(check: Callable) -> void:
 	# A lantern buffs a tower it covers.
 	var game := Game.new()
 	game.start_run()
-	Towers.create(game, "arrow", game.world.pads[0])
-	Towers.create(game, "lantern", game.world.pads[6])
-	var arrow = game.world.pads[0].tower
+	var arrow_pad := GameWorld.Pad.new(WorldLayout.PADS[0].x, WorldLayout.PADS[0].y)
+	var lantern_pad := GameWorld.Pad.new(WorldLayout.PADS[6].x, WorldLayout.PADS[6].y)
+	game.world.pads.append(arrow_pad)
+	game.world.pads.append(lantern_pad)
+	Towers.create(game, "arrow", arrow_pad)
+	Towers.create(game, "lantern", lantern_pad)
+	var arrow = arrow_pad.tower
 	var buff := Towers.support_buff(game, arrow)
 	check.call(buff > 0.0, "content: lantern buffs a nearby tower")
-	var lantern = game.world.pads[6].tower
+	var lantern = lantern_pad.tower
 	check.call(Towers.support_buff(game, lantern) == 0.0, "content: lantern does not buff itself")

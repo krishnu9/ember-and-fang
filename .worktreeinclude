@@ -6,3 +6,7 @@
 project.local.yaml
 CLAUDE.local.md
 .claude/settings.local.json
+# The studio framework itself: skills, agents, hooks, rules, scripts, docs.
+# Without it a worktree has no skills, and the session-start/validate-* hooks
+# and the permissions.deny rules never load.
+.claude/

@@ -18,6 +18,7 @@ static func run(check: Callable) -> void:
 	var sim := BalanceSim.new()
 	var game := Game.new()
 	game.start_run()
+	_place_pads(game)
 	game.input_enabled = false
 	game.resources = {"wood": 9999, "stone": 9999, "berries": 9999, "herbs": 9999}
 	game.dog.maxHp = 2000.0
@@ -69,6 +70,13 @@ static func run(check: Callable) -> void:
 	check.call(not game.checkpoint.is_empty(), "playthrough: the cycle start is checkpointed")
 	sim.free()
 	SaveGame.suspended = was_suspended
+
+
+## Free placement leaves the world without pads; this wiring test stands its
+## whole plan on the legacy anchors so the existing per-pad plan keeps working.
+static func _place_pads(game: Game) -> void:
+	for p in WorldLayout.PADS:
+		game.world.pads.append(GameWorld.Pad.new(p.x, p.y))
 
 
 static func _build(game: Game) -> void:

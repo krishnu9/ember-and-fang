@@ -26,13 +26,17 @@ func _draw() -> void:
 	draw_texture(game.world.bg, Vector2.ZERO)
 
 	for pad in game.world.pads:
+		# Only real defenses are drawn; an empty pad is never shown in v1.4.
+		if pad.tower == null:
+			continue
 		var near: bool = (
-			game.nearNode == null
+			not game.placing
+			and game.nearNode == null
 			and game.dog != null
 			and Util.dist(game.dog.x, game.dog.y, pad.x, pad.y) < 27.0
 			and game.menu == null
 		)
-		_art.draw_pad(_painter, pad.x, pad.y, t, near, pad.tower == null)
+		_art.draw_pad(_painter, pad.x, pad.y, t, near, false)
 
 	var list: Array = []
 	for node in game.world.nodes:

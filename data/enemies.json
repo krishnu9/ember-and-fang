@@ -6,7 +6,35 @@
     "dmg": 7.0,
     "r": 6.0,
     "armor": 0.0,
-    "bounty": 1
+    "bounty": 1,
+    "drops": [
+      {
+        "chance": 0.16,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.75
+          },
+          {
+            "kind": "herb",
+            "weight": 0.25
+          }
+        ]
+      },
+      {
+        "chance": 0.12,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   },
   "runner": {
     "name": "Skitterer",
@@ -15,7 +43,35 @@
     "dmg": 5.0,
     "r": 5.0,
     "armor": 0.0,
-    "bounty": 1
+    "bounty": 1,
+    "drops": [
+      {
+        "chance": 0.16,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.75
+          },
+          {
+            "kind": "herb",
+            "weight": 0.25
+          }
+        ]
+      },
+      {
+        "chance": 0.12,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   },
   "armored": {
     "name": "Carapace",
@@ -24,7 +80,46 @@
     "dmg": 10.0,
     "r": 8.0,
     "armor": 3.0,
-    "bounty": 2
+    "bounty": 2,
+    "drops": [
+      {
+        "chance": 0.16,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.75
+          },
+          {
+            "kind": "herb",
+            "weight": 0.25
+          }
+        ]
+      },
+      {
+        "chance": 0.12,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      },
+      {
+        "chance": 0.5,
+        "count": 1,
+        "life": 20.0,
+        "pick": [
+          {
+            "kind": "stone",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   },
   "boss": {
     "name": "The Widow",
@@ -33,7 +128,40 @@
     "dmg": 20.0,
     "r": 12.0,
     "armor": 4.0,
-    "bounty": 8
+    "bounty": 8,
+    "bounty_resources": {
+      "stone": 6,
+      "wood": 6,
+      "herbs": 2
+    },
+    "drops": [
+      {
+        "chance": 1.0,
+        "count": 7,
+        "life": 30.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.67
+          },
+          {
+            "kind": "herb",
+            "weight": 0.33
+          }
+        ]
+      },
+      {
+        "chance": 1.0,
+        "count": 2,
+        "life": 30.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   },
   "spitter": {
     "name": "Spitter",
@@ -46,7 +174,35 @@
     "ranged": {
       "range": 78.0,
       "cooldown": 2.4
-    }
+    },
+    "drops": [
+      {
+        "chance": 0.16,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.75
+          },
+          {
+            "kind": "herb",
+            "weight": 0.25
+          }
+        ]
+      },
+      {
+        "chance": 0.12,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   },
   "splitter": {
     "name": "Splitter",
@@ -59,6 +215,34 @@
     "split": {
       "type": "crawler",
       "count": 2
-    }
+    },
+    "drops": [
+      {
+        "chance": 0.16,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "berry",
+            "weight": 0.75
+          },
+          {
+            "kind": "herb",
+            "weight": 0.25
+          }
+        ]
+      },
+      {
+        "chance": 0.12,
+        "count": 1,
+        "life": 18.0,
+        "pick": [
+          {
+            "kind": "wood",
+            "weight": 1.0
+          }
+        ]
+      }
+    ]
   }
 }

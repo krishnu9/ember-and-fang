@@ -11,8 +11,15 @@ const WAVE_FILE := "res://data/waves.json"
 const ROWAN_FILE := "res://data/rowan_orders.json"
 const NIGHTS_FILE := "res://data/nights.json"
 const DIFFICULTY_FILE := "res://data/difficulty.json"
+const MERCHANT_FILE := "res://data/merchant.json"
+const RESOURCES := ["wood", "stone", "berries", "herbs"]
+## A Fang Mark is bought with what the forest regrows, never with timber or
+## stone: the defenses already compete for those.
+const MARK_CURRENCIES := ["berries", "herbs"]
 
 const ENEMY_KEYS := ["name", "hp", "speed", "dmg", "r", "armor", "bounty"]
+## Kinds a drop group may name. Meat comes from carcasses, not kills.
+const DROP_KINDS := ["berry", "herb", "stone", "wood"]
 const LEVEL_KEYS := ["range", "dmg", "rate", "hp"]
 
 static var enemies: Dictionary = {}
@@ -21,6 +28,7 @@ static var waves: Array = []
 static var rowan_orders: Dictionary = {}
 static var nights: Dictionary = {}
 static var difficulty_data: Dictionary = {}
+static var merchant_data: Dictionary = {}
 static var loaded: bool = false
 static var last_error: String = ""
 
@@ -65,6 +73,12 @@ static func ensure_loaded() -> bool:
 	difficulty_data = difficulty_raw
 	if not _validate_difficulty():
 		return false
+	var merchant_raw := _read(MERCHANT_FILE)
+	if merchant_raw.is_empty():
+		return false
+	merchant_data = merchant_raw
+	if not _validate_merchant():
+		return false
 	return true
 
 
@@ -91,7 +105,63 @@ static func _validate_enemies() -> bool:
 				return _fail("%s: enemies.%s missing '%s'" % [ENEMY_FILE, id, key])
 		if float(entry["hp"]) <= 0.0 or float(entry["speed"]) <= 0.0:
 			return _fail("%s: enemies.%s has non-positive hp/speed" % [ENEMY_FILE, id])
+		if not _validate_bounty(id, entry):
+			return false
+		if not _validate_drops(id, entry):
+			return false
 	return true
+
+
+## `bounty_resources` pays straight into the resource pool on death.
+static func _validate_bounty(id, entry: Dictionary) -> bool:
+	if not entry.has("bounty_resources"):
+		return true
+	var bounty = entry["bounty_resources"]
+	if typeof(bounty) != TYPE_DICTIONARY:
+		return _fail("%s: enemies.%s bounty_resources must be an object" % [ENEMY_FILE, id])
+	for kind in bounty.keys():
+		if not RESOURCES.has(String(kind)):
+			return _fail("%s: enemies.%s bounty_resources names unknown resource '%s'" % [ENEMY_FILE, id, String(kind)])
+		if not _is_number(bounty[kind]) or int(bounty[kind]) <= 0:
+			return _fail("%s: enemies.%s bounty_resources.%s must be positive" % [ENEMY_FILE, id, String(kind)])
+	return true
+
+
+## `drops` is a list of independent chance groups: one roll each, then `count`
+## weighted picks scattered at the body.
+static func _validate_drops(id, entry: Dictionary) -> bool:
+	if not entry.has("drops"):
+		return true
+	var drops = entry["drops"]
+	if typeof(drops) != TYPE_ARRAY:
+		return _fail("%s: enemies.%s drops must be an array" % [ENEMY_FILE, id])
+	for g in range(drops.size()):
+		var group = drops[g]
+		if typeof(group) != TYPE_DICTIONARY:
+			return _fail("%s: enemies.%s drops[%d] must be an object" % [ENEMY_FILE, id, g])
+		var chance = group.get("chance")
+		if not _is_number(chance) or float(chance) < 0.0 or float(chance) > 1.0:
+			return _fail("%s: enemies.%s drops[%d].chance must be between 0 and 1" % [ENEMY_FILE, id, g])
+		var count = group.get("count")
+		if not _is_number(count) or int(count) <= 0:
+			return _fail("%s: enemies.%s drops[%d].count must be positive" % [ENEMY_FILE, id, g])
+		if group.has("life") and (not _is_number(group["life"]) or float(group["life"]) <= 0.0):
+			return _fail("%s: enemies.%s drops[%d].life must be positive" % [ENEMY_FILE, id, g])
+		var picks = group.get("pick")
+		if typeof(picks) != TYPE_ARRAY or (picks as Array).is_empty():
+			return _fail("%s: enemies.%s drops[%d].pick must be a non-empty array" % [ENEMY_FILE, id, g])
+		for p in picks:
+			if typeof(p) != TYPE_DICTIONARY:
+				return _fail("%s: enemies.%s drops[%d].pick entries must be objects" % [ENEMY_FILE, id, g])
+			if not DROP_KINDS.has(String(p.get("kind", ""))):
+				return _fail("%s: enemies.%s drops[%d] names unknown pickup kind '%s'" % [ENEMY_FILE, id, g, String(p.get("kind", ""))])
+			if not _is_number(p.get("weight")) or float(p["weight"]) <= 0.0:
+				return _fail("%s: enemies.%s drops[%d].pick weights must be positive" % [ENEMY_FILE, id, g])
+	return true
+
+
+static func _is_number(v) -> bool:
+	return typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT
 
 
 static func _validate_towers() -> bool:
@@ -136,6 +206,14 @@ static func _validate_rowan() -> bool:
 			return _fail("%s: rowan_orders.%s missing label/target" % [ROWAN_FILE, id])
 		if (entry["target"] as Array).size() != 2:
 			return _fail("%s: rowan_orders.%s target must be [x, y]" % [ROWAN_FILE, id])
+		# An order that names node types walks to a real node of that kind.
+		if entry.has("node_types"):
+			var types = entry["node_types"]
+			if typeof(types) != TYPE_ARRAY:
+				return _fail("%s: rowan_orders.%s node_types must be an array" % [ROWAN_FILE, id])
+			for kind in types:
+				if not WorldLayout.NODE_CONFIG.has(String(kind)):
+					return _fail("%s: rowan_orders.%s names unknown node type '%s'" % [ROWAN_FILE, id, String(kind)])
 	return true
 
 
@@ -181,6 +259,56 @@ static func _validate_difficulty() -> bool:
 	return true
 
 
+## The merchant's offers and prices. The prices must cover every mark the
+## merchant may sell (everything but the Widow's own signatures), or a day could
+## offer a mark the player can never buy.
+static func _validate_merchant() -> bool:
+	if int(merchant_data.get("offer_count", 0)) < 1:
+		return _fail("%s: offer_count must be at least 1" % MERCHANT_FILE)
+	if int(merchant_data.get("max_purchases_per_day", 0)) < 1:
+		return _fail("%s: max_purchases_per_day must be at least 1" % MERCHANT_FILE)
+	var prices = merchant_data.get("mark_prices", null)
+	if typeof(prices) != TYPE_DICTIONARY:
+		return _fail("%s: mark_prices must be an object" % MERCHANT_FILE)
+	if not FangMarks.ensure_loaded():
+		return _fail("%s: cannot price marks without %s" % [MERCHANT_FILE, FangMarks.FILE])
+	for id in FangMarks.defs:
+		var family := String(FangMarks.defs[id].get("family", ""))
+		if family == "widow":
+			continue
+		if not (prices as Dictionary).has(id):
+			return _fail("%s: mark_prices.%s is missing" % [MERCHANT_FILE, id])
+	for id in prices:
+		var price = prices[id]
+		if typeof(price) != TYPE_DICTIONARY or (price as Dictionary).is_empty():
+			return _fail("%s: mark_prices.%s must be a non-empty object" % [MERCHANT_FILE, id])
+		for currency in price:
+			if not MARK_CURRENCIES.has(String(currency)):
+				return _fail("%s: mark_prices.%s pays in '%s'; marks cost berries or herbs" % [MERCHANT_FILE, id, currency])
+			if int(price[currency]) <= 0:
+				return _fail("%s: mark_prices.%s.%s must be positive" % [MERCHANT_FILE, id, currency])
+	var trades = merchant_data.get("trades", null)
+	if typeof(trades) != TYPE_ARRAY or (trades as Array).is_empty():
+		return _fail("%s: trades must be a non-empty array" % MERCHANT_FILE)
+	for i in range((trades as Array).size()):
+		var trade = trades[i]
+		if typeof(trade) != TYPE_DICTIONARY:
+			return _fail("%s: trades[%d] is not an object" % [MERCHANT_FILE, i])
+		for key in ["label", "desc", "cost", "gain"]:
+			if not (trade as Dictionary).has(key):
+				return _fail("%s: trades[%d] missing '%s'" % [MERCHANT_FILE, i, key])
+		for side in ["cost", "gain"]:
+			var amounts = (trade as Dictionary)[side]
+			if typeof(amounts) != TYPE_DICTIONARY or (amounts as Dictionary).is_empty():
+				return _fail("%s: trades[%d].%s must be a non-empty object" % [MERCHANT_FILE, i, side])
+			for resource in amounts:
+				if not RESOURCES.has(String(resource)):
+					return _fail("%s: trades[%d].%s has unknown resource '%s'" % [MERCHANT_FILE, i, side, resource])
+				if int(amounts[resource]) <= 0:
+					return _fail("%s: trades[%d].%s.%s must be positive" % [MERCHANT_FILE, i, side, resource])
+	return true
+
+
 ## Whole tuning table. Falls back to the checked-in defaults so a headless tool
 ## that loads `Game` before `ensure_loaded()` still runs.
 static func difficulty() -> Dictionary:
@@ -223,6 +351,38 @@ static func slot_awards() -> Array:
 
 static func boss_config() -> Dictionary:
 	return difficulty().get("boss", {})
+
+
+## The merchant table: offer count, the daily purchase cap, mark prices and the
+## repeatable trades. Falls back to the checked-in values like `difficulty()`.
+static func merchant() -> Dictionary:
+	if not merchant_data.is_empty():
+		return merchant_data
+	return {
+		"offer_count": 3,
+		"max_purchases_per_day": 1,
+		"mark_prices": {
+			"cinder_fang": {"berries": 4, "herbs": 2},
+			"wide_fang": {"berries": 3, "herbs": 2},
+			"red_tooth": {"berries": 3, "herbs": 2},
+			"thorncoat": {"berries": 3, "herbs": 2},
+			"echo_step": {"berries": 4, "herbs": 2},
+			"silk_sever": {"berries": 3, "herbs": 3},
+			"guard": {"berries": 2, "herbs": 3},
+			"regrow": {"berries": 2, "herbs": 3},
+			"scavenge": {"berries": 3, "herbs": 1},
+		},
+		"trades": [
+			{"label": "WOOD FOR BERRIES", "desc": "4 WOOD BECOMES 2 BERRIES",
+				"cost": {"wood": 4}, "gain": {"berries": 2}},
+			{"label": "STONE FOR HERBS", "desc": "3 STONE BECOMES 2 HERBS",
+				"cost": {"stone": 3}, "gain": {"herbs": 2}},
+			{"label": "HERBS FOR WOOD", "desc": "2 HERBS BECOMES 5 WOOD",
+				"cost": {"herbs": 2}, "gain": {"wood": 5}},
+			{"label": "BERRIES FOR STONE", "desc": "3 BERRIES BECOMES 2 STONE",
+				"cost": {"berries": 3}, "gain": {"stone": 2}},
+		],
+	}
 
 
 static func _fail(message: String) -> bool:

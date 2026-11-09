@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scripts/autoload/save_game.gd 320b85916555a40ffcd5f2066fb7c0e57bfea793
+Reviewed-Content-Hash: scripts/core/world.gd 1461a1b3367f29db2866dc906188ea3fd62bb085
+Reviewed-Content-Hash: scripts/core/world_layout.gd 149a1b899ff1d44eba3a3a18206f3cf302936150
+Reviewed-Content-Hash: scripts/core/rowan.gd b4ff9d2971fbcf392b195d5723b73a7409b06ee0
+Reviewed-Content-Hash: tests/unit/save_v3_migration_test.gd ae56500589b1178d512694f3e47ac31233fb9035

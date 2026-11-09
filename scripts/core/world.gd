@@ -69,7 +69,11 @@ class Tent:
 
 var bg: Texture2D
 var nodes: Array = []
+## Pads exist only where a tower has been placed. Free placement (v1.4) leaves
+## this empty at world creation.
 var pads: Array = []
+## Every position the player may build on, from `WorldLayout.buildable_spots`.
+var build_spots: Array = []
 var colliders: Array = []
 var critters: Array = []
 var tent: Tent
@@ -88,8 +92,7 @@ static func create(seed_value: int = 11) -> GameWorld:
 	for def in WorldLayout.RESOURCE_NODES:
 		world.nodes.append(ResourceNode.new(def[0], float(def[1]), float(def[2]), int(def[3])))
 
-	for p in WorldLayout.PADS:
-		world.pads.append(Pad.new(p.x, p.y))
+	world.build_spots = WorldLayout.buildable_spots(world.nodes)
 
 	world.tent = Tent.new()
 

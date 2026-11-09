@@ -43,7 +43,7 @@ static func spawn(game, type: String, gate_index: int) -> Enemy:
 
 
 static func _attack_dog(game, e: Enemy, dog) -> void:
-	dog.hurt(game, e.dmg, e.x, e.y)
+	dog.hurt(game, e.dmg, e.x, e.y, e)
 	Particles.spawn_particles(game, dog.x, dog.y - 6.0, 5, {
 		"colors": [Palette.C["red"], Palette.C["cream"], Palette.C["web"]],
 		"speed": 50,
@@ -179,7 +179,7 @@ static func _web_lands(game, e: Enemy, dog, cfg: Dictionary) -> void:
 	Audio.sfx("hurt")
 	if not dog.alive or Util.dist(dog.x, dog.y, e.web_x, e.web_y) > 26.0:
 		return
-	dog.apply_web(float(cfg.get("web_slow", 0.55)), float(cfg.get("web_slow_time", 3.0)))
+	dog.apply_web(float(cfg.get("web_slow", 0.55)), float(cfg.get("web_slow_time", 3.0)), game)
 	game.toast("STICKY WEB — SIR PIP IS SLOWED", Palette.C["purple3"], 2.2)
 	Particles.spawn_particles(game, dog.x, dog.y - 6.0, 10, {
 		"colors": [Palette.C["web"], Palette.C["purple3"], Palette.C["purple4"]],
@@ -203,13 +203,18 @@ static func update(game, dt: float) -> void:
 		if was_slowed and e.slowTimer == 0.0:
 			e.slowMul = 1.0
 		e.burnTimer = maxf(0.0, e.burnTimer - dt)
+		e.venomTimer = maxf(0.0, e.venomTimer - dt)
 		e.attackCd = maxf(0.0, e.attackCd - dt)
 		e.localCd = maxf(0.0, e.localCd - dt)
 		e.spawnGrace = maxf(0.0, e.spawnGrace - dt)
 
 		if e.burnTimer > 0.0:
-			damage(game, e, e.burnDps * dt, {"ignoreArmor": true, "silent": true})
-			if e.dead:
+			# Burn is a rate, not a hit: subtract the frame's share directly.
+			# Going through damage() would let its one-point floor turn a 4 dps
+			# burn into roughly 60 dps at 60 fps.
+			e.hp -= e.burnDps * dt
+			if e.hp <= 0.0:
+				kill(game, e)
 				continue
 			if randf() < dt * 6.0:
 				Particles.spawn_particles(game, e.x, e.y - 4.0, 1, {
@@ -217,6 +222,21 @@ static func update(game, dt: float) -> void:
 					"speed": 12,
 					"gravity": -40,
 					"life": 0.35,
+					"size": 1,
+				})
+
+		if e.venomTimer > 0.0:
+			# Venom is a rate too; see the burn note above.
+			e.hp -= e.venomDps * dt
+			if e.hp <= 0.0:
+				kill(game, e)
+				continue
+			if randf() < dt * 4.0:
+				Particles.spawn_particles(game, e.x, e.y - 5.0, 1, {
+					"colors": [Palette.C["green5"], Palette.C["purple4"]],
+					"speed": 10,
+					"gravity": -22,
+					"life": 0.4,
 					"size": 1,
 				})
 
@@ -324,9 +344,11 @@ static func update(game, dt: float) -> void:
 			enemies.remove_at(i)
 
 
-static func damage(game, e: Enemy, amount: float, opts: Dictionary = {}) -> void:
+## Apply damage and return what actually landed. Callers that only want the hit
+## can ignore the result; lifesteal and reflection use it.
+static func damage(game, e: Enemy, amount: float, opts: Dictionary = {}) -> float:
 	if e.dead:
-		return
+		return 0.0
 	var armor: float = 0.0 if opts.get("ignoreArmor", false) else e.armor
 	var dmg: float = maxf(1.0, amount - armor)
 	e.hp -= dmg
@@ -355,6 +377,7 @@ static func damage(game, e: Enemy, amount: float, opts: Dictionary = {}) -> void
 			})
 	if e.hp <= 0.0:
 		kill(game, e)
+	return dmg
 
 
 static func kill(game, e: Enemy) -> void:
@@ -372,6 +395,21 @@ static func kill(game, e: Enemy) -> void:
 	game.stats["kills"] += 1
 	var by_type: Dictionary = game.stats["byType"]
 	by_type[e.type] = by_type.get(e.type, 0) + 1
+
+	# Widow's Brood: the brood sometimes leaves a morsel worth swallowing at once.
+	if FangMarks.stacks(game.marks, "widows_brood") > 0 \
+			and randf() < float(FangMarks.param("widows_brood", "chance", 0.2)):
+		var heal: float = float(FangMarks.param("widows_brood", "heal", 8.0))
+		if game.dog.alive:
+			game.dog.hp = minf(game.dog.effective_max_hp(game), game.dog.hp + heal)
+			Particles.spawn_text(game, "+%d" % roundi(heal), game.dog.x, game.dog.y - 24.0,
+				Palette.C["green5"], {"scale": 1})
+			Particles.spawn_particles(game, e.x, e.y - 4.0, 6, {
+				"colors": [Palette.C["green5"], Palette.C["gold"], Palette.C["cream"]],
+				"speed": 45,
+				"gravity": -25,
+				"life": 0.5,
+			})
 	Particles.spawn_particles(game, e.x, e.y - 4.0, 30 if e.type == "boss" else 9, {
 		"colors": [Palette.C["purple3"], Palette.C["purple2"], Palette.C["web"], Palette.C["cream2"]],
 		"speed": 110.0 if e.type == "boss" else 60.0,
@@ -385,27 +423,47 @@ static func kill(game, e: Enemy) -> void:
 	Audio.sfx("biteHit")
 
 	if e.type == "boss":
+		# Her death opens one of her signatures for this dawn's merchant row.
+		game.claim_widow_signature()
 		game.shake = maxf(game.shake, 10.0)
 		game.toast("THE WIDOW IS SLAIN!", Palette.C["gold"], 3.0)
 		Audio.sfx("dawn")
-		for i in range(7):
-			var a := randf() * PI * 2.0
-			var r := 8.0 + randf() * 18.0
+	_drop_loot(game, e)
+
+
+## Pay out an enemy's loot table: the direct `bounty_resources` first, then each
+## independent chance group rolled once and scattered as loose pickups at the
+## body. Every number lives in `data/enemies.json`; an enemy with no table drops
+## nothing and does not error.
+static func _drop_loot(game, e: Enemy) -> void:
+	var def: Dictionary = GameData.enemies.get(e.type, {})
+	var bounty: Dictionary = def.get("bounty_resources", {})
+	for kind in bounty.keys():
+		game.resources[kind] = int(game.resources.get(kind, 0)) + int(bounty[kind])
+	for group in def.get("drops", []):
+		if randf() >= float(group["chance"]):
+			continue
+		var life := float(group.get("life", 18.0))
+		for _i in range(int(group["count"])):
+			var a := randf() * Util.TAU
+			var r := randf() * 8.0
 			game.pickups.append({
-				"kind": "herb" if i % 3 == 0 else "berry",
+				"kind": _pick_kind(group["pick"]),
 				"x": e.x + cos(a) * r,
 				"y": e.y + sin(a) * r,
-				"life": 30.0,
+				"life": life,
 			})
-		game.resources["stone"] += 6
-		game.resources["wood"] += 6
-		game.resources["herbs"] += 2
-	elif randf() < 0.16:
-		game.pickups.append({
-			"kind": "herb" if randf() < 0.25 else "berry",
-			"x": e.x,
-			"y": e.y,
-			"life": 18.0,
-		})
-	if e.type == "armored" and randf() < 0.5:
-		game.pickups.append({"kind": "stone", "x": e.x + 4.0, "y": e.y, "life": 20.0})
+
+
+## One weighted draw from a group's `pick` list. The loader guarantees a
+## non-empty list of positive weights, so the fallback only guards the engine.
+static func _pick_kind(picks: Array) -> String:
+	var total := 0.0
+	for p in picks:
+		total += float(p["weight"])
+	var roll := randf() * total
+	for p in picks:
+		roll -= float(p["weight"])
+		if roll <= 0.0:
+			return String(p["kind"])
+	return String(picks[picks.size() - 1]["kind"])
