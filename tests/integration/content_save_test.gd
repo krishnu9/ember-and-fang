@@ -31,8 +31,10 @@ static func run(check: Callable) -> void:
 	game.day = 3
 	game.resources = {"wood": 41, "stone": 22, "berries": 9, "herbs": 5}
 	game.upgrades = {"weapon": 1, "armor": 1, "fire": 0, "tent": 1}
-	Towers.create(game, "arrow", game.world.pads[2])
-	game.world.pads[2].tower.level = 2
+	var pad := GameWorld.Pad.new(WorldLayout.PADS[2].x, WorldLayout.PADS[2].y)
+	game.world.pads.append(pad)
+	Towers.create(game, "arrow", pad)
+	pad.tower.level = 2
 	game.dog.hp = 77.0
 	game.phase = "day"
 	check.call(SaveGame.save_run(game), "save: writes at a day boundary")
@@ -43,8 +45,12 @@ static func run(check: Callable) -> void:
 	check.call(int(restored.resources["wood"]) == 41, "save: resources round-trip")
 	check.call(int(restored.upgrades["tent"]) == 1, "save: upgrades round-trip")
 	check.call(restored.dog.hp == 77.0, "save: dog hp round-trips")
-	var tower = restored.world.pads[2].tower
+	check.call(restored.world.pads.size() == 1, "save: the tower brings its pad back")
+	var tower = restored.world.pads[0].tower
 	check.call(tower != null and tower.type == "arrow" and tower.level == 2, "save: tower round-trips")
+	check.call(is_equal_approx(restored.world.pads[0].x, WorldLayout.PADS[2].x)
+		and is_equal_approx(restored.world.pads[0].y, WorldLayout.PADS[2].y),
+		"save: the tower restores by coordinate")
 
 	# An unknown schema version must be refused, not loaded.
 	var f := FileAccess.open(SaveGame.RUN_PATH, FileAccess.WRITE)

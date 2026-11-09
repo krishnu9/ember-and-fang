@@ -71,6 +71,7 @@ static func repair(game, pad) -> bool:
 	TowerData.pay(game.resources, cost)
 	tower.broken = false
 	tower.hp = tower.maxHp
+	game.stats["repaired"] += 1
 	Particles.spawn_ring(game, tower.x, tower.y, Palette.C["gold"], 28, 90, 0.45)
 	Audio.sfx("upgrade")
 	return true
@@ -92,6 +93,8 @@ static func sell(game, pad) -> bool:
 		"type": "dust",
 	})
 	pad.tower = null
+	# The pad existed only for this tower; salvage returns the ground too.
+	game.world.pads.erase(pad)
 	Audio.sfx("build")
 	game.toast("SALVAGED HALF THE MATERIALS" if refund > 0 else "TOWER DISMANTLED", Palette.C["cream3"], 2.0)
 	return true

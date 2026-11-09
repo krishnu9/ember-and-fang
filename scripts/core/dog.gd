@@ -31,6 +31,11 @@ var biteTimer: float = 0.0
 var dashTrail: float = 0.0
 var slowTimer: float = 0.0
 var slowMul: float = 1.0
+## Seconds spent standing still. Guard spends this; any move or dash resets it.
+var stillTime: float = 0.0
+## The last enemy to land a hit, for marks that answer a blow (thorns, echo).
+var hurt_by = null
+var hurtAmount: float = 0.0
 
 
 func _init(px: float, py: float) -> void:
@@ -83,7 +88,9 @@ func update(game, dt: float) -> void:
 		return
 
 	if game.phase == "day" and hp < effective_max_hp(game):
-		hp = minf(effective_max_hp(game), hp + dt * 0.9)
+		var regrow := FangMarks.stacks(game.marks, "regrow")
+		var regen := 0.9 + regrow * float(FangMarks.param("regrow", "regen", 0.35))
+		hp = minf(effective_max_hp(game), hp + dt * regen)
 
 	var menu_open := game.menu != null
 	var axis: Vector2 = Vector2.ZERO if menu_open else game.axis()
@@ -132,6 +139,10 @@ func update(game, dt: float) -> void:
 		else:
 			moving = false
 
+	# Guard needs to know how long the dog has held its ground. A dash counts as
+	# movement even though the axis may be zero.
+	stillTime = 0.0 if (dash > 0.0 or axis.x != 0.0 or axis.y != 0.0) else stillTime + dt
+
 	if menu_open:
 		moving = false
 		return
@@ -157,8 +168,14 @@ func try_bite(game) -> void:
 	biteCd = 0.34
 	biteTimer = 0.16
 	var angle := aim
-	var reach := 24.0
+	var wide := FangMarks.stacks(game.marks, "wide_fang")
+	var cinder := FangMarks.stacks(game.marks, "cinder_fang")
+	var red := FangMarks.stacks(game.marks, "red_tooth")
+	var reach := 24.0 + wide * float(FangMarks.param("wide_fang", "reach", 8.0))
+	var arc := 1.15 + wide * float(FangMarks.param("wide_fang", "arc", 0.35))
 	var hit_any := false
+	var burned := false
+	var healed := 0.0
 	for e in game.enemies:
 		if e.dead:
 			continue
@@ -166,17 +183,24 @@ func try_bite(game) -> void:
 		if d > reach + e.r:
 			continue
 		var to_e := atan2(e.y - 4.0 - (y - 6.0), e.x - x)
-		if absf(Util.angle_diff(angle, to_e)) > 1.15:
+		if absf(Util.angle_diff(angle, to_e)) > arc:
 			continue
 		hit_any = true
 		var crit := randf() < 0.14
 		var dmg: float = (9.0 + weaponLevel * 4.0) * (2.0 if crit else 1.0)
-		Enemies.damage(game, e, dmg, {
+		var dealt := Enemies.damage(game, e, dmg, {
 			"knock": 26,
 			"crit": crit,
 			"color": Palette.C["gold"] if crit else Palette.C["cream"],
 			"angle": angle,
 		})
+		if cinder > 0:
+			_apply_cinder_fang(game, e, cinder)
+			burned = true
+		if FangMarks.stacks(game.marks, "widows_kiss") > 0:
+			_apply_widows_kiss(game, e)
+		if red > 0:
+			healed += _heal_from_bite(game, dealt, red)
 		Particles.spawn_particles(game, e.x, e.y - 6.0, 7 if crit else 4, {
 			"colors": [Palette.C["gold"], Palette.C["ember"], Palette.C["cream"]] if crit else [Palette.C["web"], Palette.C["purple4"], Palette.C["cream2"]],
 			"speed": 55,
@@ -188,6 +212,11 @@ func try_bite(game) -> void:
 		if crit:
 			Particles.spawn_text(game, "CRIT!", e.x, e.y - 20.0, Palette.C["gold"], {"scale": 1})
 			Audio.sfx("crit")
+
+	if burned:
+		Audio.sfx("fire")
+	if healed > 0.0:
+		Audio.sfx("pickup")
 
 	# Hunt small critters for food.
 	for c in game.world.critters:
@@ -215,11 +244,78 @@ func try_bite(game) -> void:
 			Particles.spawn_text(game, "MEAT!", c.x, c.y - 12.0, Palette.C["cream"], {"scale": 1})
 			Audio.sfx("pickup")
 
-	Particles.spawn_slash(game, x, y - 8.0, angle, Palette.C["cream"])
+	Particles.spawn_slash(game, x, y - 8.0, angle,
+		Palette.C["orange"] if wide > 0 else Palette.C["cream"])
+	if wide > 0:
+		# A wider arc reads as a sweeping orange curve; the plain bite stays cream.
+		Particles.spawn_ring(game, x, y - 8.0, Palette.C["orange"], reach + 4.0, 70, 0.22)
 	Audio.sfx("biteHit" if hit_any else "bite")
 	if hit_any:
 		game.hints["bit"] = true
 		game.shake = maxf(game.shake, 1.6)
+
+
+## Cinder Fang: the bite sets the enemy burning. A refresh keeps the stronger
+## rate and the longer remaining time, so re-biting never weakens the fire.
+func _apply_cinder_fang(game, e, stacks: int) -> void:
+	var dps := float(FangMarks.param("cinder_fang", "dps", 4.0)) * stacks
+	var time := float(FangMarks.param("cinder_fang", "time", 3.0))
+	if e.burnTimer > 0.0:
+		e.burnDps = maxf(e.burnDps, dps)
+		e.burnTimer = maxf(e.burnTimer, time)
+	else:
+		e.burnDps = dps
+		e.burnTimer = time
+	Particles.spawn_particles(game, e.x, e.y - 4.0, 4, {
+		"colors": [Palette.C["ember"], Palette.C["orange"], Palette.C["red"]],
+		"speed": 30,
+		"gravity": -55,
+		"life": 0.5,
+		"size": 1,
+	})
+
+
+## Widow's Kiss: the bite poisons. Venom is its own state, so it stacks with
+## Cinder Fang instead of overwriting it.
+func _apply_widows_kiss(game, e) -> void:
+	var dps := float(FangMarks.param("widows_kiss", "dps", 3.0))
+	var time := float(FangMarks.param("widows_kiss", "time", 4.0))
+	if e.venomTimer > 0.0:
+		e.venomDps = maxf(e.venomDps, dps)
+		e.venomTimer = maxf(e.venomTimer, time)
+	else:
+		e.venomDps = dps
+		e.venomTimer = time
+	Particles.spawn_particles(game, e.x, e.y - 4.0, 4, {
+		"colors": [Palette.C["green5"], Palette.C["purple4"], Palette.C["web"]],
+		"speed": 24,
+		"gravity": -35,
+		"life": 0.55,
+		"size": 1,
+	})
+
+
+## Red Tooth: heal a share of what the bite actually dealt, so armour and the
+## one-point floor are already accounted for.
+func _heal_from_bite(game, dealt: float, stacks: int) -> float:
+	var ratio := float(FangMarks.param("red_tooth", "ratio", 0.15)) * stacks
+	var heal: float = dealt * ratio
+	if heal <= 0.0:
+		return 0.0
+	var before: float = hp
+	hp = minf(effective_max_hp(game), hp + heal)
+	var gained: float = hp - before
+	if gained > 0.0:
+		Particles.spawn_text(game, "+%d" % maxi(1, roundi(gained)), x, y - 24.0,
+			Palette.C["tealGlow"], {"scale": 1})
+		Particles.spawn_particles(game, x, y - 6.0, 4, {
+			"colors": [Palette.C["tealGlow"], Palette.C["teal"], Palette.C["green5"]],
+			"speed": 30,
+			"gravity": -30,
+			"life": 0.5,
+			"size": 1,
+		})
+	return gained
 
 
 func try_dash(game, axis: Vector2) -> void:
@@ -238,6 +334,44 @@ func try_dash(game, axis: Vector2) -> void:
 		len = 1.0
 	dashDX = dx / len
 	dashDY = dy / len
+	stillTime = 0.0
+
+	# Echo Step: the dash strikes again where it began, once per dash.
+	if FangMarks.stacks(game.marks, "echo_step") > 0:
+		game.echoes.append({
+			"x": x,
+			"y": y,
+			"delay": float(FangMarks.param("echo_step", "delay", 0.3)),
+			"radius": float(FangMarks.param("echo_step", "radius", 24.0)),
+			"damage": (17.0 + weaponLevel * 3.0) * float(FangMarks.param("echo_step", "ratio", 0.6)),
+		})
+
+	# Silk-Sever: a dash tears an active web away.
+	if FangMarks.stacks(game.marks, "silk_sever") > 0 and slowTimer > 0.0:
+		slowTimer = 0.0
+		slowMul = 1.0
+		Particles.spawn_ring(game, x, y - 6.0, Palette.C["web"], 18, 90, 0.3)
+		Particles.spawn_text(game, "SEVERED", x, y - 26.0, Palette.C["web"], {"scale": 1})
+
+	# Widow's Veil: the dash leaves a snare where it began.
+	if FangMarks.stacks(game.marks, "widows_veil") > 0:
+		var veil_radius := float(FangMarks.param("widows_veil", "radius", 26.0))
+		var veil_slow := float(FangMarks.param("widows_veil", "slow", 0.55))
+		var veil_time := float(FangMarks.param("widows_veil", "time", 3.0))
+		Particles.spawn_ring(game, x, y - 6.0, Palette.C["purple3"], veil_radius, 70, 0.4)
+		Particles.spawn_particles(game, x, y - 6.0, 8, {
+			"colors": [Palette.C["web"], Palette.C["purple3"], Palette.C["purple4"]],
+			"speed": 40,
+			"gravity": 50,
+			"life": 0.5,
+		})
+		for e in game.enemies:
+			if e.dead:
+				continue
+			if Util.dist(x, y - 6.0, e.x, e.y) <= veil_radius + e.r:
+				e.slowMul = minf(e.slowMul, veil_slow)
+				e.slowTimer = maxf(e.slowTimer, veil_time)
+
 	game.stats["dashes"] += 1
 	Particles.spawn_ring(game, x, y, Palette.C["blue4"], 16, 50, 0.3)
 	Audio.sfx("dash")
@@ -291,7 +425,8 @@ func eat_berry(game) -> void:
 		return
 	healCd = 0.5
 	game.resources["berries"] -= 1
-	var heal := 20.0
+	var regrow := FangMarks.stacks(game.marks, "regrow")
+	var heal := 20.0 + regrow * float(FangMarks.param("regrow", "heal", 10.0))
 	hp = minf(effective_max_hp(game), hp + heal)
 	Particles.spawn_text(game, "+%d" % int(heal), x, y - 20.0, Palette.C["tealGlow"], {"scale": 1})
 	Particles.spawn_particles(game, x, y - 6.0, 8, {
@@ -305,18 +440,36 @@ func eat_berry(game) -> void:
 
 
 ## The Widow's web. It bypasses invulnerability on purpose: it is crowd control,
-## not damage, and a dodge-roll should not make it meaningless.
-func apply_web(mul: float, duration: float) -> void:
+## not damage, and a dodge-roll should not make it meaningless. Silk-Sever cuts
+## a second off the snare, and can cut it away entirely if little remains.
+func apply_web(mul: float, duration: float, game = null) -> void:
+	var sever := 0
+	if game != null:
+		sever = FangMarks.stacks(game.marks, "silk_sever")
+	if sever > 0:
+		duration = maxf(0.0, duration - float(FangMarks.param("silk_sever", "web_time", 1.0)))
+	if duration <= 0.0:
+		return
 	slowMul = clampf(mul, 0.1, 1.0)
 	slowTimer = maxf(slowTimer, duration)
 
 
-func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN) -> void:
+## Take a hit. `attacker` is the enemy responsible when there is one, so a mark
+## can answer the blow.
+func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN, attacker = null) -> void:
 	if invuln > 0.0 or ko > 0.0:
 		return
 	var reduction := armorLevel * 1.6
-	var dmg: float = maxf(1.0, roundf(amount - reduction))
+	var incoming: float = amount
+	var guard := FangMarks.stacks(game.marks, "guard")
+	if guard > 0 and stillTime >= float(FangMarks.param("guard", "still", 0.6)):
+		var cut: float = float(FangMarks.param("guard", "reduction", 0.25)) * guard
+		incoming *= 1.0 - clampf(cut, 0.0, 0.75)
+		Particles.spawn_ring(game, x, y - 6.0, Palette.C["blue3"], 20, 80, 0.3)
+	var dmg: float = maxf(1.0, roundf(incoming - reduction))
 	hp -= dmg
+	hurt_by = attacker
+	hurtAmount = dmg
 	hurtFlash = 0.55
 	invuln = 0.6
 	game.shake = maxf(game.shake, 3.0)
@@ -328,6 +481,22 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN) -> 
 		"life": 0.4,
 	})
 	Audio.sfx("hurt")
+	# Thorncoat answers the blow through the attacker `hurt` received.
+	var thorns := FangMarks.stacks(game.marks, "thorncoat")
+	if thorns > 0 and attacker != null and not attacker.dead:
+		var back: float = float(FangMarks.param("thorncoat", "damage", 7.0)) * thorns
+		Enemies.damage(game, attacker, back, {
+			"color": Palette.C["green5"],
+			"knock": 18,
+			"angle": atan2(attacker.y - y, attacker.x - x),
+		})
+		Particles.spawn_particles(game, x, y - 6.0, 6, {
+			"colors": [Palette.C["green5"], Palette.C["tealGlow"], Palette.C["cream"]],
+			"speed": 55,
+			"gravity": 90,
+			"life": 0.4,
+		})
+		Particles.spawn_text(game, "THORNS", x, y - 30.0, Palette.C["green5"], {"scale": 1})
 	if not is_nan(source_x):
 		var ang := atan2(y - source_y, x - source_x)
 		# Knockback must respect collision, or it can wedge the dog inside a tree.

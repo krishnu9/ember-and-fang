@@ -6,6 +6,8 @@ extends RefCounted
 ## here with the same names and numbers, so balancing stays identical.
 
 const RESOURCE_LABELS := {"wood": "WOOD", "stone": "STONE", "berries": "BERRIES", "herbs": "HERBS"}
+## How close the dog must stand to a marked build spot for it to be selected.
+const PLACEMENT_REACH := 14.0
 
 # --- Timeline ------------------------------------------------------------
 var time: float = 0.0
@@ -23,6 +25,9 @@ var resources := {"wood": 0, "stone": 0, "berries": 0, "herbs": 0}
 var upgrades := {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 var enemies: Array = []
 var projectiles: Array = []
+## Delayed dash strikes from Echo Step. Queued on Game and ticked here so they
+## survive any update order, and they never outlive a rewound night.
+var echoes: Array = []
 var pickups: Array = []
 var particles: Array = []
 var floaters: Array = []
@@ -44,8 +49,15 @@ var banner = null
 var toasts: Array = []
 var menu = null
 var prompt = null
+## True while the player is marking buildable ground with B.
+var placing: bool = false
+## The build spot under the dog while placing, or null when none is in reach.
+var placement_spot = null
 var gatherProgress: float = 0.0
 var gatherTarget = null
+## True once a held gather ran a node dry: the chain will not restart until the
+## player lets go of E.
+var gather_hold_blocked: bool = false
 var nearNode = null
 var waveRunner = null
 var shake: float = 0.0
@@ -71,6 +83,24 @@ var slot_awards_claimed: Array = []
 var cycle_pending: bool = false
 ## Cycle-start snapshot used to rewind a tent loss.
 var checkpoint: Dictionary = {}
+
+## Fang Marks held this run, id -> stacks. Reset at every cycle rollover except
+## for the Widow signatures.
+var marks: Dictionary = {}
+## The cycle whose first Widow kill opened her signature; 0 means never.
+var widow_claimed_cycle: int = 0
+## False for the balance control: the night loop is unchanged, but the merchant
+## never offers a mark, so a run can be measured with no build at all.
+var marks_enabled: bool = true
+
+## The merchant's current day's Fang Mark offers, seeded per day and persisted.
+var merchant_offers: Array = []
+## The day and cycle the offers were seeded for, so a reload cannot re-roll them.
+var merchant_offers_day: int = 0
+var merchant_offers_cycle: int = 0
+## Days in this cycle whose single purchase has already been spent.
+var merchant_purchased_days: Array = []
+
 ## Guards `restore_checkpoint` against re-entering itself from a save.
 var _restoring_checkpoint: bool = false
 
@@ -93,6 +123,7 @@ func setup_title() -> void:
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 	enemies = []
 	projectiles = []
+	echoes = []
 	pickups = []
 	particles = []
 	floaters = []
@@ -104,9 +135,12 @@ func setup_title() -> void:
 	banner = null
 	toasts = []
 	menu = null
+	placing = false
+	placement_spot = null
 	prompt = null
 	gatherProgress = 0.0
 	gatherTarget = null
+	gather_hold_blocked = false
 	nearNode = null
 	waveRunner = null
 	shake = 0.0
@@ -123,11 +157,19 @@ func setup_title() -> void:
 	slot_awards_claimed = []
 	cycle_pending = false
 	checkpoint = {}
+	marks = {}
+	widow_claimed_cycle = 0
+	marks_enabled = true
+	merchant_offers = []
+	merchant_offers_day = 0
+	merchant_offers_cycle = 0
+	merchant_purchased_days = []
 	paused = false
 
 
 func fresh_stats() -> Dictionary:
-	return {"kills": 0, "gathered": 0, "towersBuilt": 0, "dashes": 0, "byType": {}}
+	return {"kills": 0, "gathered": 0, "towersBuilt": 0, "dashes": 0, "drops": 0,
+		"repaired": 0, "byType": {}}
 
 
 func start_run() -> void:
@@ -148,6 +190,7 @@ func start_run() -> void:
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 	enemies = []
 	projectiles = []
+	echoes = []
 	pickups = []
 	particles = []
 	floaters = []
@@ -159,9 +202,12 @@ func start_run() -> void:
 	time = 0.0
 	toasts = []
 	menu = null
+	placing = false
+	placement_spot = null
 	prompt = null
 	gatherProgress = 0.0
 	gatherTarget = null
+	gather_hold_blocked = false
 	nearNode = null
 	waveRunner = null
 	banner = null
@@ -176,6 +222,13 @@ func start_run() -> void:
 	slot_awards_claimed = []
 	cycle_pending = false
 	checkpoint = {}
+	marks = {}
+	widow_claimed_cycle = 0
+	marks_enabled = true
+	merchant_offers = []
+	merchant_offers_day = 0
+	merchant_offers_cycle = 0
+	merchant_purchased_days = []
 	paused = false
 	Audio.set_night(false)
 	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
@@ -285,6 +338,131 @@ func award_slots_for_night(cleared_day: int) -> void:
 
 
 # --------------------------------------------------------------------------
+# Placement
+# --------------------------------------------------------------------------
+
+## True when no existing pad stands within `WorldLayout.PAD_SPACING` of `spot`.
+func spot_is_clear(spot: Vector2) -> bool:
+	for pad in world.pads:
+		if Util.dist(spot.x, spot.y, pad.x, pad.y) < WorldLayout.PAD_SPACING:
+			return false
+	return true
+
+
+## Enter placement mode. Only the day and dusk allow it, and never while a menu
+## is open, while paused, or with no free slot. Returns true when it started.
+func begin_placement() -> bool:
+	if phase != "day" and phase != "dusk":
+		return false
+	if menu != null or paused or not has_free_slot():
+		return false
+	placing = true
+	update_placement()
+	return true
+
+
+## Leave placement mode and hide the markers and prompt.
+func cancel_placement() -> void:
+	placing = false
+	placement_spot = null
+	prompt = null
+
+
+## Pick the nearest free build spot within reach of the dog and offer it. Called
+## every frame while placing; E opens the tower menu on the selected spot.
+func update_placement(_dt: float = 0.0) -> void:
+	gatherTarget = null
+	gatherProgress = 0.0
+	placement_spot = null
+	var best_d := PLACEMENT_REACH
+	for spot in world.build_spots:
+		if not spot_is_clear(spot):
+			continue
+		var d := Util.dist(dog.x, dog.y, spot.x, spot.y)
+		if d <= best_d:
+			best_d = d
+			placement_spot = spot
+	if placement_spot == null:
+		prompt = {"text": "MOVE TO A MARKED SPOT", "color": Palette.C["cream3"]}
+		return
+	prompt = {"text": "E — BUILD HERE", "color": Palette.C["cream"]}
+	if pressed("interact"):
+		open_placement_menu()
+
+
+## Append a pad at `spot` and pay for the defense through `try_build`. Placing
+## itself is free; a failed build erases the pad it just made.
+func try_place_build(type: String, spot) -> bool:
+	if phase == "night":
+		toast("DEFENSES ARE SET AT DAY", Palette.C["cream3"], 2.0)
+		return false
+	if not (spot is Vector2) or not world.build_spots.has(spot):
+		Audio.sfx("error")
+		toast("CANNOT BUILD THERE", Palette.C["red"], 1.8)
+		return false
+	if not spot_is_clear(spot):
+		Audio.sfx("error")
+		toast("CANNOT BUILD THERE", Palette.C["red"], 1.8)
+		return false
+	if not has_free_slot():
+		Audio.sfx("error")
+		toast("NO FREE SLOT — SALVAGE A TOWER", Palette.C["eye"], 2.4)
+		return false
+	var pad := GameWorld.Pad.new(spot.x, spot.y)
+	world.pads.append(pad)
+	if not try_build(type, pad):
+		world.pads.erase(pad)
+		return false
+	return true
+
+
+func open_placement_menu() -> void:
+	if placement_spot == null:
+		return
+	menu = build_placement_menu()
+	Audio.sfx("ui")
+
+
+## The tower rows for the spot under the dog. Choosing one builds there and
+## leaves placement mode.
+func build_placement_menu(keep_index: int = 0) -> Dictionary:
+	var options := _tower_build_options(func(type: String) -> bool:
+		if not try_place_build(type, placement_spot):
+			return false
+		cancel_placement()
+		return true)
+	return {
+		"kind": "place",
+		"title": "BUILD DEFENSE",
+		"subtitle": "CHOOSE A DEFENSE",
+		"options": options,
+		"index": mini(keep_index, maxi(0, options.size() - 1)),
+	}
+
+
+## The four tower rows, shared by placement and the built-pad menu so the two
+## can never drift apart. `build` receives the tower type and returns true once
+## the tower has been paid for and stands.
+func _tower_build_options(build: Callable) -> Array:
+	var options: Array = []
+	for type in TowerData.ORDER:
+		var def: Dictionary = TowerData.DEFS[type]
+		var opt := {
+			"label": def["name"],
+			"desc": def["desc"],
+			"cost": def["cost"],
+			"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else ("fire" if type == "brazier" else "shield")),
+		}
+		opt["action"] = func() -> bool:
+			if not build.call(type):
+				return false
+			menu = null
+			return true
+		options.append(opt)
+	return options
+
+
+# --------------------------------------------------------------------------
 # Input shortcuts
 # --------------------------------------------------------------------------
 
@@ -349,6 +527,13 @@ func update(dt: float) -> void:
 			start_run()
 		return
 
+	# Placement is handled above pause: with no menu open, Escape cancels
+	# placement instead of opening the pause menu.
+	if placing and menu == null:
+		if pressed("build_mode") or pressed("pause"):
+			cancel_placement()
+			return
+
 	if pressed("pause"):
 		if menu != null:
 			close_menu()
@@ -357,6 +542,8 @@ func update(dt: float) -> void:
 			Audio.sfx("ui")
 
 	if paused:
+		if placing:
+			cancel_placement()
 		if tutorial != null and pressed("skip_tutorial"):
 			tutorial = null
 			SaveGame.save_tutorial_done()
@@ -426,6 +613,9 @@ func update_play(dt: float) -> void:
 	prompt = null
 	nearNode = null
 
+	if pressed("build_mode"):
+		begin_placement()
+
 	dog.update(self, dt)
 	if rowan != null and phase in ["day", "dusk", "dawn"]:
 		rowan.update(dt)
@@ -433,6 +623,7 @@ func update_play(dt: float) -> void:
 			_update_rowan_work(dt)
 	update_critters(dt)
 	update_pickups(dt)
+	update_echoes(dt)
 
 	if phase == "night":
 		Enemies.update(self, dt)
@@ -444,6 +635,8 @@ func update_play(dt: float) -> void:
 		waveRunner.update(self, dt)
 
 	update_interaction(dt)
+	if placing:
+		update_placement()
 	update_ambient(dt)
 	if tutorial != null:
 		tutorial.update(self)
@@ -490,6 +683,15 @@ func skip_night_check(dt: float) -> void:
 
 
 func update_interaction(dt: float) -> void:
+	# Letting go of E ends a finished chain; holding through a depletion does not.
+	if not down("interact"):
+		gather_hold_blocked = false
+	# Placement owns the interaction verb: holding E must not gather or open a
+	# camp, pad or merchant menu while the ground is marked.
+	if placing:
+		gatherTarget = null
+		gatherProgress = 0.0
+		return
 	if menu != null or not dog.alive:
 		gatherTarget = null
 		gatherProgress = 0.0
@@ -543,11 +745,14 @@ func update_interaction(dt: float) -> void:
 		var label: String = RESOURCE_LABELS.get(node.type, String(node.type).to_upper())
 		prompt = {"text": "E — GATHER %s" % label, "color": Palette.C["cream"]}
 		# A tap commits the gather; the swing then finishes on its own while the
-		# dog stays in reach. Holding E still works.
+		# dog stays in reach. Holding E starts the next swing as soon as this one
+		# lands, and stops at the node that empties.
 		var duration := 0.8 if node.type == "wood" else 0.65
-		if pressed("interact") and gatherTarget != node:
-			gatherTarget = node
+		if gatherTarget != node:
+			gatherTarget = null
 			gatherProgress = 0.0
+			if not gather_hold_blocked and down("interact"):
+				gatherTarget = node
 		if gatherTarget == node:
 			gatherProgress += dt / duration
 			node.shake = minf(0.4, node.shake + dt)
@@ -555,9 +760,8 @@ func update_interaction(dt: float) -> void:
 				harvest(node)
 				gatherProgress = 0.0
 				gatherTarget = null
-		else:
-			gatherTarget = null
-			gatherProgress = 0.0
+				if node.charges <= 0:
+					gather_hold_blocked = true
 		return
 
 	gatherTarget = null
@@ -565,17 +769,12 @@ func update_interaction(dt: float) -> void:
 
 	if best["kind"] == "pad":
 		var pad = best["obj"]
-		if phase == "night" and pad.tower == null:
-			prompt = {"text": "DEFENSES ARE SET AT DAY", "color": Palette.C["cream3"]}
-			return
-		if pad.tower == null and not has_free_slot():
-			prompt = {"text": "NO FREE SLOT — SALVAGE A TOWER", "color": Palette.C["red"]}
-		else:
-			prompt = {
-				"text": "E — REPAIR DEFENSE" if phase == "night" else (
-					"E — MANAGE DEFENSE" if pad.tower != null else "E — BUILD DEFENSE"),
-				"color": Palette.C["gold"] if pad.tower != null else Palette.C["cream"],
-			}
+		# Pads only exist where a tower stands; building happens on marked
+		# ground now, never on an empty pad.
+		prompt = {
+			"text": "E — REPAIR DEFENSE" if phase == "night" else "E — MANAGE DEFENSE",
+			"color": Palette.C["gold"],
+		}
 		if pressed("interact"):
 			open_pad_menu(pad)
 		return
@@ -590,9 +789,9 @@ func update_interaction(dt: float) -> void:
 		return
 
 	if best["kind"] == "tent" or best["kind"] == "fire":
-		prompt = {"text": "E — CAMP UPGRADES", "color": Palette.C["cream"]}
+		prompt = {"text": "E — THE TRADING POST", "color": Palette.C["cream"]}
 		if pressed("interact"):
-			open_camp_menu()
+			open_merchant_menu()
 
 
 func harvest(node) -> void:
@@ -633,7 +832,7 @@ func harvest(node) -> void:
 	if not hints.get("gathered", false):
 		hints["gathered"] = true
 		if tutorial == null:
-			toast("GOOD. NOW BUILD A DEFENSE ON A GLOWING PAD (E)", Palette.C["cream2"], 4.0)
+			toast("PRESS B TO MARK BUILDABLE GROUND", Palette.C["cream2"], 4.0)
 
 
 func update_critters(dt: float) -> void:
@@ -678,6 +877,16 @@ func update_critters(dt: float) -> void:
 
 
 func update_pickups(dt: float) -> void:
+	# Scavenge widens the reach and drags drops in; it never changes what a drop
+	# is worth, only how quickly and from how far it arrives.
+	var scavenge := FangMarks.stacks(marks, "scavenge")
+	var collect_range := 12.0
+	var magnet := 0.0
+	var pull := 0.0
+	if scavenge > 0:
+		collect_range += float(FangMarks.param("scavenge", "pickup", 6.0))
+		magnet = float(FangMarks.param("scavenge", "radius", 48.0))
+		pull = float(FangMarks.param("scavenge", "speed", 90.0))
 	for i in range(pickups.size() - 1, -1, -1):
 		var p: Dictionary = pickups[i]
 		p["life"] -= dt
@@ -686,7 +895,15 @@ func update_pickups(dt: float) -> void:
 			continue
 		if not dog.alive:
 			continue
-		if Util.dist(dog.x, dog.y - 4.0, p["x"], p["y"]) < 12.0:
+		var d := Util.dist(dog.x, dog.y - 4.0, p["x"], p["y"])
+		if d >= collect_range and d < magnet and d > 0.01:
+			var step := minf(pull * dt, d - collect_range + 1.0)
+			p["x"] += (dog.x - p["x"]) / d * step
+			p["y"] += ((dog.y - 4.0) - p["y"]) / d * step
+			d -= step
+		if d < collect_range:
+			# Telemetry only: how much of the night's loot reached the player.
+			stats["drops"] += 1
 			if p["kind"] == "meat":
 				var heal := 20.0
 				dog.hp = minf(dog.effective_max_hp(self), dog.hp + heal)
@@ -700,6 +917,9 @@ func update_pickups(dt: float) -> void:
 			elif p["kind"] == "stone":
 				resources["stone"] += 1
 				Particles.spawn_text(self, "+1 STONE", p["x"], p["y"] - 10.0, Palette.C["stone4"], {"scale": 1})
+			elif p["kind"] == "wood":
+				resources["wood"] += 1
+				Particles.spawn_text(self, "+1 WOOD", p["x"], p["y"] - 10.0, Palette.C["brown3"], {"scale": 1})
 			Particles.spawn_particles(self, p["x"], p["y"], 5, {
 				"colors": [Palette.C["tealGlow"], Palette.C["gold"], Palette.C["cream"]],
 				"speed": 30,
@@ -708,6 +928,41 @@ func update_pickups(dt: float) -> void:
 			})
 			Audio.sfx("pickup")
 			pickups.remove_at(i)
+
+
+## Tick Echo Step's queued strikes. They live on Game, not the dog, so a
+## checkpoint restore clears them like any other transient effect.
+func update_echoes(dt: float) -> void:
+	for i in range(echoes.size() - 1, -1, -1):
+		var echo: Dictionary = echoes[i]
+		echo["delay"] -= dt
+		if echo["delay"] > 0.0:
+			continue
+		echoes.remove_at(i)
+		_echo_strike(echo)
+
+
+func _echo_strike(echo: Dictionary) -> void:
+	var ex: float = echo["x"]
+	var ey: float = echo["y"]
+	var radius: float = echo["radius"]
+	Particles.spawn_ring(self, ex, ey - 6.0, Palette.C["blue4"], radius, 130, 0.3)
+	Particles.spawn_particles(self, ex, ey - 6.0, 8, {
+		"colors": [Palette.C["blue4"], Palette.C["blue3"], Palette.C["cream"]],
+		"speed": 70,
+		"gravity": 40,
+		"life": 0.38,
+	})
+	Audio.sfx("dash")
+	for e in enemies:
+		if e.dead:
+			continue
+		if Util.dist(ex, ey - 6.0, e.x, e.y) <= radius + e.r:
+			Enemies.damage(self, e, echo["damage"], {
+				"knock": 20,
+				"color": Palette.C["blue4"],
+				"angle": atan2(e.y - ey, e.x - ex),
+			})
 
 
 # --------------------------------------------------------------------------
@@ -742,6 +997,7 @@ func begin_night() -> void:
 	Audio.set_night(true)
 	toast("SURVIVE %s — THE TENT MUST HOLD" % night_name(), Palette.C["cream2"], 4.0)
 	toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 4.0)
+	cancel_placement()
 	menu = null
 
 
@@ -753,6 +1009,7 @@ func night_cleared() -> void:
 	Events.phase_changed.emit(phase)
 	waveRunner = null
 	projectiles = []
+	echoes = []
 	enemies = []
 	Audio.set_night(false)
 	Audio.sfx("dawn")
@@ -787,6 +1044,124 @@ func night_cleared() -> void:
 	})
 
 
+# --------------------------------------------------------------------------
+# Fang Marks and the merchant
+# --------------------------------------------------------------------------
+
+## Refill the day's shelf when it belongs to another day or cycle. The row is
+## persisted rather than re-derived, so buying a mark cannot reshuffle it.
+func ensure_merchant_offers() -> void:
+	if not marks_enabled:
+		merchant_offers = []
+		merchant_offers_day = day
+		merchant_offers_cycle = cycle
+		return
+	if merchant_offers_day == day and merchant_offers_cycle == cycle:
+		return
+	FangMarks.ensure_loaded()
+	var row := FangMarks.merchant_offers(world_seed, cycle, day, marks,
+		int(GameData.merchant().get("offer_count", FangMarks.OFFERS)))
+	merchant_offers = []
+	for id in row:
+		merchant_offers.append(String(id))
+	merchant_offers_day = day
+	merchant_offers_cycle = cycle
+	SaveGame.save_run(self)
+
+
+## The price of one mark, in berries and herbs. Empty for a mark the merchant
+## does not sell.
+func mark_price(id: String) -> Dictionary:
+	var prices: Dictionary = GameData.merchant().get("mark_prices", {})
+	return (prices.get(id, {}) as Dictionary).duplicate()
+
+
+## True while today's single purchase is still unspent.
+func mark_purchase_available() -> bool:
+	if not marks_enabled:
+		return false
+	var cap := int(GameData.merchant().get("max_purchases_per_day", 1))
+	return merchant_purchased_days.count(day) < cap
+
+
+## Buy one of today's marks. Refused outside the row, once the day's purchase is
+## spent, and when the player cannot pay. The spent day survives a checkpoint
+## rewind, so a replayed day cannot be bought twice.
+func buy_mark(id: String) -> bool:
+	ensure_merchant_offers()
+	if not marks_enabled or not merchant_offers.has(id):
+		return false
+	if not mark_purchase_available():
+		toast("ONE FANG MARK A DAY", Palette.C["cream3"], 2.0)
+		Audio.sfx("error")
+		return false
+	if FangMarks.stacks(marks, id) >= FangMarks.max_stacks(id):
+		return false
+	var price := mark_price(id)
+	if price.is_empty() or not TowerData.can_afford(resources, price):
+		toast("NOT ENOUGH BERRIES OR HERBS", Palette.C["red"], 1.8)
+		Audio.sfx("error")
+		return false
+	TowerData.pay(resources, price)
+	marks = FangMarks.apply(marks, id)
+	merchant_purchased_days.append(day)
+	_sync_checkpoint_marks()
+	var def := FangMarks.mark(id)
+	toast("%s BOUGHT" % String(def.get("name", id)), Palette.C["gold"], 3.0)
+	Audio.sfx("upgrade")
+	Particles.spawn_ring(self, dog.x, dog.y - 6.0, Palette.C["gold"], 20, 70, 0.4)
+	refresh_menu()
+	SaveGame.save_run(self)
+	return true
+
+
+## Exchange one repeatable trade from `data/merchant.json`.
+func do_trade(trade: Dictionary) -> bool:
+	var cost: Dictionary = trade.get("cost", {})
+	var gain: Dictionary = trade.get("gain", {})
+	if cost.is_empty() or gain.is_empty():
+		return false
+	if not TowerData.can_afford(resources, cost):
+		toast("NOT ENOUGH TO TRADE", Palette.C["red"], 1.8)
+		Audio.sfx("error")
+		return false
+	TowerData.pay(resources, cost)
+	for resource in gain:
+		resources[resource] = int(resources.get(resource, 0)) + int(gain[resource])
+	toast(String(trade.get("desc", trade.get("label", "TRADE"))), Palette.C["gold"], 2.5)
+	Audio.sfx("ui")
+	refresh_menu()
+	SaveGame.save_run(self)
+	return true
+
+
+## The checkpoint is the build's memory: every mark bought and every Widow claim
+## is written into it, so a tent loss rewinds the economy but not the marks.
+func _sync_checkpoint_marks() -> void:
+	if checkpoint.is_empty():
+		return
+	checkpoint["marks"] = marks.duplicate()
+	checkpoint["widow_claimed_cycle"] = widow_claimed_cycle
+
+
+## The cycle's first Widow kill grants one of her signatures for free. Once
+## claimed this cycle the flag stays, so a second kill cannot grant a second.
+## With all three already held the kill still claims the cycle, granting nothing.
+func claim_widow_signature() -> void:
+	if widow_claimed_cycle == cycle:
+		return
+	widow_claimed_cycle = cycle
+	var id := FangMarks.signature_to_grant(marks, world_seed, cycle)
+	if id != "":
+		marks = FangMarks.apply(marks, id)
+		var def := FangMarks.mark(id)
+		toast("%s — THE WIDOW'S GIFT" % String(def.get("name", id)).to_upper(),
+			Palette.C["gold"], 3.0)
+		Audio.sfx("upgrade")
+		Particles.spawn_ring(self, dog.x, dog.y - 6.0, Palette.C["purple4"], 24, 80, 0.5)
+	_sync_checkpoint_marks()
+
+
 func finish_dawn() -> void:
 	if cycle_pending:
 		_begin_new_cycle()
@@ -808,6 +1183,7 @@ func finish_dawn() -> void:
 	waveRunner = null
 	pickups = []
 	projectiles = []
+	echoes = []
 	enemies = []
 	dog.hp = dog.effective_max_hp(self)
 	dog.ko = 0.0
@@ -837,14 +1213,15 @@ func _begin_new_cycle() -> void:
 	victoryPending = false
 
 	# Dismantle the defenses at half value; everything banked now is subject to
-	# the same dawn cache as the rest of the stock.
+	# the same dawn cache as the rest of the stock. Pads are placed freely in
+	# v1.4, so the next cycle starts with no pads at all.
 	for pad in world.pads:
 		if pad.tower == null:
 			continue
 		for key in pad.tower.spent.keys():
 			var refund := int(floor(float(pad.tower.spent[key]) * 0.5))
 			resources[key] = int(resources.get(key, 0)) + refund
-		pad.tower = null
+	world.pads.clear()
 	var cache := dawn_cache()
 	resources = _starting_resources()
 	for key in cache.keys():
@@ -873,6 +1250,7 @@ func _begin_new_cycle() -> void:
 		rowan.reset()
 	enemies = []
 	projectiles = []
+	echoes = []
 	pickups = []
 	particles = []
 	floaters = []
@@ -890,6 +1268,20 @@ func _begin_new_cycle() -> void:
 		c.x = c.homeX
 		c.y = c.homeY
 		c.respawn = 0.0
+
+	# Marks reset with the cycle; the Widow's trophies are the only carry-over.
+	var carried := {}
+	for id in marks:
+		if String(FangMarks.mark(String(id)).get("family", "")) == "widow":
+			carried[String(id)] = int(marks[id])
+	marks = carried
+	widow_claimed_cycle = 0
+	# A new cycle restarts its day numbers, so the merchant's per-day purchase
+	# lock and cached offers belong to the old cycle.
+	merchant_offers = []
+	merchant_offers_day = 0
+	merchant_offers_cycle = 0
+	merchant_purchased_days = []
 
 	Events.phase_changed.emit(phase)
 	capture_checkpoint()
@@ -910,6 +1302,8 @@ func capture_checkpoint() -> void:
 		"upgrades": upgrades.duplicate(),
 		"slots_total": slots_total,
 		"slot_awards_claimed": slot_awards_claimed.duplicate(),
+		"marks": marks.duplicate(),
+		"widow_claimed_cycle": widow_claimed_cycle,
 		"dog": {"x": dog.x, "y": dog.y, "hp": dog.effective_max_hp(self)},
 		"tent_hp": world.tent.hp,
 		"tent_max_hp": world.tent.maxHp,
@@ -929,6 +1323,7 @@ func restore_checkpoint() -> bool:
 		e.dead = true
 	enemies = []
 	projectiles = []
+	echoes = []
 	pickups = []
 	particles = []
 	floaters = []
@@ -941,10 +1336,19 @@ func restore_checkpoint() -> bool:
 		slot_awards_claimed.append(int(award_day))
 	resources = (checkpoint.get("resources", resources) as Dictionary).duplicate()
 	upgrades = (checkpoint.get("upgrades", upgrades) as Dictionary).duplicate()
+	# The marks earned inside this cycle come back with it.
+	marks = (checkpoint.get("marks", marks) as Dictionary).duplicate()
+	widow_claimed_cycle = int(checkpoint.get("widow_claimed_cycle", widow_claimed_cycle))
 	world.tent.maxHp = float(checkpoint.get("tent_max_hp", world.tent.maxHp))
 	world.tent.hp = float(checkpoint.get("tent_hp", world.tent.maxHp))
-	for pad in world.pads:
-		pad.tower = null
+	# Free placement means there are no pad slots to empty: the rewound dawn had
+	# no defenses, so every pad goes. The merchant's cached offers go with the
+	# replayed day, but `merchant_purchased_days` stays so the day cannot be
+	# bought twice.
+	world.pads.clear()
+	merchant_offers = []
+	merchant_offers_day = 0
+	merchant_offers_cycle = 0
 
 	var d: Dictionary = checkpoint.get("dog", {})
 	dog.x = float(d.get("x", WorldLayout.SPAWN_DOG.x))
@@ -972,6 +1376,7 @@ func restore_checkpoint() -> bool:
 		node.shake = 0.0
 	waveRunner = null
 	menu = null
+	cancel_placement()
 	prompt = null
 	paused = false
 	skipHold = 0.0
@@ -1027,17 +1432,54 @@ func restore_run(data: Dictionary) -> bool:
 		rowan.work_time = float(r.get("work_time", 0.0))
 		rowan.work_ticks = int(r.get("work_ticks", 0))
 		rowan.facing = int(r.get("facing", 1))
+		var target: Dictionary = r.get("target", {})
+		if target.has("x") and target.has("y"):
+			var wanted := Vector2(float(target["x"]), float(target["y"]))
+			# A target outside the map cannot be walked to; fall back to home.
+			rowan.target = wanted if WorldLayout.BOUNDS.has_point(wanted) else Rowan.HOME
+		rowan.target_node = int(r.get("target_node", -1))
+		# The node list is rebuilt from the layout, so an index can only be
+		# trusted once it is range-checked and the node still has charges.
+		if rowan.target_node >= world.nodes.size() or not _rowan_node_usable(rowan.target_node):
+			rowan.target_node = -1
 	next_wave_preview = ""
 	foreshadow = {}
 	foreshadow_timer = 0.0
 	dog.bonus_hp = 0.0
 	resources = data.get("resources", resources).duplicate()
 	upgrades = data.get("upgrades", upgrades).duplicate()
+	# JSON numbers arrive as floats: normalise the mark counts and day list.
+	marks = {}
+	var saved_marks: Dictionary = data.get("marks", {})
+	for id in saved_marks.keys():
+		var stacks := int(saved_marks[id])
+		if stacks > 0:
+			marks[String(id)] = stacks
+	widow_claimed_cycle = int(data.get("widow_claimed_cycle", 0))
+	# JSON numbers arrive as floats: normalise the merchant's day fields.
+	merchant_offers = []
+	merchant_purchased_days = []
+	var m: Dictionary = data.get("merchant", {})
+	for offer in m.get("offers", []):
+		merchant_offers.append(String(offer))
+	merchant_offers_day = int(m.get("offers_day", 0))
+	merchant_offers_cycle = int(m.get("offers_cycle", 0))
+	for purchased in m.get("purchased_days", []):
+		merchant_purchased_days.append(int(purchased))
 	world.tent.maxHp = float(data.get("tent_max_hp",
 		WorldLayout.TENT_MAX_HP + 40.0 * int(upgrades.get("tent", 0))))
 	world.tent.hp = minf(world.tent.maxHp, float(data.get("tent_hp", world.tent.maxHp)))
+	# v5 stores towers by coordinate, so each tower brings its own pad back.
 	for t in data.get("towers", []):
-		var pad = world.pads[int(t["pad"])]
+		var pad: GameWorld.Pad
+		if t.has("x") and t.has("y"):
+			pad = GameWorld.Pad.new(float(t["x"]), float(t["y"]))
+		elif t.has("pad") and int(t["pad"]) >= 0 and int(t["pad"]) < WorldLayout.PADS.size():
+			var anchor: Vector2 = WorldLayout.PADS[int(t["pad"])]
+			pad = GameWorld.Pad.new(anchor.x, anchor.y)
+		else:
+			push_error("save: tower %s has neither coordinates nor a valid pad" % [t.get("type", "?")])
+			return false
 		var tower := Tower.new(String(t["type"]), pad)
 		tower.level = int(t.get("level", 1))
 		var stats: Dictionary = TowerData.DEFS[tower.type]["levels"][tower.level - 1]
@@ -1048,16 +1490,19 @@ func restore_run(data: Dictionary) -> bool:
 		if tower.broken:
 			tower.hp = 0.0
 		pad.tower = tower
+		world.pads.append(pad)
 	day = int(data.get("day", 1))
 	phase = "day"
 	phaseTime = dayLength
 	enemies = []
 	projectiles = []
+	echoes = []
 	pickups = []
 	particles = []
 	floaters = []
 	waveRunner = null
 	menu = null
+	cancel_placement()
 	tutorial = null
 	banner = null
 	prompt = null
@@ -1084,6 +1529,7 @@ func game_over() -> void:
 	Audio.set_night(false)
 	Audio.sfx("lose")
 	paused = false
+	cancel_placement()
 	menu = null
 	banner = null
 	prompt = null
@@ -1102,6 +1548,10 @@ func game_over() -> void:
 # --------------------------------------------------------------------------
 
 func open_pad_menu(pad) -> void:
+	cancel_placement()
+	# Pads exist only where a tower stands; a bare point has nothing to manage.
+	if pad == null or pad.tower == null:
+		return
 	menu = build_pad_menu(pad)
 	Audio.sfx("ui")
 
@@ -1109,103 +1559,85 @@ func open_pad_menu(pad) -> void:
 func build_pad_menu(pad, keep_index: int = 0) -> Dictionary:
 	if phase == "night":
 		return _night_pad_menu(pad, keep_index)
+	# Pads exist only where a tower stands (free placement), so this menu always
+	# manages an existing defense. New towers are built on marked ground.
 	var options: Array = []
-	if pad.tower == null:
-		if not has_free_slot():
-			options.append({
-				"label": "NO FREE SLOT",
-				"desc": "SALVAGE A DEFENSE TO FREE ONE",
-				"icon": "shield",
-			})
-		else:
-			for type in TowerData.ORDER:
-				var def: Dictionary = TowerData.DEFS[type]
-				var opt := {
-					"label": def["name"],
-					"desc": def["desc"],
-					"cost": def["cost"],
-					"icon": "sword" if type == "arrow" else ("herbs" if type == "bramble" else ("fire" if type == "brazier" else "shield")),
-				}
-				opt["action"] = func() -> bool:
-					if not try_build(type, pad):
-						return false
-					menu = null
-					return true
-				options.append(opt)
+	var tower: Tower = pad.tower
+	var def: Dictionary = TowerData.DEFS[tower.type]
+	if tower.broken:
+		var rebuild_cost := Towers.repair_cost(tower)
+		var repair_broken := {
+			"label": "REPAIR DEFENSE",
+			"desc": "RESTORE FULL STRUCTURE",
+			"cost": rebuild_cost,
+			"icon": "shield",
+		}
+		repair_broken["action"] = func() -> bool:
+			if not TowerData.can_afford(resources, rebuild_cost):
+				return false
+			var ok := Towers.repair(self, pad)
+			if ok:
+				toast("%s REPAIRED" % def["name"], Palette.C["gold"], 2.0)
+				refresh_menu()
+			return ok
+		options.append(repair_broken)
 	else:
-		var tower: Tower = pad.tower
-		var def: Dictionary = TowerData.DEFS[tower.type]
-		if tower.broken:
-			var rebuild_cost := Towers.repair_cost(tower)
-			var repair_broken := {
-				"label": "REPAIR DEFENSE",
-				"desc": "RESTORE FULL STRUCTURE",
-				"cost": rebuild_cost,
-				"icon": "shield",
+		var up = Towers.get_upgrade_cost(tower)
+		if up != null:
+			var upgrade_opt := {
+				"label": "UPGRADE %s" % def["name"],
+				"desc": "LEVEL %d TO %d  ·  FULL REPAIR" % [tower.level, tower.level + 1],
+				"cost": up,
+				"level": "LV %d/%d" % [tower.level, (def["levels"] as Array).size()],
+				"icon": "upgrade",
 			}
-			repair_broken["action"] = func() -> bool:
-				if not TowerData.can_afford(resources, rebuild_cost):
+			upgrade_opt["action"] = func() -> bool:
+				if not TowerData.can_afford(resources, up):
 					return false
-				var ok := Towers.repair(self, pad)
+				var ok := Towers.upgrade(self, pad)
 				if ok:
-					toast("%s REPAIRED" % def["name"], Palette.C["gold"], 2.0)
+					toast("%s UPGRADED" % def["name"], Palette.C["gold"], 2.0)
 					refresh_menu()
 				return ok
-			options.append(repair_broken)
-		else:
-			var up = Towers.get_upgrade_cost(tower)
-			if up != null:
-				var upgrade_opt := {
-					"label": "UPGRADE %s" % def["name"],
-					"desc": "LEVEL %d TO %d  ·  FULL REPAIR" % [tower.level, tower.level + 1],
-					"cost": up,
-					"level": "LV %d/%d" % [tower.level, (def["levels"] as Array).size()],
-					"icon": "upgrade",
-				}
-				upgrade_opt["action"] = func() -> bool:
-					if not TowerData.can_afford(resources, up):
-						return false
-					var ok := Towers.upgrade(self, pad)
-					if ok:
-						toast("%s UPGRADED" % def["name"], Palette.C["gold"], 2.0)
-						refresh_menu()
-					return ok
-				options.append(upgrade_opt)
-			if tower.hp < tower.maxHp:
-				var cost := {"wood": 4, "stone": 2}
-				var repair_opt := {
-					"label": "REPAIR DEFENSE",
-					"desc": "RESTORE 45 STRUCTURE",
-					"cost": cost,
-				}
-				repair_opt["action"] = func() -> bool:
-					if not TowerData.can_afford(resources, cost):
-						return false
-					TowerData.pay(resources, cost)
-					tower.hp = minf(tower.maxHp, tower.hp + 45.0)
-					Particles.spawn_particles(self, pad.x, pad.y - 8.0, 8, {
-						"colors": [Palette.C["gold"], Palette.C["cream3"], Palette.C["brown3"]],
-						"speed": 35,
-						"gravity": -20,
-						"life": 0.5,
-					})
-					Audio.sfx("upgrade")
-					refresh_menu()
-					return true
-				options.append(repair_opt)
-		var salvage_opt := {
-			"label": "SALVAGE DEFENSE",
-			"desc": "REFUND HALF THE MATERIALS",
-		}
-		salvage_opt["action"] = func() -> bool:
-			Towers.sell(self, pad)
-			refresh_menu()
-			return true
-		options.append(salvage_opt)
+			options.append(upgrade_opt)
+		if tower.hp < tower.maxHp:
+			var cost := {"wood": 4, "stone": 2}
+			var repair_opt := {
+				"label": "REPAIR DEFENSE",
+				"desc": "RESTORE 45 STRUCTURE",
+				"cost": cost,
+			}
+			repair_opt["action"] = func() -> bool:
+				if not TowerData.can_afford(resources, cost):
+					return false
+				TowerData.pay(resources, cost)
+				tower.hp = minf(tower.maxHp, tower.hp + 45.0)
+				Particles.spawn_particles(self, pad.x, pad.y - 8.0, 8, {
+					"colors": [Palette.C["gold"], Palette.C["cream3"], Palette.C["brown3"]],
+					"speed": 35,
+					"gravity": -20,
+					"life": 0.5,
+				})
+				Audio.sfx("upgrade")
+				refresh_menu()
+				return true
+			options.append(repair_opt)
+	var salvage_opt := {
+		"label": "SALVAGE DEFENSE",
+		"desc": "REFUND HALF THE MATERIALS",
+	}
+	salvage_opt["action"] = func() -> bool:
+		if not Towers.sell(self, pad):
+			return false
+		# The pad goes with the tower; rebuilding the menu would point at a stale
+		# pad, so close it instead.
+		menu = null
+		return true
+	options.append(salvage_opt)
 	return {
 		"kind": "pad",
-		"title": "DEFENSE" if pad.tower != null else "BUILD DEFENSE",
-		"subtitle": ("BROKEN" if pad.tower.broken else TowerData.DEFS[pad.tower.type]["name"]) if pad.tower != null else "CHOOSE A DEFENSE",
+		"title": "DEFENSE",
+		"subtitle": "BROKEN" if tower.broken else def["name"],
 		"options": options,
 		"index": mini(keep_index, maxi(0, options.size() - 1)),
 		"pad": pad,
@@ -1326,7 +1758,13 @@ func _pay_rowan_tick(index: int) -> void:
 ## Deliver gather instalments as Rowan works, so the day shows progress instead
 ## of one invisible payout at dusk.
 func _update_rowan_work(_dt: float) -> void:
-	if rowan_order != "gather" or rowan == null or rowan.state != "working":
+	if rowan_order != "gather" or rowan == null:
+		return
+	# A node that emptied before he arrived sends him to the next one.
+	if rowan.state == "walking" and not _rowan_node_usable(rowan.target_node):
+		assign_rowan_order("gather")
+		return
+	if rowan.state != "working":
 		return
 	var def: Dictionary = GameData.rowan_orders.get("gather", {})
 	var tick := maxf(0.1, float(def.get("tick", 2.5)))
@@ -1334,6 +1772,47 @@ func _update_rowan_work(_dt: float) -> void:
 	while rowan.work_ticks < ticks and rowan.work_time >= float(rowan.work_ticks + 1) * tick:
 		_pay_rowan_tick(rowan.work_ticks)
 		rowan.work_ticks += 1
+
+
+## Point Sir Rowan at an order's destination. A gather order walks him to the
+## nearest un-depleted wood or stone node; every other order walks to the point
+## the data file names.
+func assign_rowan_order(id: String) -> void:
+	if rowan == null or not GameData.rowan_orders.has(id):
+		return
+	var def: Dictionary = GameData.rowan_orders[id]
+	var point: Array = def.get("target", [0, 0])
+	var spot := Vector2(float(point[0]), float(point[1]))
+	var node_index := nearest_node_index(def.get("node_types", []), rowan.x, rowan.y)
+	if node_index >= 0:
+		spot = Vector2(world.nodes[node_index].x, world.nodes[node_index].y)
+	rowan_order = id
+	rowan.assign(id, spot, node_index)
+
+
+## The nearest un-depleted node of one of `types` to a point, or -1 when there
+## is none. The lower index wins a tie, so the choice never depends on
+## iteration order.
+func nearest_node_index(types: Array, from_x: float, from_y: float) -> int:
+	var best := -1
+	var best_d := INF
+	for i in range(world.nodes.size()):
+		var node: GameWorld.ResourceNode = world.nodes[i]
+		if not types.has(node.type) or node.charges <= 0:
+			continue
+		var d := Util.dist(from_x, from_y, node.x, node.y)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+## True when Rowan's target is walkable: a point target always is, a node one
+## only while it still has charges.
+func _rowan_node_usable(index: int) -> bool:
+	if index < 0 or index >= world.nodes.size():
+		return true
+	return world.nodes[index].charges > 0
 
 
 ## Apply Sir Rowan's order at dusk, with diminishing returns for repeats.
@@ -1366,6 +1845,7 @@ func _apply_rowan_order() -> void:
 		"scout":
 			next_wave_preview = _preview_text()
 			rowan_gain = {"scout": mul > 0.0}
+			toast(next_wave_preview, Palette.C["tealGlow"], 4.0)
 		"rest":
 			var bonus := roundi(float(def["dog_hp"]) * mul)
 			dog.bonus_hp = bonus
@@ -1374,14 +1854,21 @@ func _apply_rowan_order() -> void:
 		toast("SIR ROWAN IS TIRED OF %s" % rowan_order.to_upper(), Palette.C["cream3"], 3.0)
 
 
+## The scout's report: how many waves to expect and the mood of the first one.
+## Never how many enemies — that is the suspense the banner deliberately withholds.
 func _preview_text() -> String:
 	var preview := WaveRunner.new(day, cycle)
 	if preview.waves.is_empty():
 		return ""
-	return "SCOUT: " + preview.wave_subtitle(preview.waves[0]["groups"])
+	var flavor := preview.wave_flavor(preview.waves[0])
+	var count := "%d WAVE%s" % [preview.waves.size(), "" if preview.waves.size() == 1 else "S"]
+	if flavor == "":
+		return "SCOUT: %s" % count
+	return "SCOUT: %s — %s" % [count, flavor]
 
 
 func open_rowan_menu() -> void:
+	cancel_placement()
 	menu = build_rowan_menu()
 	Audio.sfx("ui")
 
@@ -1399,9 +1886,7 @@ func build_rowan_menu(keep_index: int = 0) -> Dictionary:
 			opt["desc"] = "CHOSEN FOR TODAY" if key == rowan_order else "ALREADY ORDERED"
 		else:
 			opt["action"] = func() -> bool:
-				rowan_order = String(key)
-				var t: Array = GameData.rowan_orders[rowan_order]["target"]
-				rowan.assign(rowan_order, Vector2(float(t[0]), float(t[1])))
+				assign_rowan_order(String(key))
 				toast("SIR ROWAN: %s" % rowan_order.to_upper(), Palette.C["gold"], 2.5)
 				menu = null
 				return true
@@ -1415,15 +1900,144 @@ func build_rowan_menu(keep_index: int = 0) -> Dictionary:
 	}
 
 
-func open_camp_menu() -> void:
+## The tent is the trading post. Its three sections are separate menus because
+## `menu_layout` only fits about six rows; a back row returns to this root.
+func open_merchant_menu() -> void:
+	cancel_placement()
 	if phase == "night":
 		toast("CAMP WORK IS FOR DAYLIGHT", Palette.C["cream3"], 2.0)
 		return
-	var built = build_camp_menu()
-	if built == null:
-		toast("THE CAMP IS FULLY UPGRADED", Palette.C["cream3"], 2.0)
+	ensure_merchant_offers()
+	menu = build_merchant_menu()
+	Audio.sfx("ui")
+
+
+func build_merchant_menu(keep_index: int = 0) -> Dictionary:
+	var offered: int = merchant_offers.size() if marks_enabled else 0
+	var mark_desc := "NO MARKS TODAY"
+	if offered > 0:
+		mark_desc = "SOLD OUT TODAY" if not mark_purchase_available() else \
+			"%d FOR SALE TODAY" % offered
+	var options: Array = [
+		{
+			"label": "CAMP UPGRADES",
+			"desc": "TENT · BLADE · ARMOR · FIRE",
+			"action": func() -> bool:
+				open_camp_menu()
+				return true,
+		},
+		{
+			"label": "FANG MARKS",
+			"desc": mark_desc,
+			"action": func() -> bool:
+				open_merchant_marks()
+				return true,
+		},
+		{
+			"label": "TRADE",
+			"desc": "SWAP SPARE MATERIALS",
+			"action": func() -> bool:
+				open_merchant_trades()
+				return true,
+		},
+		{
+			"label": "LEAVE",
+			"desc": "",
+			"action": func() -> bool:
+				close_menu()
+				return true,
+		},
+	]
+	return {
+		"kind": "merchant",
+		"title": "THE TRADING POST",
+		"subtitle": "ONE A DAY",
+		"options": options,
+		"index": mini(keep_index, options.size() - 1),
+	}
+
+
+## Today's mark row. With marks disabled there are no offers at all, so the
+## menu keeps only the way back.
+func open_merchant_marks() -> void:
+	ensure_merchant_offers()
+	menu = build_merchant_marks_menu()
+	Audio.sfx("ui")
+
+
+func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
+	var options: Array = []
+	var spent := not mark_purchase_available()
+	if marks_enabled:
+		for id in merchant_offers:
+			var mark_id := String(id)
+			var def := FangMarks.mark(mark_id)
+			var held := FangMarks.stacks(marks, mark_id)
+			var cap := FangMarks.max_stacks(mark_id)
+			var opt := {
+				"label": String(def.get("name", mark_id)),
+				"desc": "%s  ·  %d/%d" % [String(def.get("verb", "")), held, cap],
+				"cost": mark_price(mark_id),
+			}
+			if spent:
+				opt["desc"] = "SOLD TODAY"
+			else:
+				opt["action"] = func() -> bool:
+					return buy_mark(mark_id)
+			options.append(opt)
+	options.append(_back_option())
+	return {
+		"kind": "marks",
+		"title": "FANG MARKS",
+		"subtitle": "SOLD OUT TODAY" if spent else "ONE A DAY",
+		"options": options,
+		"index": mini(keep_index, options.size() - 1),
+	}
+
+
+func open_merchant_trades() -> void:
+	menu = build_merchant_trades_menu()
+	Audio.sfx("ui")
+
+
+func build_merchant_trades_menu(keep_index: int = 0) -> Dictionary:
+	var options: Array = []
+	for row in GameData.merchant().get("trades", []):
+		var trade: Dictionary = row
+		var opt := {
+			"label": String(trade.get("label", "TRADE")),
+			"desc": String(trade.get("desc", "")),
+			"cost": (trade.get("cost", {}) as Dictionary).duplicate(),
+		}
+		opt["action"] = func() -> bool:
+			return do_trade(trade)
+		options.append(opt)
+	options.append(_back_option())
+	return {
+		"kind": "trades",
+		"title": "TRADE",
+		"subtitle": "REPEATABLE",
+		"options": options,
+		"index": mini(keep_index, options.size() - 1),
+	}
+
+
+func _back_option() -> Dictionary:
+	return {
+		"label": "BACK",
+		"desc": "RETURN TO THE MERCHANT",
+		"action": func() -> bool:
+			open_merchant_menu()
+			return true,
+	}
+
+
+func open_camp_menu() -> void:
+	cancel_placement()
+	if phase == "night":
+		toast("CAMP WORK IS FOR DAYLIGHT", Palette.C["cream3"], 2.0)
 		return
-	menu = built
+	menu = build_camp_menu()
 	Audio.sfx("ui")
 
 
@@ -1541,7 +2155,12 @@ func build_camp_menu(keep_index: int = 0):
 		options.append(stoke)
 
 	if options.is_empty():
-		return null
+		var full := {
+			"label": "FULLY UPGRADED",
+			"desc": "NOTHING LEFT TO IMPROVE",
+		}
+		options.append(full)
+	options.append(_back_option())
 	return {
 		"kind": "camp",
 		"title": "CAMP UPGRADES",
@@ -1555,14 +2174,17 @@ func refresh_menu() -> void:
 	if menu == null:
 		return
 	var keep: int = menu["index"]
-	if menu["kind"] == "pad":
-		var pad = menu["pad"]
-		menu = build_pad_menu(pad, keep)
-	elif menu["kind"] == "camp":
-		var rebuilt = build_camp_menu(keep)
-		menu = rebuilt
-		if rebuilt == null:
-			toast("THE CAMP IS FULLY UPGRADED", Palette.C["cream3"], 2.0)
+	match String(menu["kind"]):
+		"pad":
+			menu = build_pad_menu(menu["pad"], keep)
+		"camp":
+			menu = build_camp_menu(keep)
+		"merchant":
+			menu = build_merchant_menu(keep)
+		"marks":
+			menu = build_merchant_marks_menu(keep)
+		"trades":
+			menu = build_merchant_trades_menu(keep)
 
 
 func close_menu() -> void:
@@ -1628,8 +2250,10 @@ func menu_layout():
 	if menu == null:
 		return null
 	var w := 322.0
-	var row_h := 34.0
+	# Six rows (a full camp list with its back row) would overflow the screen at
+	# the usual height, so the rows tighten instead of the panel leaving the frame.
 	var n: int = menu["options"].size()
+	var row_h := 34.0 if n <= 5 else 29.0
 	var height := 48.0 + n * row_h + 22.0
 	var x := roundf((480.0 - w) / 2.0)
 	var y := roundf(maxf(10.0, minf(270.0 - height - 10.0, 135.0 - height / 2.0)))

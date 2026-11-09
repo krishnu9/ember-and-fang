@@ -34,9 +34,15 @@ func _draw() -> void:
 		if at.is_finite():
 			_draw_tutorial_marker(at)
 
+	# Buildable ground is drawn above the lighting layer and below the HUD, so
+	# placement stays readable at dusk without covering the interface.
+	if game.placing and game.menu == null:
+		_draw_build_markers()
+
 	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
 	if in_play:
 		_draw_hud()
+		_draw_mark_tray()
 		if game.menu != null:
 			_draw_menu()
 		if game.paused:
@@ -100,6 +106,17 @@ func _draw_tutorial_marker(at: Vector2) -> void:
 	_painter.px(at.x - 2.0, y - 5.0 + bob, 5, 1, col)
 	_painter.px(at.x - 1.0, y - 4.0 + bob, 3, 1, col)
 	_painter.px(at.x, y - 3.0 + bob, 1, 1, col)
+
+
+## The marked ground while placing: a small ring on every free spot, brighter
+## and filled under the dog. Only free spots are drawn, so an expended one
+## cannot look buildable.
+func _draw_build_markers() -> void:
+	for spot in game.world.build_spots:
+		if not game.spot_is_clear(spot):
+			continue
+		var under: bool = game.placement_spot != null and spot.distance_to(game.placement_spot) < 0.5
+		_art.draw_build_marker(_painter, spot.x, spot.y, game.time, under)
 
 
 # --------------------------------------------------------------------------
@@ -233,6 +250,61 @@ func _time_string(seconds: float) -> String:
 
 
 # --------------------------------------------------------------------------
+# Fang Marks
+# --------------------------------------------------------------------------
+
+func _family_color(family: String) -> Color:
+	match family:
+		"bite":
+			return Palette.C["gold"]
+		"dash":
+			return Palette.C["blue4"]
+		"survival":
+			return Palette.C["green5"]
+		"widow":
+			return Palette.C["purple3"]
+	return Palette.C["cream3"]
+
+
+func _short_mark_name(id: String) -> String:
+	var def: Dictionary = FangMarks.mark(id)
+	return String(def.get("short", String(def.get("name", id)))).to_upper()
+
+
+## The marks held this run, as a compact tray under the resource block. Two
+## family-coloured columns, capped so it cannot cover the play field's centre.
+func _draw_mark_tray() -> void:
+	if game.marks.is_empty():
+		return
+	var entries: Array = []
+	for id in game.marks:
+		if FangMarks.has(String(id)) and int(game.marks[id]) > 0:
+			entries.append(String(id))
+	if entries.is_empty():
+		return
+	entries.sort_custom(func(a, b): return _mark_sort_key(a) < _mark_sort_key(b))
+	var rows: int = int(ceil(entries.size() / 2.0))
+	var h := 14 + rows * 10
+	var x := 342.0
+	var y := 32.0
+	_panel(x, y, 132, h)
+	_text("FANG MARKS", x + 4, y + 4, Palette.C["gold"])
+	for i in range(entries.size()):
+		var id: String = entries[i]
+		var def: Dictionary = FangMarks.mark(id)
+		var cx := x + 4 + (i % 2) * 63
+		var cy := y + 15 + (i / 2) * 10
+		draw_rect(Rect2(cx, cy + 1, 3, 5), _family_color(String(def["family"])))
+		_text(_short_mark_name(id), cx + 6, cy, Palette.C["cream2"])
+		_text("x%d" % int(game.marks[id]), cx + 60, cy, Palette.C["gold"], 1, "right")
+
+
+func _mark_sort_key(id: String) -> String:
+	var def: Dictionary = FangMarks.mark(id)
+	return "%d_%s" % [FangMarks.FAMILIES.find(String(def.get("family", ""))), id]
+
+
+# --------------------------------------------------------------------------
 # HUD
 # --------------------------------------------------------------------------
 
@@ -285,11 +357,12 @@ func _draw_hud() -> void:
 	else:
 		_draw_bar(11, 44, 134, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
 
-	# Progress and the defense budget share the last line of the block.
-	var slots_full: bool = game.slots_used() >= game.slots_total
+	# The cycle number and the free build slots each get their own line: the
+	# slot label is long enough to collide with the cycle when they share one.
+	var slots_free: int = maxi(0, game.slots_total - game.slots_used())
 	_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
-	_text("SLOTS %d/%d" % [game.slots_used(), game.slots_total], 149, 50,
-		Palette.C["red"] if slots_full else Palette.C["cream2"], 1, "right")
+	_text("SLOTS AVAILABLE — %d" % slots_free, 11, 58,
+		Palette.C["red"] if slots_free == 0 else Palette.C["cream2"])
 
 	# ---- Right: resources ----
 	_panel(342, 6, 132, 22)
@@ -401,10 +474,17 @@ func _draw_hud() -> void:
 			var x: float = 240.0 - (total_waves * 9.0) / 2.0 + i * 9.0
 			draw_rect(Rect2(roundf(x), 47, 6, 3), Palette.C["purple4"] if active else Palette.C["ink3"])
 
+	# ---- Scout report: how many waves, and what the first one feels like ----
+	# y=78 sits below the top panels (which end at 68) so a long mood line never
+	# runs through the slot count.
+	if game.next_wave_preview != "":
+		_text(game.next_wave_preview, 240, 78, Color(158.0 / 255.0, 240.0 / 255.0, 226.0 / 255.0, 0.8),
+			1, "center")
+
 
 func _day_hint() -> String:
 	if game.day == 1 and not game.hints.get("gathered", false):
-		return "TAP E TO GATHER"
+		return "TAP OR HOLD E TO GATHER"
 	if game.phaseTime < 12.0:
 		return "NIGHTFALL IS CLOSE"
 	return "HOLD N TO CALL NIGHT EARLY"
@@ -514,7 +594,7 @@ func _draw_title() -> void:
 	_panel(62, 184, 356, 68, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.8)})
 	_text("DAY - GATHER & BUILD", 78, 193, Palette.C["gold"])
 	_text("WASD MOVE · TAP OR HOLD E GATHER / INTERACT", 60, 204, Palette.C["cream2"])
-	_text("E AT PADS BUILD · E AT TENT UPGRADE", 78, 215, Palette.C["cream2"])
+	_text("B MARK GROUND · E BUILD · E AT TENT UPGRADE", 78, 215, Palette.C["cream2"])
 	_text("NIGHT - DEFEND THE TENT", 78, 228, Palette.C["eye"])
 	_text("LMB BITE · SPACE DASH · Q BARK · R BERRY", 78, 239, Palette.C["cream2"])
 

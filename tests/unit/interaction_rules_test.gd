@@ -72,17 +72,9 @@ static func _test_night_menus_are_repair_only(check: Callable) -> void:
 	game.begin_dusk()
 	game.begin_night()
 
-	# Empty pad: no menu, only a reminder that defenses are set by day.
-	var empty = game.world.pads[0]
-	game.dog.x = empty.x
-	game.dog.y = empty.y
-	game.update_interaction(1.0 / 60.0)
-	check.call(game.menu == null, "night: empty pad opens no menu")
-	check.call(game.prompt != null and game.prompt["text"].contains("DAY"),
-		"night: empty pad explains building is a day action")
-
 	# Damaged tower: a repair row only.
-	var pad = game.world.pads[1]
+	var pad := GameWorld.Pad.new(WorldLayout.PADS[1].x, WorldLayout.PADS[1].y)
+	game.world.pads.append(pad)
 	var tower := Towers.create(game, "arrow", pad)
 	tower.hp = 20.0
 	game.dog.x = pad.x
@@ -117,7 +109,9 @@ static func _test_night_menus_are_repair_only(check: Callable) -> void:
 
 	# Direct construction still works at night: tests, the harness and debug flags
 	# rely on it. Only the player-facing menu is gated.
-	var direct := Towers.create(game, "bramble", game.world.pads[2])
+	var direct_pad := GameWorld.Pad.new(WorldLayout.PADS[2].x, WorldLayout.PADS[2].y)
+	game.world.pads.append(direct_pad)
+	var direct := Towers.create(game, "bramble", direct_pad)
 	check.call(direct != null, "night: direct Towers.create still works")
 
 

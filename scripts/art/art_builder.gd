@@ -416,6 +416,27 @@ func draw_pad(s, x: float, y: float, t: float, near: bool = false, empty: bool =
 	s.pop()
 
 
+## A pulsing gold ring on ground the player may build on. `under` marks the spot
+## beneath the dog, drawn brighter and filled so the choice reads at a glance.
+func draw_build_marker(s, x: float, y: float, t: float, under: bool = false) -> void:
+	s.push()
+	s.translate(roundf(x), roundf(y))
+	var pulse := 0.5 + 0.5 * sin(t * 3.0 + x * 0.17)
+	if under:
+		s.alpha = 0.28 + pulse * 0.2
+		s.ellipse(0, 0, 11, 4, C.gold)
+	s.alpha = (0.8 if under else 0.5) + pulse * 0.2
+	for i in range(20):
+		var a := (float(i) / 20.0) * Util.TAU
+		s.px(roundf(cos(a) * 9.0), roundf(sin(a) * 3.8), 1, 1,
+			C.cream if under else C.gold)
+	# A small core keeps a lone marker readable against the forest floor.
+	s.alpha = 0.45 + pulse * 0.3
+	s.px(-1, -1, 3, 2, C.cream3 if under else C.gold2)
+	s.alpha = 1.0
+	s.pop()
+
+
 func draw_pickup(s, kind: String, x: float, y: float) -> void:
 	s.push()
 	s.translate(roundf(x), roundf(y))
@@ -441,6 +462,11 @@ func draw_pickup(s, kind: String, x: float, y: float) -> void:
 			s.px(-3, -2, 6, 4, C.stone0)
 			s.px(-2, -3, 4, 3, C.stone2)
 			s.px(-1, -3, 2, 1, C.stone3)
+		"wood":
+			s.px(-4, -2, 8, 3, C.brown0)
+			s.px(-4, -2, 8, 1, C.brown2)
+			s.px(-1, -2, 2, 3, C.brown3)
+			s.px(-4, -3, 2, 1, C.brown3)
 	s.pop()
 
 

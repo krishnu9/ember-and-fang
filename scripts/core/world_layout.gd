@@ -63,6 +63,8 @@ static var GATES: Array = [
 	{"x": 472.0, "y": 150.0, "lane": 3, "name": "east"},
 ]
 
+## The legacy fixed build anchors. v5 stores towers by coordinate, so this table
+## survives only as the v4 save mapping and as deterministic placement anchors.
 static var PADS: Array = [
 	Vector2(306, 152),
 	Vector2(288, 199),
@@ -72,6 +74,75 @@ static var PADS: Array = [
 	Vector2(240, 86),
 	Vector2(288, 105),
 ]
+
+## Free placement (v1.4) samples buildable ground on this grid inside BOUNDS.
+const BUILD_GRID := 24.0
+## Two pads may not stand closer than this. Checked against the dynamic pad
+## list, so it cannot be baked into the static build spots.
+const PAD_SPACING := 28.0
+## A build spot must sit between these distances from the nearest lane segment:
+## close enough to defend it, far enough that it never blocks the path.
+const BUILD_LANE_MIN := 14.0
+const BUILD_LANE_MAX := 42.0
+## Keep-out radii from camp features and resource nodes.
+const BUILD_TENT_CLEAR := 34.0
+const BUILD_FIRE_CLEAR := 24.0
+const BUILD_SPAWN_CLEAR := 18.0
+const BUILD_NODE_CLEAR := 24.0
+
+
+## Candidate ground for free tower placement: a 24 px grid over BOUNDS plus the
+## seven legacy anchors, keeping only points that are 14-42 px from a lane and
+## clear of the tent, campfire, dog spawn and every resource node.
+static func buildable_spots(nodes: Array) -> Array:
+	var spots: Array = []
+	var x := BOUNDS.position.x
+	while x <= BOUNDS.end.x:
+		var y := BOUNDS.position.y
+		while y <= BOUNDS.end.y:
+			var p := Vector2(x, y)
+			if _is_buildable(p, nodes):
+				spots.append(p)
+			y += BUILD_GRID
+		x += BUILD_GRID
+	for pad in PADS:
+		if _is_buildable(pad, nodes):
+			spots.append(pad)
+	return spots
+
+
+static func _is_buildable(p: Vector2, nodes: Array) -> bool:
+	var lane_d := _distance_to_lanes(p)
+	if lane_d < BUILD_LANE_MIN or lane_d > BUILD_LANE_MAX:
+		return false
+	if p.distance_to(Vector2(TENT_X, TENT_Y)) < BUILD_TENT_CLEAR:
+		return false
+	if p.distance_to(CAMPFIRE) < BUILD_FIRE_CLEAR:
+		return false
+	if p.distance_to(SPAWN_DOG) < BUILD_SPAWN_CLEAR:
+		return false
+	for node in nodes:
+		if p.distance_to(Vector2(node.x, node.y)) < float(node.r) + BUILD_NODE_CLEAR:
+			return false
+	return true
+
+
+## Distance from `p` to the closest segment of any lane polyline.
+static func _distance_to_lanes(p: Vector2) -> float:
+	var best := INF
+	for lane in LANES:
+		for i in range((lane as Array).size() - 1):
+			best = minf(best, _distance_to_segment(p, lane[i], lane[i + 1]))
+	return best
+
+
+static func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq == 0.0:
+		return p.distance_to(a)
+	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
 
 ## [type, x, y, variant]
 static var RESOURCE_NODES: Array = [

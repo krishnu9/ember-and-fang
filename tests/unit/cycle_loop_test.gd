@@ -24,6 +24,10 @@ static func _ended_cycle() -> Game:
 	game.slot_awards_claimed = [2, 4]
 	game.upgrades = {"weapon": 1, "armor": 2, "fire": 3, "tent": 1}
 	game.resources = {"wood": 10, "stone": 4, "berries": 0, "herbs": 0}
+	# Free placement starts with no pads; this test stands its towers on the
+	# legacy anchors so the per-pad assertions keep their meaning.
+	for p in WorldLayout.PADS:
+		game.world.pads.append(GameWorld.Pad.new(p.x, p.y))
 	return game
 
 
@@ -61,7 +65,7 @@ static func _test_salvage(check: Callable) -> void:
 	game.resources = {"wood": 16, "stone": 4, "berries": 0, "herbs": 0}
 	game._begin_new_cycle()
 
-	check.call(game.world.pads[0].tower == null, "cycle: defenses are dismantled")
+	check.call(game.world.pads.is_empty(), "cycle: defenses are dismantled and pads cleared")
 	# 16 wood + floor(12 / 2) salvage = 22; a quarter is 5 (floor). Stone:
 	# 4 + 2 = 6; a quarter is 1. Then the starting stock is added back.
 	check.call(game.resources["wood"] == 6 + 5, "cycle: salvage pays half, then caches")
@@ -110,7 +114,9 @@ static func _test_checkpoint_restore(check: Callable) -> void:
 	game.slots_total = 1
 	game.world.tent.hp = 0.0
 	game.resources = {"wood": 20, "stone": 10, "berries": 0, "herbs": 0}
-	check.call(game.try_build("arrow", game.world.pads[0]), "checkpoint: a later tower was built")
+	var late_pad := GameWorld.Pad.new(WorldLayout.PADS[0].x, WorldLayout.PADS[0].y)
+	game.world.pads.append(late_pad)
+	check.call(game.try_build("arrow", late_pad), "checkpoint: a later tower was built")
 
 	check.call(game.restore_checkpoint(), "checkpoint: a saved cycle restores")
 	check.call(game.cycle == 2 and game.day == 1, "checkpoint: time rewinds to the cycle dawn")
@@ -121,7 +127,7 @@ static func _test_checkpoint_restore(check: Callable) -> void:
 	check.call(game.upgrades["weapon"] == 1 and game.upgrades["tent"] == 1,
 		"checkpoint: the camp comes back")
 	check.call(game.slots_total == 4, "checkpoint: the slots come back")
-	check.call(game.world.pads[0].tower == null, "checkpoint: the dawn had no towers")
+	check.call(game.world.pads.is_empty(), "checkpoint: the rewound dawn has no pads")
 	check.call(is_equal_approx(game.world.tent.hp, game.world.tent.maxHp),
 		"checkpoint: the tent is whole again")
 	check.call(game.phase == "day", "checkpoint: the run resumes in the day")

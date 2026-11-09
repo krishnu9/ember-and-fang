@@ -1,0 +1,136 @@
+{
+  "marks": [
+    {
+      "id": "cinder_fang",
+      "name": "CINDER FANG",
+      "short": "CINDER",
+      "family": "bite",
+      "verb": "IGNITE",
+      "effect": "burn",
+      "stack": {"kind": "stackable", "max": 3},
+      "params": {"dps": 4.0, "time": 3.0},
+      "desc": "YOUR BITE SETS THEM BURNING"
+    },
+    {
+      "id": "wide_fang",
+      "name": "WIDE FANG",
+      "short": "WIDE",
+      "family": "bite",
+      "verb": "CLEAVE",
+      "effect": "cleave",
+      "stack": {"kind": "stackable", "max": 2},
+      "params": {"reach": 8.0, "arc": 0.35},
+      "desc": "A WIDER ARC AND A LONGER REACH"
+    },
+    {
+      "id": "red_tooth",
+      "name": "RED TOOTH",
+      "short": "RED",
+      "family": "bite",
+      "verb": "DRAIN",
+      "effect": "lifesteal",
+      "stack": {"kind": "stackable", "max": 3},
+      "params": {"ratio": 0.15},
+      "desc": "BITE DAMAGE HEALS YOU"
+    },
+    {
+      "id": "thorncoat",
+      "name": "THORNCOAT",
+      "short": "THORN",
+      "family": "dash",
+      "verb": "REFLECT",
+      "effect": "thorns",
+      "stack": {"kind": "stackable", "max": 2},
+      "params": {"damage": 7.0},
+      "desc": "WHOEVER HURTS YOU GETS HURT"
+    },
+    {
+      "id": "echo_step",
+      "name": "ECHO STEP",
+      "short": "ECHO",
+      "family": "dash",
+      "verb": "ECHO",
+      "effect": "echo",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"delay": 0.3, "ratio": 0.6, "radius": 24.0},
+      "desc": "YOUR DASH STRIKES AGAIN WHERE IT BEGAN"
+    },
+    {
+      "id": "silk_sever",
+      "name": "SILK-SEVER",
+      "short": "SILK",
+      "family": "dash",
+      "verb": "SEVER",
+      "effect": "web_sever",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"web_time": 1.0},
+      "desc": "WEBS CUT SHORT, AND A DASH CUTS THEM"
+    },
+    {
+      "id": "guard",
+      "name": "GUARD",
+      "short": "GUARD",
+      "family": "survival",
+      "verb": "BRACE",
+      "effect": "guard",
+      "stack": {"kind": "stackable", "max": 2},
+      "params": {"still": 0.6, "reduction": 0.25},
+      "desc": "STANDING STILL TURNS THE BLOW"
+    },
+    {
+      "id": "regrow",
+      "name": "REGROW",
+      "short": "REGROW",
+      "family": "survival",
+      "verb": "MEND",
+      "effect": "regrow",
+      "stack": {"kind": "stackable", "max": 3},
+      "params": {"heal": 10.0, "regen": 0.35},
+      "desc": "BERRIES MEND MORE, AND DAYLIGHT MENDS"
+    },
+    {
+      "id": "scavenge",
+      "name": "SCAVENGE",
+      "short": "SCAV",
+      "family": "survival",
+      "verb": "FORAGE",
+      "effect": "scavenge",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"radius": 48.0, "pickup": 6.0, "speed": 90.0},
+      "desc": "DROPS COME TO YOU"
+    },
+    {
+      "id": "widows_kiss",
+      "name": "WIDOW'S KISS",
+      "short": "KISS",
+      "family": "widow",
+      "verb": "POISON",
+      "effect": "venom",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"dps": 3.0, "time": 4.0},
+      "desc": "HER VENOM LIVES IN YOUR FANG"
+    },
+    {
+      "id": "widows_veil",
+      "name": "WIDOW'S VEIL",
+      "short": "VEIL",
+      "family": "widow",
+      "verb": "ENSNARE",
+      "effect": "dash_web",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"radius": 26.0, "slow": 0.55, "time": 3.0},
+      "desc": "YOUR DASH LEAVES A SNARE"
+    },
+    {
+      "id": "widows_brood",
+      "name": "WIDOW'S BROOD",
+      "short": "BROOD",
+      "family": "widow",
+      "verb": "REAP",
+      "effect": "brood",
+      "stack": {"kind": "unique", "max": 1},
+      "params": {"chance": 0.2, "heal": 8.0},
+      "desc": "SLAIN BROOD DROP MORSELS"
+    }
+  ]
+}

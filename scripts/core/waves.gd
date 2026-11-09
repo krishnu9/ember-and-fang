@@ -34,6 +34,7 @@ static func build_waves(n: int, cycle: int = 1) -> Array:
 			"groups": groups,
 			"gates": wave["gates"],
 			"interval": float(wave["interval"]),
+			"subtitle": String(wave.get("subtitle", "")),
 		})
 	return out
 
@@ -104,7 +105,7 @@ func start_wave(game) -> void:
 	waveIndex += 1
 	var final := waveIndex == waves.size()
 	game.show_banner("THE FINAL WAVE" if final else "WAVE %d" % waveIndex,
-		wave_subtitle(wave["groups"]), 2.5)
+		wave_flavor(wave), 2.5)
 	Audio.sfx("wave")
 	for gate_idx in wave["gates"]:
 		var gate: Dictionary = game.world.gates[gate_idx]
@@ -117,20 +118,10 @@ func start_wave(game) -> void:
 		})
 
 
-func wave_subtitle(groups: Array) -> String:
-	var counts := {}
-	for g in groups:
-		counts[g["type"]] = counts.get(g["type"], 0) + g["count"]
-	var bits: Array[String] = []
-	if counts.get("crawler", 0) > 0:
-		bits.append("%d CRAWLERS" % counts["crawler"])
-	if counts.get("runner", 0) > 0:
-		bits.append("%d SKITTERERS" % counts["runner"])
-	if counts.get("armored", 0) > 0:
-		bits.append("%d CARAPACES" % counts["armored"])
-	if counts.get("boss", 0) > 0:
-		bits.append("THE WIDOW")
-	return " · ".join(bits)
+## The wave's atmosphere line from `data/waves.json`. No enemy is ever counted:
+## what arrives is meant to be a surprise, so the banner names a mood instead.
+func wave_flavor(wave: Dictionary) -> String:
+	return String(wave.get("subtitle", ""))
 
 
 func update(game, dt: float) -> void:
@@ -183,5 +174,5 @@ func update(game, dt: float) -> void:
 			timer = 7.0
 			var next: Dictionary = waves[waveIndex]
 			game.show_banner("A MOMENT TO BREATHE",
-				"NEXT: %s" % wave_subtitle(next["groups"]), 3.4)
+				"NEXT: %s" % wave_flavor(next), 3.4)
 			game.toast("REPAIR DEFENSES (E) BEFORE THE NEXT WAVE", Palette.C["cream2"], 3.5)

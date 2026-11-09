@@ -56,7 +56,8 @@ static func _test_broken_defense(check: Callable) -> void:
 	var game := Game.new()
 	game.start_run()
 	game.resources = {"wood": 999, "stone": 999, "berries": 999, "herbs": 999}
-	var pad = game.world.pads[0]
+	var pad := GameWorld.Pad.new(WorldLayout.PADS[0].x, WorldLayout.PADS[0].y)
+	game.world.pads.append(pad)
 	var tower := Towers.create(game, "arrow", pad)
 	check.call(tower != null and not tower.broken, "defense: starts intact")
 
