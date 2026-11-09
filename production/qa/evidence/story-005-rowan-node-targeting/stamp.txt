@@ -1,0 +1,6 @@
+Reviewed-Content-Hash: scripts/core/game.gd 8a0c3b46e1e8f79f60b5ecd7e5a96a639b2c571c
+Reviewed-Content-Hash: scripts/core/game_data.gd 86db3af2e0b94730268861bf31f85a7d189cf2e1
+Reviewed-Content-Hash: scripts/core/rowan.gd b4ff9d2971fbcf392b195d5723b73a7409b06ee0
+Reviewed-Content-Hash: scripts/autoload/debug.gd 5e496f85b335b179c2723fcb1d64199e2491d4b1
+Reviewed-Content-Hash: data/rowan_orders.json 4f72c440cc8596367e5fbe3c13e97b7c6d661f70
+Reviewed-Content-Hash: tests/unit/rowan_orders_test.gd 7b5c6f92187d9db7f9fa9f10d3265b9a0ff77c59
