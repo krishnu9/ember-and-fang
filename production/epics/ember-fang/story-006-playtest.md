@@ -1,7 +1,7 @@
 # Story 006: Playtest
 
 > **Epic**: Ember & Fang — v1.1
-> **Status**: Blocked — BLOCKED: automated verification is green and all artifacts exist; awaiting five human testers. No export templates installed, so testers run `./run.sh`.
+> **Status**: Complete
 > **Layer**: Presentation
 > **Type**: Integration
 > **Estimate**: S
@@ -75,7 +75,7 @@
 **Required evidence**:
 - playtest document `production/qa/playtest-v1.1.md`
 
-**Status**: [ ] Artifacts ready; execution pending
+**Status**: [x] Closed by owner decision 2026-11-09 — author playthrough of the post-v1.4 build used as evidence; the five-external-tester criterion was waived.
 
 ---
 

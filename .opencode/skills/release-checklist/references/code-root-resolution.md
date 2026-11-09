@@ -11,7 +11,7 @@ code. This file is the procedure for applying it.
 
 | `engine.name` | Code root | Why it cannot be `src/` |
 |---|---|---|
-| Godot | `scripts/` (this project) | No constraint; Godot loads from `res://` anywhere under the project root |
+| Godot | `engine.code_root`, else `src/` (this project: `scripts/`) | No constraint; Godot loads from `res://` anywhere under the project root |
 | Unity | `Assets/` | Unity compiles **only** `Assets/` and `Packages/` |
 | Unreal | `Source/<Module>/` | UnrealBuildTool discovers modules under `Source/`; content lives in `Content/` |
 
@@ -19,18 +19,23 @@ code. This file is the procedure for applying it.
 
 ## Resolution order
 
-1. `engine.name` from `project.local.yaml`, then `project.yaml`.
-2. The legacy mirror: an `Engine:` line in
+1. `engine.code_root` from `project.local.yaml`, then `project.yaml` — an
+   explicit root the project recorded. It beats the convention below: Godot
+   has no build constraint on where code lives, so `scripts/` is as valid as
+   `src/`.
+2. `engine.name` from `project.local.yaml`, then `project.yaml`, mapped to the
+   engine's conventional root: Godot `src/`, Unity `Assets/`, Unreal `Source/`.
+3. The legacy mirror: an `Engine:` line in
    `.claude/docs/technical-preferences.md`. A value of `[TO BE CONFIGURED]`
    does not count.
-3. Derivation from the tree, but **only when it is unambiguous**. Exactly one of
+4. Derivation from the tree, but **only when it is unambiguous**. Exactly one of
    `src/`, `Assets/` or `Source/` present means that is the root. Two or more
    present means the project is genuinely undecidable — do not guess. Compare the
    names exactly as the directory listing spells them: on Windows and default
    macOS an existence test for `Assets/` also succeeds on Godot's own `assets/`,
    which would make `src/` + `assets/` look ambiguous and a lone `assets/` look
    like Unity.
-4. Otherwise: **unresolved.**
+5. Otherwise: **unresolved.**
 
 The hooks already implement exactly this as `resolve_code_root()` in
 `.claude/hooks/yaml-helper.sh`. Skills must match its semantics so that a hook

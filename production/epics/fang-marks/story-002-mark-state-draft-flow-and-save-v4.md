@@ -1,7 +1,7 @@
 # Story 002: Mark state, dawn draft flow and save v4
 
 > **Epic**: Ember & Fang — v1.3 Fang Marks
-> **Status**: Ready
+> **Status**: Done
 > **Layer**: Foundation
 > **Type**: Integration
 > **Estimate**: M
@@ -68,7 +68,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 **Story Type**: Integration
 **Required evidence**: `tests/unit/save_v4_migration_test.gd` run headlessly, plus the existing suite staying green.
-**Status**: [ ] Not yet created
+**Status**: [x] Created — mark state, save v4 and the draft flow shipped in 93ef362. The draft half was superseded by v1.4 (forced draft removed, save v5, merchant); `tests/unit/save_v5_migration_test.gd` now carries the v1–v4→v5 chain, and `game.gd` still owns `marks` and `widow_claimed_cycle`.
 
 ---
 

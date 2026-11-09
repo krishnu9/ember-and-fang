@@ -1,7 +1,7 @@
 # Story 001: Fang Mark roster, data file and pure draft module
 
 > **Epic**: Ember & Fang — v1.3 Fang Marks
-> **Status**: Ready
+> **Status**: Done
 > **Layer**: Foundation
 > **Type**: Logic
 > **Estimate**: M
@@ -68,7 +68,7 @@ N/A — no qa-lead specs at this tier; implement against the Acceptance Criteria
 
 **Story Type**: Logic
 **Required evidence**: `tests/unit/fang_marks_test.gd`, run by the headless suite.
-**Status**: [ ] Not yet created
+**Status**: [x] Created — `data/fang_marks.json`, `scripts/core/fang_marks.gd` and `tests/unit/fang_marks_test.gd` shipped in 93ef362; the suite covers roster shape, loader rejection and offer determinism.
 
 ---
 
