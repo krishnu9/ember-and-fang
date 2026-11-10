@@ -6,6 +6,12 @@
         0,
         2
       ],
+      "gates_late": [
+        0,
+        1,
+        2
+      ],
+      "min_night": 3,
       "interval": 0.85,
       "groups": [
         {
@@ -17,6 +23,12 @@
           "type": "runner",
           "fixed": 2,
           "min_night": 3
+        },
+        {
+          "type": "crawler",
+          "base": -2,
+          "per_night": 1,
+          "min_night": 3
         }
       ]
     },
@@ -26,6 +38,12 @@
         1,
         3
       ],
+      "gates_late": [
+        1,
+        2,
+        3
+      ],
+      "min_night": 3,
       "interval": 0.75,
       "groups": [
         {
@@ -39,6 +57,12 @@
           "per_night": 0.4,
           "floor": true,
           "min_night": 2
+        },
+        {
+          "type": "runner",
+          "base": -2,
+          "per_night": 1,
+          "min_night": 3
         }
       ]
     },

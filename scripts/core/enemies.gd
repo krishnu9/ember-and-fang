@@ -147,7 +147,7 @@ static func _check_boss_enrage(game, e: Enemy) -> void:
 	e.dmg *= 1.2
 	e.specialCd = 0.8
 	e.web_cd = minf(e.web_cd, 1.2)
-	game.show_banner("THE WIDOW SCREAMS", "HER BROOD ANSWERS", 2.6, 1)
+	game.show_banner("THE WIDOW SCREAMS", "HER BROOD ANSWERS", 2.6)
 	game.toast("SHE IS WOUNDED — AND FASTER", Palette.C["eye"], 3.0)
 	game.shake = maxf(game.shake, 9.0)
 	Audio.sfx("boss")

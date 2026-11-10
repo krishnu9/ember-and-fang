@@ -222,7 +222,7 @@ func _empty_nights(total: int) -> Dictionary:
 		nights[n] = {
 			"runs": 0, "survived": 0, "tent_hp": 0.0, "time": 0.0,
 			"wave": 0, "towers": 0, "resources": 0,
-			"drops": 0, "repaired": 0, "marks": 0, "pads": 0,
+			"drops": 0, "repaired": 0, "marks": 0, "pads": 0, "spawned": 0,
 		}
 	return nights
 
@@ -242,6 +242,7 @@ func _collect(nights: Dictionary, rows: Array) -> void:
 		row["repaired"] += r["repaired"]
 		row["marks"] += r["marks"]
 		row["pads"] += r["pads"]
+		row["spawned"] += r["spawned"]
 
 
 ## One full run under `policy` ("active" or "passive"). Returns one row per
@@ -590,6 +591,7 @@ func _run_night(game: Game, policy: String) -> Dictionary:
 	var boss_time := -1.0
 	var drops_before := int(game.stats.get("drops", 0))
 	var patches_before := int(game.stats.get("repaired", 0))
+	var spawned_before := int(game.stats.get("spawned", 0))
 	while game.phase == "night" and elapsed < NIGHT_TIMEOUT:
 		# Capture before the policy acts: the dog's own bite can kill the Widow,
 		# so the claim can happen outside `game.update`.
@@ -620,6 +622,7 @@ func _run_night(game: Game, policy: String) -> Dictionary:
 		"boss_time": boss_time,
 		"wave": wave,
 		"kills": int(game.stats.get("kills", 0)),
+		"spawned": int(game.stats.get("spawned", 0)) - spawned_before,
 		"drops": int(game.stats.get("drops", 0)) - drops_before,
 		"repaired": int(game.stats.get("repaired", 0)) - patches_before,
 		"towers": game.slots_used(),
@@ -701,7 +704,7 @@ func print_report(report: Dictionary) -> void:
 	var passive: Dictionary = report["passive"]
 	print("== Ember & Fang balance report ==")
 	print("seeds: %d   cycles: %d" % [report["seeds"], MAX_CYCLES])
-	print("night | cycle | active survival | passive survival | active hp | towers | stock | drops | patches | pads | marks")
+	print("night | cycle | active survival | passive survival | active hp | towers | stock | drops | patches | pads | marks | spawned")
 	for n in range(1, MAX_CYCLES * 5 + 1):
 		var a: Dictionary = active[n]
 		var p: Dictionary = passive[n]
@@ -718,9 +721,10 @@ func print_report(report: Dictionary) -> void:
 		if a["runs"] > 0:
 			towers = float(a["towers"]) / a["runs"]
 			stock = float(a["resources"]) / a["runs"]
-		print("%5d | %5d | %14.1f%% | %15.1f%% | %9.1f | %6.1f | %5.1f | %5.1f | %7.1f | %4.1f | %5.1f" % [
+		print("%5d | %5d | %14.1f%% | %15.1f%% | %9.1f | %6.1f | %5.1f | %5.1f | %7.1f | %4.1f | %5.1f | %7.0f" % [
 			n, cycle, asurv, psurv, hp, towers, stock,
-			_avg(a, "drops"), _avg(a, "repaired"), _avg(a, "pads"), _avg(a, "marks")])
+			_avg(a, "drops"), _avg(a, "repaired"), _avg(a, "pads"), _avg(a, "marks"),
+			_avg(a, "spawned")])
 	print("")
 	print("acceptance")
 	var passive_2_4 := _band(passive, 2, 4)

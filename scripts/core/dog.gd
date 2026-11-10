@@ -23,6 +23,10 @@ var hurtFlash: float = 0.0
 var ko: float = 0.0
 var koMax: float = 8.0
 var healCd: float = 0.0
+## Berry heal still to be paid out, and the rate it drains at. A save taken
+## mid-heal drops it: saves only happen at dawn, and the pool is not persisted.
+var heal_remaining: float = 0.0
+var heal_rate: float = 0.0
 var footTimer: float = 0.0
 var weaponLevel: int = 0
 var armorLevel: int = 0
@@ -86,6 +90,15 @@ func update(game, dt: float) -> void:
 			Audio.sfx("upgrade")
 			Particles.spawn_ring(game, x, y, Palette.C["gold"], 26, 60, 0.5)
 		return
+
+	# The berry's overtime share. It runs at night too, so the heal a player buys
+	# mid-fight is theirs; it stops at the ceiling and never spends more than the
+	# pool it was given.
+	if heal_remaining > 0.0:
+		var ceiling := effective_max_hp(game)
+		var tick: float = minf(heal_remaining, heal_rate * dt)
+		hp = minf(ceiling, hp + tick)
+		heal_remaining = 0.0 if hp >= ceiling else maxf(0.0, heal_remaining - tick)
 
 	if game.phase == "day" and hp < effective_max_hp(game):
 		var regrow := FangMarks.stacks(game.marks, "regrow")
@@ -159,8 +172,9 @@ func update(game, dt: float) -> void:
 	if game.pressed("bark") and barkCd <= 0.0:
 		try_bark(game)
 
-	# Eat a berry
-	if game.pressed("eat") and healCd <= 0.0:
+	# Eat a berry. The cooldown is checked inside `eat_berry` so a refused press
+	# still says why.
+	if game.pressed("eat"):
 		eat_berry(game)
 
 
@@ -415,20 +429,34 @@ func try_bark(game) -> void:
 	Audio.sfx("bark")
 
 
+## Eat one berry: half its pool lands at once, the rest trickles in over the
+## overtime. A refused press costs nothing and always says why.
 func eat_berry(game) -> void:
+	var heal_cfg := GameData.heal()
 	if game.resources["berries"] <= 0:
 		game.toast("NO BERRIES LEFT", Palette.C["red"], 1.2)
 		Audio.sfx("error")
 		return
+	if healCd > 0.0:
+		game.toast("STILL SWALLOWING", Palette.C["cream3"], 1.2)
+		return
 	if hp >= effective_max_hp(game):
 		game.toast("ALREADY AT FULL HEALTH", Palette.C["cream3"], 1.2)
 		return
-	healCd = 0.5
+	healCd = float(heal_cfg["berry_cooldown"])
 	game.resources["berries"] -= 1
 	var regrow := FangMarks.stacks(game.marks, "regrow")
-	var heal := 20.0 + regrow * float(FangMarks.param("regrow", "heal", 10.0))
-	hp = minf(effective_max_hp(game), hp + heal)
-	Particles.spawn_text(game, "+%d" % int(heal), x, y - 20.0, Palette.C["tealGlow"], {"scale": 1})
+	var pool: float = float(heal_cfg["berry_pool"]) \
+		+ regrow * float(FangMarks.param("regrow", "heal", 10.0))
+	var instant: float = pool * float(heal_cfg["berry_instant_share"])
+	var overtime: float = pool - instant
+	var seconds := float(heal_cfg["berry_overtime_seconds"])
+	hp = minf(effective_max_hp(game), hp + instant)
+	# A berry eaten after the cooldown but before the last one finished adds to
+	# the unpaid share rather than throwing it away.
+	heal_remaining += overtime
+	heal_rate = heal_remaining / seconds
+	Particles.spawn_text(game, "+%d" % int(instant), x, y - 20.0, Palette.C["tealGlow"], {"scale": 1})
 	Particles.spawn_particles(game, x, y - 6.0, 8, {
 		"colors": [Palette.C["tealGlow"], Palette.C["teal"], Palette.C["green5"]],
 		"speed": 35,

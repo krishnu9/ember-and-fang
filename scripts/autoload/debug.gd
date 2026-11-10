@@ -15,6 +15,9 @@ var start_day: int = 0
 var start_cycle: int = 1
 var start_phase: String = ""
 var open_menu: String = ""
+## `--menu-index=1` moves the opened menu's selection, so a capture can show a
+## strip that follows the cursor instead of only its first row.
+var menu_index: int = -1
 var start_paused: bool = false
 ## `--build=arrow:3,bramble:1` builds each type on the next free pad.
 var build_specs: Array = []
@@ -45,6 +48,12 @@ var hold_gather_on_boot: bool = false
 var drop_demo_on_boot: bool = false
 ## `--marks=cinder_fang:2,red_tooth:1` seeds held marks at boot.
 var mark_specs: Dictionary = {}
+## `--eat-berry` wounds the dog and eats a berry at boot, so the split heal's
+## floating `+N` can be captured without driving input.
+var eat_berry_on_boot: bool = false
+## `--intermission` clears the first wave's spawns at boot so the runner opens
+## its seven-second intermission, for the quiet-HUD capture.
+var intermission_on_boot: bool = false
 
 
 func _ready() -> void:
@@ -75,6 +84,8 @@ func _parse(arg: String) -> void:
 		start_phase = arg.substr(8)
 	elif arg.begins_with("--open-menu="):
 		open_menu = arg.substr(12)
+	elif arg.begins_with("--menu-index="):
+		menu_index = int(arg.substr(13))
 	elif arg == "--paused":
 		start_paused = true
 	elif arg.begins_with("--build="):
@@ -108,6 +119,10 @@ func _parse(arg: String) -> void:
 		hold_gather_on_boot = true
 	elif arg == "--drop-demo":
 		drop_demo_on_boot = true
+	elif arg == "--eat-berry":
+		eat_berry_on_boot = true
+	elif arg == "--intermission":
+		intermission_on_boot = true
 	elif arg.begins_with("--marks="):
 		for pair in arg.substr(8).split(","):
 			var parts := String(pair).split(":")
@@ -130,7 +145,7 @@ func prepare(game_ref) -> void:
 	if start_cycle > 1:
 		game.cycle = start_cycle
 		game.capture_checkpoint()
-		game.show_banner("CYCLE %d" % start_cycle, "THE FOREST GROWS STRONGER", 4.0, 1)
+		game.show_banner("CYCLE %d" % start_cycle, "THE FOREST GROWS STRONGER", 4.0)
 	if spawn_at.is_finite():
 		game.dog.x = spawn_at.x
 		game.dog.y = spawn_at.y
@@ -219,6 +234,8 @@ func prepare(game_ref) -> void:
 		game.open_merchant_trades()
 	elif open_menu == "rowan":
 		game.open_rowan_menu()
+	if menu_index >= 0 and game.menu != null:
+		game.menu["index"] = clampi(menu_index, 0, int(game.menu["options"].size()) - 1)
 	if salvage_on_boot and not game.world.pads.is_empty():
 		# Capture the slot coming back: place, then salvage what was just placed.
 		var salvage_pad = game.world.pads[0]
@@ -262,6 +279,23 @@ func prepare(game_ref) -> void:
 				break
 	if start_paused:
 		game.paused = true
+
+	if eat_berry_on_boot:
+		# A wounded dog with a berry in hand, so the instant share's `+N` lands
+		# on screen instead of being refused at full health.
+		game.dog.hp = 50.0
+		game.resources["berries"] = maxi(1, int(game.resources["berries"]))
+		game.dog.eat_berry(game)
+
+	if intermission_on_boot and game.waveRunner != null:
+		# Wave 1 is over before it began: the runner's own update opens the
+		# intermission, so the capture shows the real state and not a fake one.
+		var wr = game.waveRunner
+		wr.start_wave(game)
+		wr.queue.clear()
+		game.enemies.clear()
+		wr.state = "waiting"
+		wr.timer = 0.0
 
 	if force_tutorial and game.tutorial == null:
 		game.tutorial = Tutorial.new()

@@ -21,18 +21,30 @@ func _init(p_day: int, p_cycle: int = 1) -> void:
 	waves = build_waves(p_day, p_cycle)
 
 
+## Resolve every wave for one night. A wave may name a second gate set
+## (`gates_late`) that replaces `gates` from its `min_night` onward, and
+## `waves.night_1_2_scale` scales the ordinary groups on nights 1-2 (never the
+## Widow's group). `start_wave` therefore keeps reading one `gates` array.
 static func build_waves(n: int, cycle: int = 1) -> Array:
 	GameData.ensure_loaded()
+	var night_scale := 1.0
+	if n <= 2:
+		night_scale = float(GameData.waves_config().get("night_1_2_scale", 1.0))
 	var out: Array = []
 	for wave in GameData.waves:
+		var gates: Array = wave["gates"]
+		if wave.has("gates_late") and n >= int(wave.get("min_night", 0)):
+			gates = wave["gates_late"]
 		var groups: Array = []
 		for g in wave["groups"]:
 			var count := _group_count(g, n, cycle)
+			if n <= 2 and String(g["type"]) != "boss":
+				count = roundi(float(count) * night_scale)
 			if count > 0:
 				groups.append({"type": String(g["type"]), "count": count})
 		out.append({
 			"groups": groups,
-			"gates": wave["gates"],
+			"gates": gates,
 			"interval": float(wave["interval"]),
 			"subtitle": String(wave.get("subtitle", "")),
 		})
@@ -105,7 +117,7 @@ func start_wave(game) -> void:
 	waveIndex += 1
 	var final := waveIndex == waves.size()
 	game.show_banner("THE FINAL WAVE" if final else "WAVE %d" % waveIndex,
-		wave_flavor(wave), 2.5)
+		wave_flavor(wave), 2.0)
 	Audio.sfx("wave")
 	for gate_idx in wave["gates"]:
 		var gate: Dictionary = game.world.gates[gate_idx]
@@ -147,6 +159,7 @@ func update(game, dt: float) -> void:
 			var gate_idx: int = gates[gateCursor % gates.size()]
 			gateCursor += 1
 			Enemies.spawn(game, type, gate_idx)
+			game.stats["spawned"] = int(game.stats.get("spawned", 0)) + 1
 			spawnTimer = 1.8 if type == "boss" else waveInterval
 		if queue.is_empty():
 			state = "waiting"
@@ -172,7 +185,3 @@ func update(game, dt: float) -> void:
 		else:
 			state = "intermission"
 			timer = 7.0
-			var next: Dictionary = waves[waveIndex]
-			game.show_banner("A MOMENT TO BREATHE",
-				"NEXT: %s" % wave_flavor(next), 3.4)
-			game.toast("REPAIR DEFENSES (E) BEFORE THE NEXT WAVE", Palette.C["cream2"], 3.5)

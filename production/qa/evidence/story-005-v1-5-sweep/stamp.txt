@@ -1,0 +1,4 @@
+Reviewed-Content-Hash: production/qa/balance-v1.5.md be4d3d700f45aea3307c5b7c8ab0532eb9193ae1
+Reviewed-Content-Hash: data/difficulty.json ff5996d7e164e95c6b18831d2c3d619aab1e3414
+Reviewed-Content-Hash: data/waves.json 880205e5622c6de2b06f81080857f6dc1c1dab71
+Reviewed-Content-Hash: tests/balance_sim.gd 3cd4a7681b48db2ab5784ea8f779e8ef074219ab

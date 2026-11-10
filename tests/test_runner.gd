@@ -35,6 +35,10 @@ func _ready() -> void:
 	_test_movement_and_gather()
 	_test_interaction_rules()
 	_test_hold_gather()
+	_test_berry_heal()
+	_test_waves()
+	_test_quiet_messages()
+	_test_merchant_detail()
 	_test_battle_drops()
 	_test_placement()
 	_test_tutorial()
@@ -288,6 +292,26 @@ func _test_interaction_rules() -> void:
 func _test_hold_gather() -> void:
 	print("- hold to gather")
 	load("res://tests/unit/hold_gather_test.gd").run(check)
+
+
+func _test_berry_heal() -> void:
+	print("- berry heal")
+	load("res://tests/unit/berry_heal_test.gd").run(check)
+
+
+func _test_waves() -> void:
+	print("- waves")
+	load("res://tests/unit/waves_test.gd").run(check)
+
+
+func _test_quiet_messages() -> void:
+	print("- quiet messages")
+	load("res://tests/unit/quiet_messages_test.gd").run(check)
+
+
+func _test_merchant_detail() -> void:
+	print("- merchant detail")
+	load("res://tests/unit/merchant_detail_test.gd").run(check)
 
 
 func _test_battle_drops() -> void:
@@ -614,7 +638,8 @@ func _test_abilities_and_status() -> void:
 	game.dog.healCd = 0.0
 	game.dog.eat_berry(game)
 	check(game.resources["berries"] == 1, "berry consumed")
-	check(game.dog.hp == 70.0, "berry heals 20")
+	check(game.dog.hp == 60.0, "berry pays half its pool at once")
+	check(absf(game.dog.heal_remaining - 10.0) < 0.001, "berry owes the other half")
 
 	# Dash grants invulnerability and a cooldown.
 	game.dog.try_dash(game, Vector2.RIGHT)

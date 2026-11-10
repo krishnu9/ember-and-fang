@@ -231,7 +231,6 @@ func start_run() -> void:
 	merchant_purchased_days = []
 	paused = false
 	Audio.set_night(false)
-	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
 	if tutorial == null:
 		toast("E BESIDE TREES, ROCKS, BUSHES AND HERBS — TAP OR HOLD", Palette.C["cream2"], 5.0)
 	SaveGame.save_run(self)
@@ -1013,7 +1012,6 @@ func night_cleared() -> void:
 	enemies = []
 	Audio.set_night(false)
 	Audio.sfx("dawn")
-	show_banner("SUNRISE", "NIGHT %d SURVIVED" % day, 4.0, 1)
 	total_nights += 1
 	award_slots_for_night(day)
 	var clear: Dictionary = GameData.economy().get("clear", {})
@@ -1198,7 +1196,6 @@ func finish_dawn() -> void:
 		c.x = c.homeX
 		c.y = c.homeY
 		c.respawn = 0.0
-	show_banner("DAY %d" % day, "THE FOREST REGROWS. GATHER AND FORTIFY", 3.5)
 	toast("RESOURCES REGROWN — CHECK YOUR DEFENSES", Palette.C["cream2"], 4.0)
 	Audio.sfx("dawn")
 	SaveGame.save_run(self)
@@ -1285,7 +1282,7 @@ func _begin_new_cycle() -> void:
 
 	Events.phase_changed.emit(phase)
 	capture_checkpoint()
-	show_banner("CYCLE %d" % cycle, "THE FOREST GROWS STRONGER", 4.0, 1)
+	show_banner("CYCLE %d" % cycle, "THE FOREST GROWS STRONGER", 4.0)
 	toast("THE WIDOW REMEMBERS. EVERY NIGHT IS WORSE NOW.", Palette.C["purple4"], 5.0)
 	Audio.sfx("upgrade")
 	SaveGame.save_run(self)
@@ -1383,7 +1380,7 @@ func restore_checkpoint() -> bool:
 
 	_restoring_checkpoint = false
 	Events.phase_changed.emit(phase)
-	show_banner("THE CYCLE REWINDS", "CYCLE %d — DAY %d" % [cycle, day], 4.0, 1)
+	show_banner("THE CYCLE REWINDS", "CYCLE %d — DAY %d" % [cycle, day], 4.0)
 	toast("THE CAMP FALLS. YOU WAKE AT THE CYCLE'S DAWN.", Palette.C["cream3"], 5.0)
 	SaveGame.save_run(self)
 	return true
@@ -1957,6 +1954,21 @@ func build_merchant_menu(keep_index: int = 0) -> Dictionary:
 	}
 
 
+## The mark's own effect text and its numbers, as the two lines the merchant's
+## detail strip draws. A mark with no params shows only its description, so the
+## strip is never blank for a mark that exists.
+func _mark_detail(def: Dictionary) -> String:
+	var text := String(def.get("desc", ""))
+	var params: Dictionary = def.get("params", {})
+	var parts: PackedStringArray = []
+	for key in params.keys():
+		var label := String(key).to_upper().replace("_", " ")
+		parts.append("%s %s" % [label, str(params[key])])
+	if parts.is_empty():
+		return text
+	return "%s\n%s" % [text, "  ·  ".join(parts)]
+
+
 ## Today's mark row. With marks disabled there are no offers at all, so the
 ## menu keeps only the way back.
 func open_merchant_marks() -> void:
@@ -1978,6 +1990,10 @@ func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
 				"label": String(def.get("name", mark_id)),
 				"desc": "%s  ·  %d/%d" % [String(def.get("verb", "")), held, cap],
 				"cost": mark_price(mark_id),
+				# What the one-line row cannot carry: the mark's own effect text
+				# and its numbers. The view draws both in the strip under the rows.
+				"detail": _mark_detail(def),
+				"stock": "%d/%d" % [held, cap],
 			}
 			if spent:
 				opt["desc"] = "SOLD TODAY"
@@ -2254,30 +2270,35 @@ func menu_layout():
 	# the usual height, so the rows tighten instead of the panel leaving the frame.
 	var n: int = menu["options"].size()
 	var row_h := 34.0 if n <= 5 else 29.0
-	var height := 48.0 + n * row_h + 22.0
+	# The marks menu carries a two-line detail strip under its rows. Reserving it
+	# here grows that panel instead of clipping the strip against the footer.
+	var detail_h := 24.0 if String(menu.get("kind", "")) == "marks" else 0.0
+	var height := 48.0 + n * row_h + 22.0 + detail_h
 	var x := roundf((480.0 - w) / 2.0)
 	var y := roundf(maxf(10.0, minf(270.0 - height - 10.0, 135.0 - height / 2.0)))
 	var rows: Array = []
 	for i in range(n):
 		rows.append(Rect2(x + 8.0, y + 44.0 + i * row_h, w - 16.0, row_h - 4.0))
-	return {"x": x, "y": y, "w": w, "h": height, "rowH": row_h, "rows": rows}
+	var out := {"x": x, "y": y, "w": w, "h": height, "rowH": row_h, "rows": rows}
+	if detail_h > 0.0:
+		out["detail"] = Rect2(x + 8.0, y + 44.0 + n * row_h + 2.0, w - 16.0, 18.0)
+	return out
 
 
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
 
-## `emphasis` 0 is the compact one-line banner used for waves, day and dusk;
-## 1 keeps the large treatment for milestone moments (dawn, boss, cycle).
-func show_banner(title: String, sub: String, duration: float = 3.0, emphasis: int = 0) -> void:
+## One compact banner: title, subtitle and a life in seconds.
+func show_banner(title: String, sub: String, duration: float = 3.0) -> void:
 	banner = {
 		"title": title, "sub": sub, "life": duration, "maxLife": duration,
-		"emphasis": emphasis,
 	}
 	Events.banner_shown.emit(title, sub)
 
 
-func toast(text: String, color: Color = Palette.C["cream2"], duration: float = 3.0) -> void:
+## A short event line in the bottom-centre stack; the last three are drawn.
+func toast(text: String, color: Color = Palette.C["cream2"], duration: float = 2.1) -> void:
 	toasts.append({"text": text, "color": color, "life": duration, "maxLife": duration})
 	Events.toast_shown.emit(text, color)
 	if toasts.size() > 5:

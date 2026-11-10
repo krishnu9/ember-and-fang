@@ -64,14 +64,16 @@ static func _test_regrow(check: Callable) -> void:
 	plain.dog.hp = 30.0
 	plain.resources["berries"] = 5
 	plain.dog.eat_berry(plain)
-	check.call(plain.dog.hp == 50.0, "survival: a plain berry heals twenty")
+	# Half the twenty-point pool lands at once; the rest is owed over four seconds.
+	check.call(plain.dog.hp == 40.0, "survival: a plain berry heals ten at once")
 
 	var game := _new_game()
 	game.marks = {"regrow": 3}
 	game.dog.hp = 30.0
 	game.resources["berries"] = 5
 	game.dog.eat_berry(game)
-	check.call(game.dog.hp == 80.0, "survival: three Regrow stacks add thirty to a berry")
+	# A fifty-point pool, so twenty-five lands at once and twenty-five is owed.
+	check.call(game.dog.hp == 55.0, "survival: three Regrow stacks widen the instant share")
 
 	var regen := _new_game()
 	regen.marks = {"regrow": 3}

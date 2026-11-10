@@ -1,17 +1,18 @@
 ---
 status: complete
-source: scripts/core; v1.4 scope from player feedback 2026-11-09
-date: 2026-11-09
-commit: f68bc43
-milestone: v1.4
+source: scripts/core; v1.5 refinement scope from post-v1.4 playthrough feedback 2026-11-09
+date: 2026-11-10
+commit: c85960a
+milestone: v1.5
 ---
 
 # Game Brief: Ember & Fang
 
-> **v1.4 scope added from seven player-feedback items on 2026-11-09.** v1.1
-> (the five-night campaign), v1.2 (cycles), v1.3 (Fang Marks) and v1.4
-> (merchant and free slots) are complete; the sections below describe the
-> current milestone plus the shipped history.
+> **v1.5 scope added from seven post-v1.4 playthrough notes on 2026-11-09.**
+> v1.1 (the five-night campaign), v1.2 (cycles), v1.3 (Fang Marks) and v1.4
+> (merchant and free slots) are complete. v1.5 is a refinement pass: no new
+> content. The sections below describe the current milestone plus the shipped
+> history.
 > The project loads Aseprite sprites from `assets/sprites`; the world
 > background and icons are still generated in code.
 
@@ -160,14 +161,51 @@ failures.
 7. **No enemy counts** — wave banners show atmosphere and the wave number only;
    the Scout report gives the wave count and flavour, never enemy composition.
 
+## MVP — v1.5 scope (refinement only, 2026-11-10)
+
+No new content. Seven playthrough notes reduce to four changes and one
+deferral. The theme: the interface stops talking over the game, and the later
+nights apply pressure to a built camp instead of a fresh one.
+
+1. **Quieter messages** — the night-to-day transition shows no banners at all;
+   the HUD carries the day/night state. Between waves there is no text: the
+   wave pips and the repair prompt carry it. The wave-start banner stays, drawn
+   smaller and without its full-width band. Event toasts stay bottom-centre,
+   lose their panel, use the tightest spacing and live roughly 30% shorter.
+   (Notes 3, 4, 8.)
+2. **Merchant mark detail pane** — mark rows stay one line; selecting one shows
+   its full effect, numbers and held/cap in a detail strip inside the panel, so
+   a mark can be understood before it is bought. (Note 2.)
+3. **Gradual berry heal** — one berry restores 10 HP immediately and 10 more
+   over 4 s, with a consumption cooldown (proposed 3 s, data-driven) so berries
+   cannot be chained into burst healing. Passive day regen and Red Tooth are
+   unchanged. (Note 7.)
+4. **Night throughput and lanes** — nights 3–5 get more total enemies, and
+   waves split across more gates so one kill zone cannot cover every lane. The
+   Widow is unchanged. Night 1–2 counts are exposed as a tunable value (default
+   1.0) and move only on playtest evidence. Spawn spacing is deliberately not
+   tightened: the player's two Ember Braziers are splash towers, and clumping
+   enemies rewards them. (Note 6.)
+5. **Deferred** — separate music and SFX muting is agreed but lands after v1.5.
+   (Note 5.)
+
+Art has no concrete item in this feedback pass; the UI work above is the visual
+change. Add an art item only when one is named.
+
+The v1.4 close left the merchant price table unvalidated. The v1.5 sweep
+re-checks it, but no price change is planned unless the sweep finds one.
+
+Evidence: the v1.5 balance sweep and a manual playthrough of the changed
+nights, in `production/qa/balance-v1.5.md`.
+
 ## Out of scope
 - No between-*session* meta-progression: cycles continue one run, they do not
   unlock anything for a fresh save.
 - No save slots beyond the best night, the current run and its cycle checkpoint.
 - No weapon trees, stances, loadouts or character swaps — the bite stays the
   weapon; Fang Marks are the only build axis.
-- No bark marks in v1.4; bark stays a baseline tool and a Voice family is v1.5.
-- No execute mark in v1.4; it is v1.5.
+- No bark marks in v1.4 or v1.5; bark stays a baseline tool. A Voice family and
+  the execute mark are deferred beyond v1.5.
 - No rarity system; merchant offers are unweighted in v1.4.
 - No mark crafting, reroll currency, inventory cap, removal, respec or selling.
 - No second NPC and no tabbed merchant UI beyond its three sections (upgrades,
@@ -184,7 +222,15 @@ failures.
 
 ## Build order
 
-v1.4 (current), riskiest first:
+v1.5 (current, refinement), riskiest first:
+
+1. Gradual berry heal and its cooldown *(dog state, night behaviour, tests)*
+2. Night throughput and lane split *(waves/difficulty data, balance harness)*
+3. Quiet messages *(fx_view, game.gd, waves.gd; no new state)*
+4. Merchant mark detail pane *(menu option data, fx_view layout)*
+5. Balance sweep, manual playthrough and `production/qa/balance-v1.5.md`
+
+v1.4 (complete):
 
 1. Save v5 and the dynamic pad model *(pad coordinates, v4→v5 migration, fix
    the migration chain that would skip v4→v5, checkpoint pad clearing, Rowan

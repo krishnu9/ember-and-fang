@@ -431,10 +431,7 @@ func _draw_hud() -> void:
 	for i in range(shown.size()):
 		var toast: Dictionary = shown[i]
 		var a: float = minf(1.0, minf(toast["life"] * 2.0, (toast["maxLife"] - toast["life"]) * 4.0 + 0.2))
-		var tw: int = BitmapFont.text_width(toast["text"], 1)
-		var tx: float = 240.0 - tw / 2.0
 		var ty: float = 206.0 - (shown.size() - 1 - i) * 13.0
-		draw_rect(Rect2(tx - 6, ty - 3, tw + 12, 13), Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.7 * a))
 		var col: Color = toast["color"]
 		col.a *= a
 		var shadow := Color(0, 0, 0, a)
@@ -452,19 +449,11 @@ func _draw_hud() -> void:
 		sub_col.a = a
 		var sh := Color(0, 0, 0, a)
 		var gold_line := Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.6 * a)
-		if int(b.get("emphasis", 0)) == 1:
-			draw_rect(Rect2(0, 86, 480, 46), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
-			draw_rect(Rect2(120, 86, 240, 1), gold_line)
-			draw_rect(Rect2(120, 131, 240, 1), gold_line)
-			_text(b["title"], 240, 94, title_col, 2, "center", sh)
-			_text(b["sub"], 240, 118, sub_col, 1, "center", sh)
-		else:
-			# Compact banner: one band, title at glyph scale 1.
-			draw_rect(Rect2(0, 104, 480, 28), Color(10.0 / 255.0, 7.0 / 255.0, 14.0 / 255.0, 0.55 * a))
-			draw_rect(Rect2(150, 104, 180, 1), gold_line)
-			draw_rect(Rect2(150, 131, 180, 1), gold_line)
-			_text(b["title"], 240, 108, title_col, 1, "center", sh)
-			_text(b["sub"], 240, 120, sub_col, 1, "center", sh)
+		# Compact banner: no band, title at glyph scale 1, framed by two rules.
+		draw_rect(Rect2(150, 104, 180, 1), gold_line)
+		draw_rect(Rect2(150, 131, 180, 1), gold_line)
+		_text(b["title"], 240, 108, title_col, 1, "center", sh)
+		_text(b["sub"], 240, 120, sub_col, 1, "center", sh)
 
 	# ---- Night wave pips ----
 	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
@@ -551,7 +540,37 @@ func _draw_menu() -> void:
 		if opt.get("icon", "") != "" and not opt.has("cost"):
 			_icon(opt["icon"], r.position.x + r.size.x - 16, r.position.y + 5)
 
+	var strip = layout.get("detail", null)
+	if strip != null:
+		_draw_detail_strip(m, strip)
+
 	_text("ENTER SELECT  ·  ESC CLOSE", 240, ly + layout["h"] - 14, Palette.C["cream3"], 1, "center")
+
+
+## The two-line strip under the mark rows: the selected mark's effect text, then
+## its numbers, with the held/cap and the price kept in view as the selection
+## moves. A row with no detail (BACK) leaves the strip's room empty, so the panel
+## never changes height under the cursor.
+func _draw_detail_strip(m: Dictionary, strip: Rect2) -> void:
+	draw_rect(Rect2(strip.position.x, strip.position.y - 3, strip.size.x, 1), Palette.C["ink3"])
+	var opt: Dictionary = m["options"][int(m["index"])]
+	var detail := String(opt.get("detail", ""))
+	if detail == "":
+		return
+	var lines: PackedStringArray = detail.split("\n")
+	var left: float = strip.position.x + 2
+	var top: float = strip.position.y
+	_text(lines[0], left, top, Palette.C["cream2"])
+	if opt.has("stock"):
+		_text(opt["stock"], strip.end.x - 2, top, Palette.C["gold2"], 1, "right")
+	if lines.size() < 2:
+		return
+	var lower: float = top + 10
+	_text(lines[1], left, lower,
+		Color(217.0 / 255.0, 195.0 / 255.0, 155.0 / 255.0, 0.86))
+	if opt.has("cost"):
+		_draw_cost(opt["cost"], strip.end.x - 2, lower + 1,
+			TowerData.can_afford(game.resources, opt["cost"]))
 
 
 func _draw_cost(cost: Dictionary, x_right: float, y: float, affordable: bool) -> void:

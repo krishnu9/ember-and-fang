@@ -228,7 +228,7 @@ static func _validate_nights() -> bool:
 
 
 static func _validate_difficulty() -> bool:
-	for section in ["enemy", "cycles", "slots", "economy", "boss"]:
+	for section in ["enemy", "cycles", "slots", "economy", "heal", "waves", "boss"]:
 		if not difficulty_data.has(section):
 			return _fail("%s: missing '%s'" % [DIFFICULTY_FILE, section])
 		if typeof(difficulty_data[section]) != TYPE_DICTIONARY:
@@ -253,6 +253,19 @@ static func _validate_difficulty() -> bool:
 	for resource in ["wood", "stone", "berries", "herbs"]:
 		if not (economy["start"] as Dictionary).has(resource):
 			return _fail("%s: economy.start.%s is missing" % [DIFFICULTY_FILE, resource])
+	var heal: Dictionary = difficulty_data["heal"]
+	if float(heal.get("berry_pool", 0.0)) <= 0.0:
+		return _fail("%s: heal.berry_pool must be positive" % DIFFICULTY_FILE)
+	var share := float(heal.get("berry_instant_share", -1.0))
+	if share < 0.0 or share > 1.0:
+		return _fail("%s: heal.berry_instant_share must be between 0 and 1" % DIFFICULTY_FILE)
+	if float(heal.get("berry_overtime_seconds", 0.0)) <= 0.0:
+		return _fail("%s: heal.berry_overtime_seconds must be positive" % DIFFICULTY_FILE)
+	if float(heal.get("berry_cooldown", -1.0)) < 0.0:
+		return _fail("%s: heal.berry_cooldown must not be negative" % DIFFICULTY_FILE)
+	var waves: Dictionary = difficulty_data["waves"]
+	if float(waves.get("night_1_2_scale", -1.0)) < 0.0:
+		return _fail("%s: waves.night_1_2_scale must not be negative" % DIFFICULTY_FILE)
 	var boss: Dictionary = difficulty_data["boss"]
 	if float(boss.get("enrage_at", 0.0)) <= 0.0 or float(boss.get("enrage_at", 0.0)) >= 1.0:
 		return _fail("%s: boss.enrage_at must be between 0 and 1" % DIFFICULTY_FILE)
@@ -332,6 +345,11 @@ static func difficulty() -> Dictionary:
 			},
 			"dawn_cache_ratio": 0.25, "dawn_cache_cap": 6,
 		},
+		"heal": {
+			"berry_pool": 20.0, "berry_instant_share": 0.5,
+			"berry_overtime_seconds": 4.0, "berry_cooldown": 3.0,
+		},
+		"waves": {"night_1_2_scale": 1.0},
 		"boss": {
 			"enrage_at": 0.5, "phase1_summons": 2, "phase1_interval": 8.0,
 			"phase2_summons": 3, "phase2_interval": 5.0,
@@ -351,6 +369,18 @@ static func slot_awards() -> Array:
 
 static func boss_config() -> Dictionary:
 	return difficulty().get("boss", {})
+
+
+## The berry heal table: how big the pool is, how much of it lands at once, how
+## long the rest takes and how soon another berry may be eaten.
+static func heal() -> Dictionary:
+	return difficulty().get("heal", {})
+
+
+## The wave tuning table. `night_1_2_scale` multiplies ordinary wave counts on
+## nights 1 and 2 only; the default 1.0 leaves the v1.4 curve untouched.
+static func waves_config() -> Dictionary:
+	return difficulty().get("waves", {})
 
 
 ## The merchant table: offer count, the daily purchase cap, mark prices and the

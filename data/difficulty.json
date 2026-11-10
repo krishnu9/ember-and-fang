@@ -20,6 +20,15 @@
     "dawn_cache_ratio": 0.25,
     "dawn_cache_cap": 6
   },
+  "heal": {
+    "berry_pool": 20.0,
+    "berry_instant_share": 0.5,
+    "berry_overtime_seconds": 4.0,
+    "berry_cooldown": 3.0
+  },
+  "waves": {
+    "night_1_2_scale": 1.0
+  },
   "boss": {
     "enrage_at": 0.5, "phase1_summons": 2, "phase1_interval": 8.0,
     "phase2_summons": 3, "phase2_interval": 5.0,
