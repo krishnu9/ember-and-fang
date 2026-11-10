@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scripts/core/game.gd d7c4953c6e2f37d2bf33df75961d1804e932804b
+Reviewed-Content-Hash: scripts/ui/fx_view.gd 47db03914bf703e7bcbb5bd494704f4788b045de
+Reviewed-Content-Hash: scripts/autoload/debug.gd ea85c8ed9486962975ed53f9460b1397f19fe8c6
+Reviewed-Content-Hash: tests/unit/merchant_detail_test.gd 45df400069beeae2719d9ecb38fa72b4269aa37d
+Reviewed-Content-Hash: tests/test_runner.gd 56b247d7b259349f5fd07433e636f2b1f930e9bc

@@ -231,9 +231,14 @@ func start_run() -> void:
 	merchant_purchased_days = []
 	paused = false
 	Audio.set_night(false)
-	show_banner("DAY 1", "GATHER AND FORTIFY BEFORE NIGHTFALL", 3.4)
 	if tutorial == null:
 		toast("E BESIDE TREES, ROCKS, BUSHES AND HERBS — TAP OR HOLD", Palette.C["cream2"], 5.0)
+	PlayLog.event("run_start", {
+		"seed": world_seed,
+		"slots": slots_total,
+		"tutorial": tutorial != null,
+		"stock": _stock_line(),
+	})
 	SaveGame.save_run(self)
 
 
@@ -298,21 +303,29 @@ func has_free_slot() -> bool:
 ## the debug flags all come through here, so no path can bypass the budget.
 func try_build(type: String, pad) -> bool:
 	if pad == null or pad.tower != null:
+		PlayLog.event("build_refused", {"type": type, "reason": "pad_taken"})
 		return false
 	if not has_free_slot():
+		PlayLog.event("build_refused", {"type": type, "reason": "no_free_slot",
+			"slots": "%d/%d" % [slots_used(), slots_total]})
 		Audio.sfx("error")
 		toast("NO FREE SLOT — SALVAGE A TOWER", Palette.C["eye"], 2.4)
 		return false
 	if not TowerData.DEFS.has(type):
+		PlayLog.event("build_refused", {"type": type, "reason": "unknown_type"})
 		return false
 	var def: Dictionary = TowerData.DEFS[type]
 	if not TowerData.can_afford(resources, def["cost"]):
+		PlayLog.event("build_refused", {"type": type, "reason": "cannot_afford",
+			"cost": def["cost"], "stock": _stock_line()})
 		Audio.sfx("error")
 		toast("NOT ENOUGH MATERIALS", Palette.C["red"], 1.8)
 		return false
 	TowerData.pay(resources, def["cost"])
 	Towers.create(self, type, pad)
 	stats["towersBuilt"] += 1
+	PlayLog.event("build", {"type": type, "cost": def["cost"], "at": Vector2(pad.x, pad.y),
+		"slots": "%d/%d" % [slots_used(), slots_total], "stock": _stock_line()})
 	toast("%s BUILT" % def["name"], Palette.C["gold"], 2.2)
 	return true
 
@@ -333,6 +346,7 @@ func award_slots_for_night(cleared_day: int) -> void:
 	if slots_total >= cap:
 		return
 	slots_total = mini(cap, slots_total + 1)
+	PlayLog.event("slot_award", {"after_night": cleared_day, "slots": slots_total})
 	toast("BUILD SLOT EARNED — %d TOTAL" % slots_total, Palette.C["gold"], 4.0)
 	Audio.sfx("upgrade")
 
@@ -353,16 +367,22 @@ func spot_is_clear(spot: Vector2) -> bool:
 ## is open, while paused, or with no free slot. Returns true when it started.
 func begin_placement() -> bool:
 	if phase != "day" and phase != "dusk":
+		PlayLog.event("place_refused", {"reason": "phase", "phase": phase})
 		return false
 	if menu != null or paused or not has_free_slot():
+		var why := "menu" if menu != null else ("paused" if paused else "no_free_slot")
+		PlayLog.event("place_refused", {"reason": why, "slots": "%d/%d" % [slots_used(), slots_total]})
 		return false
 	placing = true
+	PlayLog.event("place_begin")
 	update_placement()
 	return true
 
 
 ## Leave placement mode and hide the markers and prompt.
 func cancel_placement() -> void:
+	if placing:
+		PlayLog.event("place_cancel")
 	placing = false
 	placement_spot = null
 	prompt = null
@@ -394,17 +414,22 @@ func update_placement(_dt: float = 0.0) -> void:
 ## itself is free; a failed build erases the pad it just made.
 func try_place_build(type: String, spot) -> bool:
 	if phase == "night":
+		PlayLog.event("build_refused", {"type": type, "reason": "night"})
 		toast("DEFENSES ARE SET AT DAY", Palette.C["cream3"], 2.0)
 		return false
 	if not (spot is Vector2) or not world.build_spots.has(spot):
+		PlayLog.event("build_refused", {"type": type, "reason": "not_buildable", "at": spot})
 		Audio.sfx("error")
 		toast("CANNOT BUILD THERE", Palette.C["red"], 1.8)
 		return false
 	if not spot_is_clear(spot):
+		PlayLog.event("build_refused", {"type": type, "reason": "occupied", "at": spot})
 		Audio.sfx("error")
 		toast("CANNOT BUILD THERE", Palette.C["red"], 1.8)
 		return false
 	if not has_free_slot():
+		PlayLog.event("build_refused", {"type": type, "reason": "no_free_slot",
+			"slots": "%d/%d" % [slots_used(), slots_total]})
 		Audio.sfx("error")
 		toast("NO FREE SLOT — SALVAGE A TOWER", Palette.C["eye"], 2.4)
 		return false
@@ -420,6 +445,7 @@ func open_placement_menu() -> void:
 	if placement_spot == null:
 		return
 	menu = build_placement_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -507,6 +533,7 @@ func update(dt: float) -> void:
 
 	if pressed("mute"):
 		var muted: bool = Audio.toggle_mute()
+		PlayLog.event("mute", {"muted": muted})
 		toast("SOUND MUTED (M)" if muted else "SOUND ON (M)", Palette.C["cream3"], 1.6)
 
 	if phase == "title":
@@ -539,6 +566,7 @@ func update(dt: float) -> void:
 			close_menu()
 		else:
 			paused = not paused
+			PlayLog.event("pause", {"paused": paused, "hp": roundi(dog.hp)})
 			Audio.sfx("ui")
 
 	if paused:
@@ -614,6 +642,7 @@ func update_play(dt: float) -> void:
 	nearNode = null
 
 	if pressed("build_mode"):
+		PlayLog.event("input_build_mode", {"placing": placing})
 		begin_placement()
 
 	dog.update(self, dt)
@@ -673,6 +702,7 @@ func skip_night_check(dt: float) -> void:
 		skipHold += dt
 		if skipHold >= 1.25:
 			skipHold = 0.0
+			PlayLog.event("skip_to_night", {"day": day, "time_left": roundi(phaseTime)})
 			begin_dusk()
 			return
 		if prompt == null:
@@ -799,6 +829,8 @@ func harvest(node) -> void:
 	node.shake = 0.35
 	resources[node.type] = int(resources.get(node.type, 0)) + node.amount
 	stats["gathered"] += node.amount
+	PlayLog.event("harvest", {"node": node.type, "amount": node.amount,
+		"charges_left": node.charges, "stock": _stock_line()})
 	var colors: Array
 	if node.type == "wood":
 		colors = [Palette.C["brown2"], Palette.C["brown3"], Palette.C["cream3"]]
@@ -927,6 +959,9 @@ func update_pickups(dt: float) -> void:
 				"life": 0.4,
 			})
 			Audio.sfx("pickup")
+			var got := String(p["kind"])
+			PlayLog.event("pickup", {"kind": got,
+				"after": roundi(dog.hp) if got == "meat" else int(resources.get(got, 0))})
 			pickups.remove_at(i)
 
 
@@ -977,6 +1012,9 @@ func begin_dusk() -> void:
 	phaseTime = duskLength
 	Events.phase_changed.emit(phase)
 	skipHold = 0.0
+	PlayLog.event("dusk", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
+		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line(),
+		"rowan": rowan_order})
 	show_banner("DUSK", night_name(), 2.8)
 	Audio.sfx("wave")
 	toast("NIGHTFALL INCOMING — %s" % night_name(), Palette.C["orange"], 3.0)
@@ -994,6 +1032,8 @@ func begin_night() -> void:
 	waveRunner = WaveRunner.new(day, cycle)
 	if rowan != null:
 		rowan.sleep()
+	PlayLog.event("night_start", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
+		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line()})
 	Audio.set_night(true)
 	toast("SURVIVE %s — THE TENT MUST HOLD" % night_name(), Palette.C["cream2"], 4.0)
 	toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 4.0)
@@ -1013,7 +1053,6 @@ func night_cleared() -> void:
 	enemies = []
 	Audio.set_night(false)
 	Audio.sfx("dawn")
-	show_banner("SUNRISE", "NIGHT %d SURVIVED" % day, 4.0, 1)
 	total_nights += 1
 	award_slots_for_night(day)
 	var clear: Dictionary = GameData.economy().get("clear", {})
@@ -1025,6 +1064,9 @@ func night_cleared() -> void:
 	resources["stone"] += bonus_stone
 	resources["berries"] += bonus_berries
 	resources["herbs"] += bonus_herbs
+	PlayLog.event("night_cleared", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
+		"tent": roundi(world.tent.hp), "towers": slots_used(),
+		"kills": int(stats.get("kills", 0)), "stock": _stock_line()})
 	toast("SALVAGE: +%d WOOD  +%d STONE  +%d HERBS" % [bonus_wood, bonus_stone, bonus_herbs], Palette.C["cream"], 4.5)
 	if day >= 2 and day <= 4 and rowan_last_order != "":
 		toast("WEB STRANDS CURL AROUND THE CAMP — SIR ROWAN FINISHED HIS %s" % rowan_last_order.to_upper(), Palette.C["purple4"], 4.0)
@@ -1090,15 +1132,20 @@ func mark_purchase_available() -> bool:
 func buy_mark(id: String) -> bool:
 	ensure_merchant_offers()
 	if not marks_enabled or not merchant_offers.has(id):
+		PlayLog.event("mark_refused", {"id": id, "reason": "not_offered"})
 		return false
 	if not mark_purchase_available():
+		PlayLog.event("mark_refused", {"id": id, "reason": "one_a_day"})
 		toast("ONE FANG MARK A DAY", Palette.C["cream3"], 2.0)
 		Audio.sfx("error")
 		return false
 	if FangMarks.stacks(marks, id) >= FangMarks.max_stacks(id):
+		PlayLog.event("mark_refused", {"id": id, "reason": "at_cap"})
 		return false
 	var price := mark_price(id)
 	if price.is_empty() or not TowerData.can_afford(resources, price):
+		PlayLog.event("mark_refused", {"id": id, "reason": "cannot_afford",
+			"price": price, "stock": _stock_line()})
 		toast("NOT ENOUGH BERRIES OR HERBS", Palette.C["red"], 1.8)
 		Audio.sfx("error")
 		return false
@@ -1107,6 +1154,8 @@ func buy_mark(id: String) -> bool:
 	merchant_purchased_days.append(day)
 	_sync_checkpoint_marks()
 	var def := FangMarks.mark(id)
+	PlayLog.event("mark_buy", {"id": id, "price": price,
+		"stacks": FangMarks.stacks(marks, id), "stock": _stock_line()})
 	toast("%s BOUGHT" % String(def.get("name", id)), Palette.C["gold"], 3.0)
 	Audio.sfx("upgrade")
 	Particles.spawn_ring(self, dog.x, dog.y - 6.0, Palette.C["gold"], 20, 70, 0.4)
@@ -1122,12 +1171,16 @@ func do_trade(trade: Dictionary) -> bool:
 	if cost.is_empty() or gain.is_empty():
 		return false
 	if not TowerData.can_afford(resources, cost):
+		PlayLog.event("trade_refused", {"trade": trade.get("label", ""), "cost": cost,
+			"stock": _stock_line()})
 		toast("NOT ENOUGH TO TRADE", Palette.C["red"], 1.8)
 		Audio.sfx("error")
 		return false
 	TowerData.pay(resources, cost)
 	for resource in gain:
 		resources[resource] = int(resources.get(resource, 0)) + int(gain[resource])
+	PlayLog.event("trade", {"trade": trade.get("label", ""), "cost": cost, "gain": gain,
+		"stock": _stock_line()})
 	toast(String(trade.get("desc", trade.get("label", "TRADE"))), Palette.C["gold"], 2.5)
 	Audio.sfx("ui")
 	refresh_menu()
@@ -1152,6 +1205,7 @@ func claim_widow_signature() -> void:
 		return
 	widow_claimed_cycle = cycle
 	var id := FangMarks.signature_to_grant(marks, world_seed, cycle)
+	PlayLog.event("widow_gift", {"id": id if id != "" else "none_left", "cycle": cycle})
 	if id != "":
 		marks = FangMarks.apply(marks, id)
 		var def := FangMarks.mark(id)
@@ -1198,8 +1252,9 @@ func finish_dawn() -> void:
 		c.x = c.homeX
 		c.y = c.homeY
 		c.respawn = 0.0
-	show_banner("DAY %d" % day, "THE FOREST REGROWS. GATHER AND FORTIFY", 3.5)
 	toast("RESOURCES REGROWN — CHECK YOUR DEFENSES", Palette.C["cream2"], 4.0)
+	PlayLog.event("day_start", {"day": day, "cycle": cycle, "towers": slots_used(),
+		"stock": _stock_line()})
 	Audio.sfx("dawn")
 	SaveGame.save_run(self)
 
@@ -1226,6 +1281,8 @@ func _begin_new_cycle() -> void:
 	resources = _starting_resources()
 	for key in cache.keys():
 		resources[key] += int(cache[key])
+	PlayLog.event("cycle_start", {"cycle": cycle, "cache": cache,
+		"upgrades": upgrades, "stock": _stock_line()})
 
 	# The tent keeps its upgrades but is rebuilt to full at the new cycle.
 	world.tent.maxHp = WorldLayout.TENT_MAX_HP + 40.0 * int(upgrades.get("tent", 0))
@@ -1285,7 +1342,7 @@ func _begin_new_cycle() -> void:
 
 	Events.phase_changed.emit(phase)
 	capture_checkpoint()
-	show_banner("CYCLE %d" % cycle, "THE FOREST GROWS STRONGER", 4.0, 1)
+	show_banner("CYCLE %d" % cycle, "THE FOREST GROWS STRONGER", 4.0)
 	toast("THE WIDOW REMEMBERS. EVERY NIGHT IS WORSE NOW.", Palette.C["purple4"], 5.0)
 	Audio.sfx("upgrade")
 	SaveGame.save_run(self)
@@ -1316,6 +1373,8 @@ func restore_checkpoint() -> bool:
 	if checkpoint.is_empty() or _restoring_checkpoint:
 		return false
 	_restoring_checkpoint = true
+	PlayLog.event("rewind_start", {"from_night": day, "from_cycle": cycle,
+		"to_day": int(checkpoint.get("day", 1)), "to_cycle": int(checkpoint.get("cycle", cycle))})
 
 	# Whatever is mid-update must stop: the caller's loop still holds the old
 	# array, so mark every enemy dead before swapping it out.
@@ -1383,8 +1442,10 @@ func restore_checkpoint() -> bool:
 
 	_restoring_checkpoint = false
 	Events.phase_changed.emit(phase)
-	show_banner("THE CYCLE REWINDS", "CYCLE %d — DAY %d" % [cycle, day], 4.0, 1)
+	show_banner("THE CYCLE REWINDS", "CYCLE %d — DAY %d" % [cycle, day], 4.0)
 	toast("THE CAMP FALLS. YOU WAKE AT THE CYCLE'S DAWN.", Palette.C["cream3"], 5.0)
+	PlayLog.event("rewind_done", {"day": day, "cycle": cycle, "stock": _stock_line(),
+		"marks": marks.duplicate()})
 	SaveGame.save_run(self)
 	return true
 
@@ -1395,6 +1456,7 @@ func try_resume() -> bool:
 	var data := SaveGame.load_run()
 	if data.is_empty():
 		return false
+	PlayLog.event("run_resume", {"day": data.get("day", 1), "cycle": data.get("cycle", 1)})
 	return restore_run(data)
 
 
@@ -1513,8 +1575,11 @@ func restore_run(data: Dictionary) -> bool:
 
 func damage_tent(amount: float) -> void:
 	world.tent.hp -= amount
+	PlayLog.event("tent_hit", {"dmg": roundi(amount), "hp": maxi(0, roundi(world.tent.hp)),
+		"max": roundi(world.tent.maxHp)})
 	if world.tent.hp <= 0.0:
 		world.tent.hp = 0.0
+		PlayLog.event("tent_destroyed", {"night": day, "cycle": cycle})
 		# From cycle 2 on there is real progress to protect: rewind instead of
 		# ending the run. Cycle 1 has no checkpoint, so it plays for keeps.
 		if not restore_checkpoint():
@@ -1524,6 +1589,8 @@ func damage_tent(amount: float) -> void:
 func game_over() -> void:
 	if phase == "gameover":
 		return
+	PlayLog.event("game_over", {"night": day, "cycle": cycle,
+		"kills": int(stats.get("kills", 0)), "stock": _stock_line()})
 	phase = "gameover"
 	Events.phase_changed.emit(phase)
 	Audio.set_night(false)
@@ -1553,6 +1620,7 @@ func open_pad_menu(pad) -> void:
 	if pad == null or pad.tower == null:
 		return
 	menu = build_pad_menu(pad)
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -1788,6 +1856,7 @@ func assign_rowan_order(id: String) -> void:
 		spot = Vector2(world.nodes[node_index].x, world.nodes[node_index].y)
 	rowan_order = id
 	rowan.assign(id, spot, node_index)
+	PlayLog.event("rowan_order", {"id": id, "at": spot})
 
 
 ## The nearest un-depleted node of one of `types` to a point, or -1 when there
@@ -1870,6 +1939,7 @@ func _preview_text() -> String:
 func open_rowan_menu() -> void:
 	cancel_placement()
 	menu = build_rowan_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -1909,6 +1979,7 @@ func open_merchant_menu() -> void:
 		return
 	ensure_merchant_offers()
 	menu = build_merchant_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -1957,11 +2028,27 @@ func build_merchant_menu(keep_index: int = 0) -> Dictionary:
 	}
 
 
+## The mark's own effect text and its numbers, as the two lines the merchant's
+## detail strip draws. A mark with no params shows only its description, so the
+## strip is never blank for a mark that exists.
+func _mark_detail(def: Dictionary) -> String:
+	var text := String(def.get("desc", ""))
+	var params: Dictionary = def.get("params", {})
+	var parts: PackedStringArray = []
+	for key in params.keys():
+		var label := String(key).to_upper().replace("_", " ")
+		parts.append("%s %s" % [label, str(params[key])])
+	if parts.is_empty():
+		return text
+	return "%s\n%s" % [text, "  ·  ".join(parts)]
+
+
 ## Today's mark row. With marks disabled there are no offers at all, so the
 ## menu keeps only the way back.
 func open_merchant_marks() -> void:
 	ensure_merchant_offers()
 	menu = build_merchant_marks_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -1978,6 +2065,10 @@ func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
 				"label": String(def.get("name", mark_id)),
 				"desc": "%s  ·  %d/%d" % [String(def.get("verb", "")), held, cap],
 				"cost": mark_price(mark_id),
+				# What the one-line row cannot carry: the mark's own effect text
+				# and its numbers. The view draws both in the strip under the rows.
+				"detail": _mark_detail(def),
+				"stock": "%d/%d" % [held, cap],
 			}
 			if spent:
 				opt["desc"] = "SOLD TODAY"
@@ -1997,6 +2088,7 @@ func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
 
 func open_merchant_trades() -> void:
 	menu = build_merchant_trades_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -2038,6 +2130,7 @@ func open_camp_menu() -> void:
 		toast("CAMP WORK IS FOR DAYLIGHT", Palette.C["cream3"], 2.0)
 		return
 	menu = build_camp_menu()
+	_log_menu_open()
 	Audio.sfx("ui")
 
 
@@ -2188,8 +2281,35 @@ func refresh_menu() -> void:
 
 
 func close_menu() -> void:
+	if menu != null:
+		PlayLog.event("menu_close", {"kind": String(menu.get("kind", ""))})
 	menu = null
 	Audio.sfx("ui")
+
+
+## The row under the cursor, for the playtest log.
+func _menu_label(m: Dictionary) -> String:
+	var opts: Array = m["options"]
+	if opts.is_empty():
+		return ""
+	return String((opts[clampi(int(m["index"]), 0, opts.size() - 1)] as Dictionary).get("label", ""))
+
+
+## Record an opened menu: its kind, how many rows it carries and where the cursor
+## started. Each opener calls it right after `menu` is assigned.
+func _log_menu_open() -> void:
+	if menu == null:
+		return
+	PlayLog.event("menu_open", {"kind": String(menu.get("kind", "")),
+		"rows": int(menu["options"].size()), "index": int(menu["index"]),
+		"title": String(menu.get("subtitle", ""))})
+
+
+## Wood/stone/berries/herbs as one compact string, the shape the playtest log
+## records after anything that spends or earns materials.
+func _stock_line() -> String:
+	return "%d/%d/%d/%d" % [int(resources["wood"]), int(resources["stone"]),
+		int(resources["berries"]), int(resources["herbs"])]
 
 
 func handle_menu_input() -> void:
@@ -2199,18 +2319,20 @@ func handle_menu_input() -> void:
 	var n: int = m["options"].size()
 	if pressed("menu_up"):
 		m["index"] = (int(m["index"]) - 1 + n) % n
+		PlayLog.event("menu_move", {"index": m["index"], "row": _menu_label(m)})
 		Audio.sfx("ui")
 	if pressed("menu_down"):
 		m["index"] = (int(m["index"]) + 1) % n
+		PlayLog.event("menu_move", {"index": m["index"], "row": _menu_label(m)})
 		Audio.sfx("ui")
 	for i in range(1, 10):
 		if pressed("digit_%d" % i):
 			if i <= n:
 				m["index"] = i - 1
-				execute_menu_option(i - 1)
+				execute_menu_option(i - 1, "digit")
 				return
 	if pressed("confirm"):
-		execute_menu_option(int(m["index"]))
+		execute_menu_option(int(m["index"]), "confirm")
 		return
 	var layout = menu_layout()
 	if layout != null and mouse["inside"]:
@@ -2220,27 +2342,39 @@ func handle_menu_input() -> void:
 		for i in range(rows.size()):
 			var r: Rect2 = rows[i]
 			if mx >= r.position.x and mx <= r.position.x + r.size.x and my >= r.position.y and my <= r.position.y + r.size.y:
+				if int(m["index"]) != i:
+					PlayLog.event("menu_hover", {"index": i,
+						"row": String((m["options"][i] as Dictionary).get("label", ""))})
 				m["index"] = i
 				if mouse["clicked"]:
-					execute_menu_option(i)
+					execute_menu_option(i, "click")
 					return
 
 
-func execute_menu_option(i: int) -> void:
+## `source` is how the row was chosen — `digit`, `confirm`, `click`, or empty when
+## a script called it — so the playtest log can tell a cursor selection from a
+## direct one.
+func execute_menu_option(i: int, source: String = "") -> void:
 	var m = menu
 	if m == null:
 		return
 	if i < 0 or i >= m["options"].size():
 		return
 	var opt: Dictionary = m["options"][i]
+	var row := String(opt.get("label", ""))
 	if phase == "night" and not bool(opt.get("night_ok", false)):
+		PlayLog.event("menu_refused", {"row": row, "reason": "night"})
 		Audio.sfx("error")
 		toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 2.0)
 		return
 	if opt.has("cost") and not TowerData.can_afford(resources, opt["cost"]):
+		PlayLog.event("menu_refused", {"row": row, "reason": "cannot_afford",
+			"cost": opt["cost"], "stock": _stock_line()})
 		Audio.sfx("error")
 		toast("NOT ENOUGH MATERIALS", Palette.C["red"], 1.8)
 		return
+	PlayLog.event("menu_select", {"menu": String(m.get("kind", "")), "i": i, "row": row,
+		"via": source if source != "" else "script"})
 	if opt.has("action"):
 		opt["action"].call()
 
@@ -2254,31 +2388,37 @@ func menu_layout():
 	# the usual height, so the rows tighten instead of the panel leaving the frame.
 	var n: int = menu["options"].size()
 	var row_h := 34.0 if n <= 5 else 29.0
-	var height := 48.0 + n * row_h + 22.0
+	# The marks menu carries a two-line detail strip under its rows. Reserving it
+	# here grows that panel instead of clipping the strip against the footer.
+	var detail_h := 24.0 if String(menu.get("kind", "")) == "marks" else 0.0
+	var height := 48.0 + n * row_h + 22.0 + detail_h
 	var x := roundf((480.0 - w) / 2.0)
 	var y := roundf(maxf(10.0, minf(270.0 - height - 10.0, 135.0 - height / 2.0)))
 	var rows: Array = []
 	for i in range(n):
 		rows.append(Rect2(x + 8.0, y + 44.0 + i * row_h, w - 16.0, row_h - 4.0))
-	return {"x": x, "y": y, "w": w, "h": height, "rowH": row_h, "rows": rows}
+	var out := {"x": x, "y": y, "w": w, "h": height, "rowH": row_h, "rows": rows}
+	if detail_h > 0.0:
+		out["detail"] = Rect2(x + 8.0, y + 44.0 + n * row_h + 2.0, w - 16.0, 18.0)
+	return out
 
 
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
 
-## `emphasis` 0 is the compact one-line banner used for waves, day and dusk;
-## 1 keeps the large treatment for milestone moments (dawn, boss, cycle).
-func show_banner(title: String, sub: String, duration: float = 3.0, emphasis: int = 0) -> void:
+## One compact banner: title, subtitle and a life in seconds.
+func show_banner(title: String, sub: String, duration: float = 3.0) -> void:
 	banner = {
 		"title": title, "sub": sub, "life": duration, "maxLife": duration,
-		"emphasis": emphasis,
 	}
 	Events.banner_shown.emit(title, sub)
 
 
-func toast(text: String, color: Color = Palette.C["cream2"], duration: float = 3.0) -> void:
+## A short event line in the bottom-centre stack; the last three are drawn.
+func toast(text: String, color: Color = Palette.C["cream2"], duration: float = 2.1) -> void:
 	toasts.append({"text": text, "color": color, "life": duration, "maxLife": duration})
+	PlayLog.event("toast", text)
 	Events.toast_shown.emit(text, color)
 	if toasts.size() > 5:
 		toasts.pop_front()

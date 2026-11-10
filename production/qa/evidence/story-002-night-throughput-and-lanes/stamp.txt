@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: data/waves.json 880205e5622c6de2b06f81080857f6dc1c1dab71
+Reviewed-Content-Hash: data/difficulty.json ff5996d7e164e95c6b18831d2c3d619aab1e3414
+Reviewed-Content-Hash: scripts/core/waves.gd 52834f6d63b6d80af5e873c943f690ff8c4d6404
+Reviewed-Content-Hash: scripts/core/game_data.gd b2a5735ad5da3595861f27d010ba92137fe086c0
+Reviewed-Content-Hash: tests/unit/waves_test.gd b2412a8dfb6f06a8d2996d3080f441d71c0324f2
+Reviewed-Content-Hash: tests/test_runner.gd 79480753bb9d1f903fdb31ce7bfb79ae862864d6
+Reviewed-Content-Hash: tests/balance_sim.gd 3cd4a7681b48db2ab5784ea8f779e8ef074219ab

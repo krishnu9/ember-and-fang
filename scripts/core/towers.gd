@@ -45,6 +45,7 @@ static func upgrade(game, pad) -> bool:
 		"life": 0.6,
 	})
 	Audio.sfx("upgrade")
+	PlayLog.event("tower_upgrade", {"type": tower.type, "level": tower.level, "cost": cost})
 	return true
 
 
@@ -72,6 +73,7 @@ static func repair(game, pad) -> bool:
 	tower.broken = false
 	tower.hp = tower.maxHp
 	game.stats["repaired"] += 1
+	PlayLog.event("tower_repair", {"type": tower.type, "cost": cost})
 	Particles.spawn_ring(game, tower.x, tower.y, Palette.C["gold"], 28, 90, 0.45)
 	Audio.sfx("upgrade")
 	return true
@@ -92,6 +94,7 @@ static func sell(game, pad) -> bool:
 		"life": 0.5,
 		"type": "dust",
 	})
+	PlayLog.event("tower_sell", {"type": String(pad.tower.type), "refund": refund})
 	pad.tower = null
 	# The pad existed only for this tower; salvage returns the ground too.
 	game.world.pads.erase(pad)

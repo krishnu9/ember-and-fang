@@ -28,6 +28,7 @@ static func spawn(game, type: String, gate_index: int) -> Enemy:
 		y += jitter
 	var e := create(game, type, gate["lane"], x, y)
 	game.enemies.append(e)
+	PlayLog.event("enemy_spawn", {"type": type, "gate": gate_index})
 	Particles.spawn_particles(game, x, y, 7, {
 		"colors": [Palette.C["green3"], Palette.C["brown2"], Palette.C["dirt3"]],
 		"speed": 30,
@@ -119,6 +120,7 @@ static func _update_boss(game, e: Enemy, dt: float) -> void:
 		var count: int = int(cfg.get("phase2_summons", 3)) if e.enraged else int(cfg.get("phase1_summons", 2))
 		e.specialCd = float(cfg.get("phase2_interval", 5.0)) if e.enraged else float(cfg.get("phase1_interval", 8.0))
 		game.toast("THE WIDOW CALLS HER BROOD!", Palette.C["purple4"], 2.2)
+		PlayLog.event("boss_summon", {"count": count, "hp": roundi(e.hp)})
 		Audio.sfx("boss")
 		for _i in range(count):
 			var minion := create(game, "crawler", e.laneIndex,
@@ -144,10 +146,11 @@ static func _check_boss_enrage(game, e: Enemy) -> void:
 	if e.hp > e.maxHp * float(cfg.get("enrage_at", 0.5)):
 		return
 	e.enraged = true
+	PlayLog.event("boss_enrage", {"hp": roundi(e.hp), "of": roundi(e.maxHp)})
 	e.dmg *= 1.2
 	e.specialCd = 0.8
 	e.web_cd = minf(e.web_cd, 1.2)
-	game.show_banner("THE WIDOW SCREAMS", "HER BROOD ANSWERS", 2.6, 1)
+	game.show_banner("THE WIDOW SCREAMS", "HER BROOD ANSWERS", 2.6)
 	game.toast("SHE IS WOUNDED — AND FASTER", Palette.C["eye"], 3.0)
 	game.shake = maxf(game.shake, 9.0)
 	Audio.sfx("boss")
@@ -395,6 +398,7 @@ static func kill(game, e: Enemy) -> void:
 	game.stats["kills"] += 1
 	var by_type: Dictionary = game.stats["byType"]
 	by_type[e.type] = by_type.get(e.type, 0) + 1
+	PlayLog.event("enemy_kill", {"type": e.type, "hp_left": roundi(game.dog.hp)})
 
 	# Widow's Brood: the brood sometimes leaves a morsel worth swallowing at once.
 	if FangMarks.stacks(game.marks, "widows_brood") > 0 \

@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: scripts/core/dog.gd cab64f7e5311197ac163d3de4e5f84cb93f4a51b
+Reviewed-Content-Hash: scripts/core/game_data.gd b526ce857563e3eb282438f8726beec921005ada
+Reviewed-Content-Hash: data/difficulty.json 79c928fc719cd0f527ea55ffe888dd2fa72a0485
+Reviewed-Content-Hash: scripts/autoload/debug.gd 6e97fb112bd7a6a06f1a5835701d0badd6e30e6e
+Reviewed-Content-Hash: tests/unit/berry_heal_test.gd 12da20ddb7e839631b108e219ead6c7a1e02557c
+Reviewed-Content-Hash: tests/test_runner.gd a508aa510c5efbd2f19f5dc6f047cc66cbdec44a
+Reviewed-Content-Hash: tests/unit/fang_marks_survival_test.gd 66185e4cc136c058f1038fcc20b2a61fc4dff0aa
