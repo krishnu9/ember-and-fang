@@ -22,6 +22,7 @@ SaveGame="*res://scripts/autoload/save_game.gd"
 UITheme="*res://scripts/autoload/ui_theme.gd"
 InputSetup="*res://scripts/autoload/input_setup.gd"
 Debug="*res://scripts/autoload/debug.gd"
+PlayLog="*res://scripts/autoload/play_log.gd"
 
 [display]
 

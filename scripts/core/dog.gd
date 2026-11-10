@@ -86,6 +86,7 @@ func update(game, dt: float) -> void:
 			x = game.world.tent.x + 12.0
 			y = game.world.tent.y + 18.0
 			invuln = 2.4
+			PlayLog.event("revive", {"hp": roundi(hp)})
 			game.toast("SIR PIP LIMPS BACK TO THE FIRE!", Palette.C["gold"], 3.0)
 			Audio.sfx("upgrade")
 			Particles.spawn_ring(game, x, y, Palette.C["gold"], 26, 60, 0.5)
@@ -190,6 +191,8 @@ func try_bite(game) -> void:
 	var hit_any := false
 	var burned := false
 	var healed := 0.0
+	var bite_hits := 0
+	var bite_crits := 0
 	for e in game.enemies:
 		if e.dead:
 			continue
@@ -201,6 +204,9 @@ func try_bite(game) -> void:
 			continue
 		hit_any = true
 		var crit := randf() < 0.14
+		bite_hits += 1
+		if crit:
+			bite_crits += 1
 		var dmg: float = (9.0 + weaponLevel * 4.0) * (2.0 if crit else 1.0)
 		var dealt := Enemies.damage(game, e, dmg, {
 			"knock": 26,
@@ -264,6 +270,7 @@ func try_bite(game) -> void:
 		# A wider arc reads as a sweeping orange curve; the plain bite stays cream.
 		Particles.spawn_ring(game, x, y - 8.0, Palette.C["orange"], reach + 4.0, 70, 0.22)
 	Audio.sfx("biteHit" if hit_any else "bite")
+	PlayLog.event("bite", {"hits": bite_hits, "crits": bite_crits})
 	if hit_any:
 		game.hints["bit"] = true
 		game.shake = maxf(game.shake, 1.6)
@@ -390,12 +397,14 @@ func try_dash(game, axis: Vector2) -> void:
 	Particles.spawn_ring(game, x, y, Palette.C["blue4"], 16, 50, 0.3)
 	Audio.sfx("dash")
 	game.shake = maxf(game.shake, 1.2)
+	PlayLog.event("dash", {"from": Vector2(x, y), "dir": "%d,%d" % [roundi(dashDX), roundi(dashDY)]})
 
 
 func try_bark(game) -> void:
 	barkCd = 10.5
 	var radius := 60.0
 	var dmg: float = 13.0 + weaponLevel * 3.0
+	var bark_hits := 0
 	for e in game.enemies:
 		if e.dead:
 			continue
@@ -403,6 +412,7 @@ func try_bark(game) -> void:
 		if d > radius:
 			continue
 		var angle := atan2(e.y - (y - 6.0), e.x - x)
+		bark_hits += 1
 		Enemies.damage(game, e, dmg, {
 			"knock": 95,
 			"stun": 0.95,
@@ -427,6 +437,7 @@ func try_bark(game) -> void:
 	})
 	game.shake = maxf(game.shake, 5.0)
 	Audio.sfx("bark")
+	PlayLog.event("bark", {"hits": bark_hits})
 
 
 ## Eat one berry: half its pool lands at once, the rest trickles in over the
@@ -434,13 +445,17 @@ func try_bark(game) -> void:
 func eat_berry(game) -> void:
 	var heal_cfg := GameData.heal()
 	if game.resources["berries"] <= 0:
+		PlayLog.event("berry_refused", {"reason": "none_left", "hp": roundi(hp)})
 		game.toast("NO BERRIES LEFT", Palette.C["red"], 1.2)
 		Audio.sfx("error")
 		return
 	if healCd > 0.0:
+		PlayLog.event("berry_refused", {"reason": "cooldown", "left": snappedf(healCd, 0.1),
+			"hp": roundi(hp)})
 		game.toast("STILL SWALLOWING", Palette.C["cream3"], 1.2)
 		return
 	if hp >= effective_max_hp(game):
+		PlayLog.event("berry_refused", {"reason": "full", "hp": roundi(hp)})
 		game.toast("ALREADY AT FULL HEALTH", Palette.C["cream3"], 1.2)
 		return
 	healCd = float(heal_cfg["berry_cooldown"])
@@ -456,6 +471,8 @@ func eat_berry(game) -> void:
 	# the unpaid share rather than throwing it away.
 	heal_remaining += overtime
 	heal_rate = heal_remaining / seconds
+	PlayLog.event("berry_eat", {"hp": roundi(hp), "instant": roundi(instant),
+		"over_time": roundi(overtime), "left": int(game.resources["berries"])})
 	Particles.spawn_text(game, "+%d" % int(instant), x, y - 20.0, Palette.C["tealGlow"], {"scale": 1})
 	Particles.spawn_particles(game, x, y - 6.0, 8, {
 		"colors": [Palette.C["tealGlow"], Palette.C["teal"], Palette.C["green5"]],
@@ -480,6 +497,7 @@ func apply_web(mul: float, duration: float, game = null) -> void:
 		return
 	slowMul = clampf(mul, 0.1, 1.0)
 	slowTimer = maxf(slowTimer, duration)
+	PlayLog.event("webbed", {"mul": slowMul, "time": duration})
 
 
 ## Take a hit. `attacker` is the enemy responsible when there is one, so a mark
@@ -498,6 +516,10 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN, att
 	hp -= dmg
 	hurt_by = attacker
 	hurtAmount = dmg
+	var by := "none"
+	if attacker != null:
+		by = String(attacker.type)
+	PlayLog.event("hurt", {"raw": roundi(amount), "dmg": roundi(dmg), "hp": roundi(hp), "by": by})
 	hurtFlash = 0.55
 	invuln = 0.6
 	game.shake = maxf(game.shake, 3.0)
@@ -532,6 +554,7 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN, att
 	if hp <= 0.0:
 		hp = 0.0
 		ko = koMax
+		PlayLog.event("ko", {"at": Vector2(x, y)})
 		game.toast("SIR PIP IS DOWN! THE CAMP IS EXPOSED...", Palette.C["eye"], 3.5)
 		game.shake = maxf(game.shake, 8.0)
 		Particles.spawn_particles(game, x, y - 6.0, 18, {

@@ -115,6 +115,8 @@ func start_wave(game) -> void:
 	waveGates = wave["gates"]
 	waveInterval = wave["interval"]
 	waveIndex += 1
+	PlayLog.event("wave_start", {"wave": waveIndex, "of": waves.size(),
+		"bodies": queue.size(), "gates": wave["gates"]})
 	var final := waveIndex == waves.size()
 	game.show_banner("THE FINAL WAVE" if final else "WAVE %d" % waveIndex,
 		wave_flavor(wave), 2.0)
@@ -185,3 +187,4 @@ func update(game, dt: float) -> void:
 		else:
 			state = "intermission"
 			timer = 7.0
+			PlayLog.event("wave_clear", {"wave": waveIndex, "of": waves.size()})
