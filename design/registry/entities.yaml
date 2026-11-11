@@ -1,0 +1,62 @@
+# Entity Registry
+#
+# Cross-system facts that more than one GDD, epic or story must agree on.
+# Read by .claude/scripts/registry.sh; checked by `bash .claude/scripts/registry.sh validate`.
+#
+# LAYOUT: a section is a key at column 0 holding a block list, or [] while empty.
+# An entry starts "- name: VALUE" at column 0 or 2. Its fields sit two columns
+# past the dash. A flow list or map stays on one line.
+#
+# Sections: entities, items, formulas, constants
+# Status values: active, deprecated
+
+entities: []
+items: []
+constants: []
+
+formulas:
+  - name: depth_before
+    status: active
+    source: design/gdd/world-renderer.md
+    system: world-renderer
+    variables: [y, rank, x, id]
+    output: bool
+    summary: >-
+      True when entry a draws before entry b. Compares y, then rank, then x,
+      then id, each with strict less-than, so the result is a total order.
+    referenced_by: [design/gdd/world-renderer.md]
+
+  - name: blit_position
+    status: active
+    source: design/gdd/world-renderer.md
+    system: world-renderer
+    variables: [cx, cy, anchor.x, anchor.y, w, flip]
+    output: render pixels
+    summary: >-
+      Defines blit_left and blit_top for one texture draw. The anchor is a
+      pixel count in render pixels. Round once, at the output, and never at
+      the input.
+    referenced_by: [design/gdd/world-renderer.md]
+
+  - name: dog_protected_rect
+    status: active
+    source: design/gdd/world-renderer.md
+    system: world-renderer
+    variables: [dog.x, dog.y, RENDER_SCALE, W_d, H_d]
+    output: rect in render pixels
+    summary: >-
+      The 40x48 rect that a canopy fringe must not intersect. Never clamped to
+      the render space. It equals the dog's blit rect while the anchor stays at
+      (20, 48).
+    referenced_by: [design/gdd/world-renderer.md]
+
+  - name: fringe_skip
+    status: active
+    source: design/gdd/world-renderer.md
+    system: world-renderer
+    variables: [fringe bounds, protected rects]
+    output: bool
+    summary: >-
+      True when a fringe's bounds intersect any protected rect. The test is
+      half-open, so an edge touch is not an overlap.
+    referenced_by: [design/gdd/world-renderer.md]
