@@ -38,32 +38,408 @@
 #   line in any other shape is reported as unsupported layout, with its number.
 
 version: 1
-last_updated: ""
+last_updated: "2026-11-11"
 
-requirements: []
-
-# --- EXAMPLE ENTRIES (remove when first real entries are added) ---
-#
-# - id: TR-combat-001
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Player takes damage from enemies based on attack power minus defence"
-#   created: 2026-03-10
-#   revised: ""
-#   status: active
-#
-# - id: TR-combat-002
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Combo window timing is 0.4 seconds between hits"
-#   created: 2026-03-10
-#   revised: "2026-04-01"
-#   status: active
-#
-# - id: TR-combat-003
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Old damage formula using raw stats"
-#   created: 2026-03-10
-#   revised: ""
-#   status: "superseded-by: TR-combat-001"
+requirements:
+  - id: TR-world-renderer-001
+    system: world-renderer
+    requirement: "WorldView._draw() is the only place world geometry reaches the screen; it reads Game and writes pixels, never mutates game state, except health bars in HealthBars."
+    source: "design/gdd/world-renderer.md R1 (line 37)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-002
+    system: world-renderer
+    requirement: "Each frame runs three fixed passes in order, background then ground then sorted objects; a pass with no items draws nothing and costs no sort."
+    source: "design/gdd/world-renderer.md R2 (line 39)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-003
+    system: world-renderer
+    requirement: "game.world.bg draws at Vector2.ZERO with no transform and is the only draw call that bypasses CanvasPainter and _blit_at."
+    source: "design/gdd/world-renderer.md R3 (line 49)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-004
+    system: world-renderer
+    requirement: "The ground pass carries no silhouette and holds only the pad footprint; a ground mark never enters the sorted pass, while the enemy web telegraph stays in the caster's sorted entry."
+    source: "design/gdd/world-renderer.md R4 (line 51)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-005
+    system: world-renderer
+    requirement: "Every sorted entry carries four keys: y, rank, x and id."
+    source: "design/gdd/world-renderer.md R5 (line 59)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-006
+    system: world-renderer
+    requirement: "The comparator depth_before is a named static total order comparing y, rank, x and id with strict <; a <= comparison is a defect and ADR-0001 fixes the comparison."
+    source: "design/gdd/world-renderer.md R6 (line 61)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-007
+    system: world-renderer
+    requirement: "rank is stored as an integer when the list is built; the comparator compares integers and never reads the kind string or a dictionary."
+    source: "design/gdd/world-renderer.md R7 (line 65)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-008
+    system: world-renderer
+    requirement: "The rank table is pickup 0, node 1, prop 2, critter 3, tent 4, tower 5, fire 6, rowan 7, enemy 8, dog 9; lower rank draws first at an equal y."
+    source: "design/gdd/world-renderer.md R8 (line 67)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-009
+    system: world-renderer
+    requirement: "Every entity appears exactly once with one per-kind id assigned at creation; uniqueness is scoped to the pair (rank, id) and ADR-0001 fixes the contract."
+    source: "design/gdd/world-renderer.md R9 (line 86)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-010
+    system: world-renderer
+    requirement: "Textures go through _blit_at(tex, x, y, anchor, flip, alpha) with unrounded simulation x and y and an integer render-pixel anchor; the KO dog is the one exemption."
+    source: "design/gdd/world-renderer.md R10 (line 113)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-011
+    system: world-renderer
+    requirement: "Anchors are one registry in system 20 with accessor anchor_of(sprite_id) -> Vector2i, a pixel count from the texture edges; validate_all() rejects invalid records at load."
+    source: "design/gdd/world-renderer.md R11 (line 117)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-012
+    system: world-renderer
+    requirement: "Flipping mirrors about the anchor; the flipped left edge is cx + anchor.x - tex.get_width()."
+    source: "design/gdd/world-renderer.md R12 (line 127)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-013
+    system: world-renderer
+    requirement: "Procedural art keeps CanvasPainter, reset and scaled by RENDER_SCALE at the top of _draw(); vendored art draws 1:1 at native 2x."
+    source: "design/gdd/world-renderer.md R13 (line 129)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-014
+    system: world-renderer
+    requirement: "_blit and _blit_scaled are both deleted; every texture draw becomes one _blit_at call, except the KO dog."
+    source: "design/gdd/world-renderer.md R14 (line 131)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-015
+    system: world-renderer
+    requirement: "Pre-rounding before the blit is deleted at the six named sites; F2 rounds once at blit_left and blit_top from the unrounded simulation value."
+    source: "design/gdd/world-renderer.md R14a (line 150)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-016
+    system: world-renderer
+    requirement: "A missing anchor fails loud: anchor_of() has no default, calls push_error and skips the sprite, and the Vector2(32, 64) fallback is removed."
+    source: "design/gdd/world-renderer.md R15 (line 152)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-017
+    system: world-renderer
+    requirement: "Enemy, Widow and tower health bars no longer draw in WorldView._draw(); they draw in HealthBars, placed after LightView and before FxView."
+    source: "design/gdd/world-renderer.md R16 (line 156)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-018
+    system: world-renderer
+    requirement: "Phase guards are preserved: in the title phase no dog entry and no Rowan entry is created."
+    source: "design/gdd/world-renderer.md R17 (line 169)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-019
+    system: world-renderer
+    requirement: "Every push() has a pop() before each return, including early returns, and every draw_set_transform is reset."
+    source: "design/gdd/world-renderer.md R18 (line 171)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-020
+    system: world-renderer
+    requirement: "The sorted buffer holds at most 115 items and allocates 128 slots."
+    source: "design/gdd/world-renderer.md R19 (line 175)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-021
+    system: world-renderer
+    requirement: "The sort cost is an estimate, not a measurement, C(N) approximately c times N log2 N; ADR-0001 records the estimate and sets no frame budget."
+    source: "design/gdd/world-renderer.md R20 (line 179)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-022
+    system: world-renderer
+    requirement: "Depth order is depth_before(a, b), comparing y then rank then x then id in ascending order; the predicate must be irreflexive, asymmetric, transitive and total."
+    source: "design/gdd/world-renderer.md F1 (line 237)"
+    adr: ADR-0001
+    status: active
+  - id: TR-world-renderer-023
+    system: world-renderer
+    requirement: "Blit position is cx = S*x and cy = S*y, blit_left = flip ? cx + a.x - w : cx - a.x, blit_top = cy - a.y, rounded once at blit_left and blit_top."
+    source: "design/gdd/world-renderer.md F2 (line 260)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-024
+    system: world-renderer
+    requirement: "The dog record invariant is left = S*dog.x - W_d/2, top = S*dog.y - H_d, w = W_d, h = H_d, which equals the dog blit rect with anchor (20, 48)."
+    source: "design/gdd/world-renderer.md F3 (line 286)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-025
+    system: world-renderer
+    requirement: "One texture pixel is one render pixel; no texture in any pass draws at another scale."
+    source: "design/gdd/world-renderer.md VR1 (line 434)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-026
+    system: world-renderer
+    requirement: "Every anchor is a whole number of render pixels, per R11."
+    source: "design/gdd/world-renderer.md VR2 (line 435)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-027
+    system: world-renderer
+    requirement: "The blit rounds once at blit_left and blit_top and never rounds x, y, cx or cy, per F2."
+    source: "design/gdd/world-renderer.md VR3 (line 436)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-028
+    system: world-renderer
+    requirement: "The 960x540 background draws at the origin with no transform."
+    source: "design/gdd/world-renderer.md VR4 (line 437)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-029
+    system: world-renderer
+    requirement: "No draw enables a smoothing or interpolating filter."
+    source: "design/gdd/world-renderer.md VR5 (line 438)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-030
+    system: world-renderer
+    requirement: "A symmetric anchor needs an even texture width, because a flipped sprite mirrors about its anchor, per R12."
+    source: "design/gdd/world-renderer.md VR6 (line 439)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-031
+    system: world-renderer
+    requirement: "No runtime upscale; no 480x270 texture enters this pass and the background must bake at 960x540."
+    source: "design/gdd/world-renderer.md N1 (line 461)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-032
+    system: world-renderer
+    requirement: "No filtered sampling."
+    source: "design/gdd/world-renderer.md N2 (line 462)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-033
+    system: world-renderer
+    requirement: "No colour operation: no tint, multiply, lookup table, additive blend or brightness curve."
+    source: "design/gdd/world-renderer.md N3 (line 463)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-034
+    system: world-renderer
+    requirement: "No radial warm source and no glow; warmth is painted, never lit."
+    source: "design/gdd/world-renderer.md N4 (line 464)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-035
+    system: world-renderer
+    requirement: "No dither."
+    source: "design/gdd/world-renderer.md N5 (line 465)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-036
+    system: world-renderer
+    requirement: "No un-anchored draw; the Vector2(32, 64) fallback is removed, per R15."
+    source: "design/gdd/world-renderer.md N6 (line 466)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-037
+    system: world-renderer
+    requirement: "No half-pixel anchor, offset or position."
+    source: "design/gdd/world-renderer.md N7 (line 467)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-038
+    system: world-renderer
+    requirement: "No rotation except the KO dog's 90-degree turn, which is R10's exemption."
+    source: "design/gdd/world-renderer.md N8 (line 468)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-039
+    system: world-renderer
+    requirement: "No alpha outside the GDD's state table; a new state adds a row there before it adds a call site."
+    source: "design/gdd/world-renderer.md N9 (line 469)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-040
+    system: world-renderer
+    requirement: "No resize of the composed surface."
+    source: "design/gdd/world-renderer.md N10 (line 486)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-041
+    system: world-renderer
+    requirement: "Zero prop pixels on a health bar; this is structural because HealthBars draws after LightView and after WorldView, per R16."
+    source: "design/gdd/world-renderer.md RC1 (line 490)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-042
+    system: world-renderer
+    requirement: "A prop draws in one place: either baked into the background or one sorted entry, never both."
+    source: "design/gdd/world-renderer.md RC2 (line 491)"
+    adr: ADR-0002
+    status: active
+  - id: TR-world-renderer-043
+    system: world-renderer
+    requirement: "Health bars do not draw in WorldView; they draw in HealthBars after LightView and before FxView, per R16."
+    source: "design/gdd/world-renderer.md UI-1 (line 509)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-044
+    system: world-renderer
+    requirement: "A bar is world-anchored in render pixels: a tower bar is a 32x4 fill in a 2-pixel ink border at 2*tower.y - 92, an enemy bar 32x4 at 2*e.y - 34, a boss bar 80x4 at 2*e.y - 68."
+    source: "design/gdd/world-renderer.md UI-2 (line 510)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-045
+    system: world-renderer
+    requirement: "A bar draws only when its owner is damaged; an armored or boss enemy always shows one, a broken tower or one with maxHp <= 0 shows none."
+    source: "design/gdd/world-renderer.md UI-3 (line 511)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-046
+    system: world-renderer
+    requirement: "The fill width is roundf(w * pct) render pixels, clamped to [0, w]."
+    source: "design/gdd/world-renderer.md UI-4 (line 512)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-047
+    system: world-renderer
+    requirement: "A camp-built tower's bar carries no hue: cream fill, ink border, a 2-pixel cream3 40% mark, and never green4, green or red."
+    source: "design/gdd/world-renderer.md UI-5 (line 513)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-048
+    system: world-renderer
+    requirement: "Design test: a night frame shows no green and no red on a camp-built tower."
+    source: "design/gdd/world-renderer.md UI-5a (line 514)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-049
+    system: world-renderer
+    requirement: "This pass draws no text, icon or menu; systems 23 and 24 own those."
+    source: "design/gdd/world-renderer.md UI-6 (line 515)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-050
+    system: world-renderer
+    requirement: "A bar is never covered, by a prop or by the night mask, per RC1 and R16."
+    source: "design/gdd/world-renderer.md UI-7 (line 516)"
+    adr: none
+    status: active
+  - id: TR-world-renderer-051
+    system: world-renderer
+    requirement: "Records come from one pure function HealthBars.build(game) -> Array of {x, y, w, pct, color, kind} in render pixels, with no node reference and an empty array when game is null."
+    source: "design/gdd/world-renderer.md UI-8 (line 517)"
+    adr: none
+    status: active
+  - id: TR-sprite-library-001
+    system: sprite-library
+    requirement: "The registry is one table owned by system 20 and is the only source of an anchor, a size, a role or a prop identity in the project."
+    source: "design/gdd/sprite-library.md R1 (line 46)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-002
+    system: sprite-library
+    requirement: "An anchor is an integer render-pixel count from the texture's left and top edges; it is a length, not a pixel index, and every anchor is a Vector2i."
+    source: "design/gdd/sprite-library.md R2 (line 66)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-003
+    system: sprite-library
+    requirement: "Role decides the pass: an ACTOR always sorts and a PROP follows its occludes flag; no code reads a sprite id prefix to learn a kind."
+    source: "design/gdd/sprite-library.md R3 (line 75)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-004
+    system: sprite-library
+    requirement: "The prop table is the registry's PROP rows; prop_index is a 0-based position among PROP records assigned once at load, and an ACTOR keeps -1."
+    source: "design/gdd/sprite-library.md R4 (line 84)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-005
+    system: sprite-library
+    requirement: "_seq(prefix) asserts a required numbered sequence is non-empty; _seq_optional(prefix) tolerates a missing sequence and returns empty."
+    source: "design/gdd/sprite-library.md R5 (line 91)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-006
+    system: sprite-library
+    requirement: "validate_all() runs at load in debug and release, returns its failures, calls push_error and registers no record; anchor_of(id) has no default."
+    source: "design/gdd/sprite-library.md R6 (line 100)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-007
+    system: sprite-library
+    requirement: "The bake API bake(w, h, ox, oy, painter) takes render pixels and the anchor and returns {texture, offset, size} with offset = Vector2(-ox, -oy), selecting PixelSurface or CanvasPainter."
+    source: "design/gdd/sprite-library.md R7 (line 117)"
+    adr: none
+    status: active
+  - id: TR-sprite-library-008
+    system: sprite-library
+    requirement: "The background bakes at 960x540 directly; a bake painter may author at 480x270 but must multiply before it writes a pixel, not after it finishes."
+    source: "design/gdd/sprite-library.md R8 (line 130)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-009
+    system: sprite-library
+    requirement: "Extraction boundary: system 20 owns the registry, validation, bake API, loading and prop table, while system 21 owns the sort, buffer, passes, _blit_at and rounding; neither imports the other's internals."
+    source: "design/gdd/sprite-library.md R9 (line 143)"
+    adr: none
+    status: active
+  - id: TR-sprite-library-010
+    system: sprite-library
+    requirement: "The rework is a pure refactor: the test suite passes before and after with no behaviour change, and the world renders identically."
+    source: "design/gdd/sprite-library.md R10 (line 155)"
+    adr: none
+    status: active
+  - id: TR-sprite-library-011
+    system: sprite-library
+    requirement: "Content is out of scope: systems 27, 28, 29 and 30 own the art; this system moves code and fixes units."
+    source: "design/gdd/sprite-library.md R11 (line 176)"
+    adr: none
+    status: active
+  - id: TR-sprite-library-012
+    system: sprite-library
+    requirement: "render_size = Vector2i(2 * sim_w, 2 * sim_h); every vendored sprite is authored at 2x its simulation size for the 960x540 surface, and RENDER_SCALE = 2."
+    source: "design/gdd/sprite-library.md F1 (line 187)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-013
+    system: sprite-library
+    requirement: "anchor_render = Vector2i(2 * sim_anchor.x, 2 * sim_anchor.y), except ROWAN_ANCHOR which is already native 2x and is copied, not doubled."
+    source: "design/gdd/sprite-library.md F2 (line 196)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-014
+    system: sprite-library
+    requirement: "The rabbit is the one exception: the rule gives (8, 16) for an 18x16 texture, but the measured opaque centre gives the integer anchor (9, 16)."
+    source: "design/gdd/sprite-library.md F3 (line 218)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-015
+    system: sprite-library
+    requirement: "prop_index is the count of PROP records that precede this record in table order, 0-based and assigned once at load."
+    source: "design/gdd/sprite-library.md F4 (line 223)"
+    adr: ADR-0002
+    status: active
+  - id: TR-sprite-library-016
+    system: sprite-library
+    requirement: "Bake offset = Vector2(-ox, -oy), which places the bake so (ox, oy) lands on the requested ground point."
+    source: "design/gdd/sprite-library.md F5 (line 233)"
+    adr: none
+    status: active

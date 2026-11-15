@@ -40,7 +40,7 @@
 #   unsupported layout, with its number.
 
 version: 1
-last_updated: ""
+last_updated: "2026-11-11"
 
 # ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
 # Who is the authoritative owner of each piece of shared game state.
@@ -53,7 +53,18 @@ last_updated: ""
 # interface: how other systems access this state (read-only property, method call,
 #   signal, shared resource, etc.) — this is the contract other ADRs depend on.
 
-state_ownership: []
+state_ownership:
+  - state: sprite_registry
+    status: active
+    owner_system: sprite-library
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    interface: "anchor_of(sprite_id: String) -> Vector2i; SpriteRecord { anchor: Vector2i, size: Vector2i, role: ACTOR|PROP, occludes: bool }"
+    write_access: sprite-library-only
+    referenced_by:
+      - docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+      - docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+    revised: ""
 
 # Example:
 #
@@ -81,7 +92,21 @@ state_ownership: []
 #
 # pattern options: signal | direct_call | event_bus | shared_resource | rpc | none
 
-interfaces: []
+interfaces:
+  - contract: sprite_anchor_lookup
+    status: active
+    pattern: direct_call
+    producer: sprite-library
+    consumers:
+      - world-renderer
+      - prop-pipeline
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    signal_signature: "anchor_of(sprite_id: String) -> Vector2i"
+    referenced_by:
+      - docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+      - docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+    revised: ""
 
 # Example:
 #
@@ -141,7 +166,50 @@ performance_budgets: []
 # Register an API decision when the choice is non-obvious and other ADRs might
 # make a different choice for the same purpose without knowing this was decided.
 
-api_decisions: []
+api_decisions:
+  - purpose: depth_sort
+    status: active
+    api: "WorldView.depth_before(a: DepthEntry, b: DepthEntry) -> bool, comparing y then rank then x then id, each with strict less-than"
+    not: "Array.sort_custom with an anonymous y-only lambda"
+    adr: docs/architecture/adr-0001-depth-sort-key.md
+    reason: "sort_custom is not stable and both source arrays compact, so a y-only key draws a different frame from the same state. The fourth key makes the order total."
+    referenced_by:
+      - docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+    revised: ""
+
+  - purpose: world_entity_identity
+    status: active
+    api: "A stable integer id assigned at entity creation; singleton kinds use distinct reserved negatives (-1 tent, -2 fire, -3 rowan, -4 dog); pickups use Game.alloc_pickup_uid()"
+    not: "Array position, or an id assigned when the draw list is built"
+    adr: docs/architecture/adr-0001-depth-sort-key.md
+    reason: "game.enemies and game.pickups compact with remove_at, so array position changes when a neighbour dies."
+    referenced_by:
+      - docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+    revised: ""
+
+  - purpose: sprite_anchor_unit
+    status: active
+    api: "Vector2i anchor in render pixels, as an integer pixel count from the texture's left and top edges to the anchor point"
+    not: "Simulation-unit anchors, normalised UV fractions, or an anchor stored as a pixel index"
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    reason: "A length makes x = w legal and keeps every blit on a whole pixel. Floats would need intermediate rounding, which the blit formula forbids."
+    referenced_by:
+      - docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    added: 2026-11-11
+    revised: ""
+
+  - purpose: native_2x_art
+    status: active
+    api: "Vendored PNG art draws 1:1 at native 2x into the 960x540 render space; procedural props bake at 960x540"
+    not: "Drawing a vendored sprite through the RENDER_SCALE-scaled painter, or baking a prop at 480x270 and scaling it"
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    reason: "Art bible Section 3 forbids an upscale. A prop on the wrong path is a 2x upscale with no other symptom."
+    referenced_by:
+      - docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    added: 2026-11-11
+    revised: ""
 
 # Example:
 #
@@ -167,7 +235,41 @@ api_decisions: []
 # Register a pattern when an ADR explicitly bans it AND other ADRs might
 # unknowingly use it (i.e., it's a tempting but wrong approach for this project).
 
-forbidden_patterns: []
+forbidden_patterns:
+  - pattern: anonymous_sort_lambda
+    status: active
+    description: "A draw-order comparator must never be an anonymous lambda. It must be a named static function a test can call."
+    why: "An unnamed comparator cannot be unit-tested directly, and its per-frame allocation is avoidable. The named form is also what makes a total order auditable."
+    adr: docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+
+  - pattern: array_position_as_identity
+    status: active
+    description: "A drawable entity must never take its identity from its index in a list that compacts."
+    why: "game.enemies and game.pickups remove entries with remove_at, so the index of every later entry shifts when one entity dies. A shifted identity reorders unrelated draws between frames."
+    adr: docs/architecture/adr-0001-depth-sort-key.md
+    added: 2026-11-11
+
+  - pattern: simulation_unit_anchor
+    status: active
+    description: "A sprite anchor must never be stored in simulation units. Every anchor is an integer render-pixel count."
+    why: "Two anchor units coexisted in the build, one per call site, and a relabel instead of a multiply moves every tower half its width sideways."
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    added: 2026-11-11
+
+  - pattern: silent_anchor_fallback
+    status: active
+    description: "An unknown or invalid anchor must never fall back to a default value."
+    why: "A silent fallback hides a data defect behind a misplaced sprite. The failure must reach the log in debug and in release."
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    added: 2026-11-11
+
+  - pattern: scaled_vendored_sprite
+    status: active
+    description: "A vendored native-2x sprite must never be drawn through a scaled drawing context, and a procedural prop must never be authored below 960x540 and then upscaled."
+    why: "Art bible Section 3 forbids interpolation and upscaling. The defect costs frame time and shows as soft pixels, which is easy to mistake for a filter setting."
+    adr: docs/architecture/adr-0002-native-2x-registry-and-anchors.md
+    added: 2026-11-11
 
 # Example:
 #
