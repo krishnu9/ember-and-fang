@@ -1,0 +1,12 @@
+Reviewed-Content-Hash: tools/aseprite/dog.lua 2ae9df1c25b8749cf83191b4a3c0ac8c84af49dc
+Reviewed-Content-Hash: assets/sprites/dog/dog.aseprite ace19ffabc5ca8b0eb9191f16f5c8f55d8198aea
+Reviewed-Content-Hash: assets/sprites/dog/idle_0.png 1eefd2d996c1a8b05221e73424c5c250871aa3ec
+Reviewed-Content-Hash: assets/sprites/dog/idle_1.png bd99fdf25725b4c06678f3ab76a4ad5bf26a6290
+Reviewed-Content-Hash: assets/sprites/dog/idle_2.png 93fc55f9937018f03abad2fa33397b2a7e892a20
+Reviewed-Content-Hash: assets/sprites/dog/idle_3.png 1eefd2d996c1a8b05221e73424c5c250871aa3ec
+Reviewed-Content-Hash: assets/sprites/dog/run_0.png 64805a4a69c0a4da2055e6301f5d63c76f4611b0
+Reviewed-Content-Hash: assets/sprites/dog/run_1.png d128f97a1b59ebd67c377bd9eed21fc545434348
+Reviewed-Content-Hash: assets/sprites/dog/run_2.png 5c7505547c15c9de6fbfc17cc37d2e4362d1b30e
+Reviewed-Content-Hash: assets/sprites/dog/run_3.png edcef6d2b4c5941e658218f2593e56334de8aa0d
+Reviewed-Content-Hash: assets/sprites/dog/run_4.png b5badf2b980be1339ab316dd47d22f8c88477e17
+Reviewed-Content-Hash: assets/sprites/dog/run_5.png a75e1894cfe1e8ea2784f926e77ee1c03d1bdce5

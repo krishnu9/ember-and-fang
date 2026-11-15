@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: scripts/ui/world_view.gd e5c8e6312a6dc0c202d8c3429cb7143aac272e7c
+Reviewed-Content-Hash: scripts/autoload/art_library.gd f85774b25dfbb18f476c20ceb27ff6addb29f5c7
+Reviewed-Content-Hash: tests/unit/world_renderer_anchor_test.gd 7b38e2753ceb2cf22a14662627a84594551935c4
+Reviewed-Content-Hash: tests/integration/world_renderer_pass_test.gd 70a1f3243017aaf76da4adbe8bd4d7793fd5c064
+Reviewed-Content-Hash: tests/test_runner.gd 4a0abfa0825b8597344240532d791a4e34c55d33

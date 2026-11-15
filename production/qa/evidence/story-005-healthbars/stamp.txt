@@ -1,0 +1,7 @@
+Reviewed-Content-Hash: scripts/ui/world_view.gd 2bda4c85866e3dd56a8e99252a9b615b6e14ba9e
+Reviewed-Content-Hash: scripts/ui/health_bars.gd c0b31511417bd5311659aba4d2d58184cd87c389
+Reviewed-Content-Hash: scripts/main.gd 6eea1b0b87f29dc43363991117eda4eec62de84f
+Reviewed-Content-Hash: scenes/main.tscn 1c855f5d1515d199b50fb8745a927d574f6378cd
+Reviewed-Content-Hash: tests/unit/world_renderer_bar_test.gd e0ff337d542ddeebab91f530947aa65ef8f30d13
+Reviewed-Content-Hash: tests/integration/world_renderer_pass_test.gd bc91a0fbee666e7f004f24d7cd6d73ec9936eb8b
+Reviewed-Content-Hash: tests/test_runner.gd 9ca6b6801c2e425b2345751a54a19811d60fb4d9

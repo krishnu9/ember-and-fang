@@ -1,0 +1,4 @@
+Reviewed-Content-Hash: scripts/ui/world_view.gd 0b4708fd025785910848a0e1e953f2f62b179ea7
+Reviewed-Content-Hash: scripts/core/game.gd 6d7906834f973ab56cdb443675b867020ef938e6
+Reviewed-Content-Hash: scripts/core/dog.gd 7a67235679d0e209e9494c39d9e6c14a619e15ab
+Reviewed-Content-Hash: scripts/core/enemies.gd 33fcca92aaf094b0ffb41c7a875e8f22146a85ef

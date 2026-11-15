@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: scripts/art/art_builder.gd 7bab2b373a1af5df5a235bbef84547a2ee6f3396
+Reviewed-Content-Hash: tests/integration/sprite_library_seam_test.gd 7a51063b7204210add0c00e45de43f73de0e5e6f
+Reviewed-Content-Hash: tests/test_runner.gd cbcaefdb5d30002c3702e23bba8764d02e18a6ab
