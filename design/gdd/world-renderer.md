@@ -6,7 +6,7 @@
 > **Last Verified**: 2026-11-11
 > **Implements Pillar**: Pillar 1 — Readable night pressure (primary); Pillar 3 — Two hands, two builds; Pillar 4 — A loss costs the cycle, not the build
 > **Creative Director Review (CD-GDD-ALIGN)**: CONCERNS (accepted) 2026-11-11
-> **Revision**: 2026-11-11 — resolves `design/gdd/reviews/world-renderer-review-log.md` (MAJOR REVISION NEEDED). The canopy split is cut: old R16–R19 and R23, old F4, and old RC1–RC6 are removed. Old R20–R22 became R16–R18. Old R24–R25 became R19–R20. Health bars leave this node. **Two Proposed ADRs conflict with parts of this revision; see OQ-12 and OQ-13.**
+> **Revision**: 2026-11-11 — resolves `design/gdd/reviews/world-renderer-review-log.md` (MAJOR REVISION NEEDED). The canopy split is cut: old R16–R19 and R23, old F4, and old RC1–RC6 are removed. Old R20–R22 became R16–R18. Old R24–R25 became R19–R20. Health bars leave this node. **ADR-0001 and ADR-0002 were amended to match this revision and are Accepted. OQ-12 is closed; OQ-13 stands.**
 
 ## Summary
 
@@ -267,7 +267,7 @@ The blit-position formula is defined as:
 | `S` | int | 2 | constant (`WorldLayout.RENDER_SCALE`) | Simulation-to-render factor |
 | `cx`, `cy` | float | 0–960, 0–540, render px | calculated | Ground coordinate in render pixels |
 | `a.x`, `a.y` | int | 0–`w`, 0–`h`, render px | data file (`Vector2i`, system 20 registry, R11) | Pixel count from the texture edges to the anchor |
-| `w`, `h` | int | 16–128, 16–192, render px | constant (texture size) | Texture width and height. Measured: dog 40×48, spider 24×20, rabbit 18×32, Rowan 48×56, tower 128×192 |
+| `w`, `h` | int | 16–128, 16–192, render px | constant (texture size) | Texture width and height. Measured: dog 40×48, spider 24×20, rabbit 18×16, Rowan 48×56, tower 128×192 |
 | `flip` | bool | `{true, false}` | calculated | Mirror about the anchor |
 | `blit_left`, `blit_top` | float | −`w`–960, −`h`–540, render px | calculated | Top-left handed to the draw call |
 
@@ -556,11 +556,11 @@ A retained screenshot is named `world-renderer-<check>-<run-date>.png`. The harn
   - *Verify*: `tests/unit/world_renderer_order_test.gd` with `fixture_depth` and a hand-written expected order.
 - **AC-3** — **BLOCKING** (Integration) — The recorded call log shows the R2 order, with no source inspection: `draw_texture(bg, Vector2.ZERO)` first under no transform, then each pad footprint, then one `_blit_at` per sorted entry in comparator order. The painter's transform at its first procedural call has scale `RENDER_SCALE`. A pass with no items logs no call.
   - *Verify*: `tests/integration/world_renderer_pass_test.gd` injects `RecordingPainter` and `RecordingBlitter` into `WorldView` and asserts the log for `fixture_depth`, an empty-world fixture and `fixture_full_buffer`.
-- **AC-4** — **BLOCKING** (Logic) — Each entry stores its `rank` as an integer equal to the R8 value for its kind, and the comparator reads no dictionary. Removing the `kind` key from every item after list build leaves the sort result unchanged.
-  - *Verify*: `tests/unit/world_renderer_order_test.gd` compares each stored rank against an expected map of all ten kinds, then sorts with `kind` deleted and compares the order.
+- **AC-4** — **BLOCKING** (Logic) — Each entry stores its `rank` as an integer equal to the R8 value for its kind, and the comparator reads no dictionary. The sort reads no `String` kind: a `DepthEntry` has no such field, so a lookup cannot exist.
+  - *Verify*: `tests/unit/world_renderer_order_test.gd` compares each stored rank against an expected map of all ten kinds, then asserts `depth_before` reads only `y`, `rank`, `x` and `id`.
 - **AC-5** — **BLOCKING** (Logic) — Every id follows R9: `node`, `tower`, `critter` and `prop` use their registry index, `pickup` uses `Game.alloc_pickup_uid()`, `enemy` uses `Enemy.uid`, and the four singletons use `-1` to `-4`. Every `(rank, id)` pair in `fixture_full_buffer` is unique.
   - *Verify*: `tests/unit/world_renderer_id_test.gd` builds one entry per kind plus 50 enemies and asserts each id's source and the uniqueness of the pair set.
-- **AC-6** — **BLOCKING** (Logic) — Every anchor is a `Vector2i`, so a non-integer anchor cannot exist. Each anchor lies in `[0, w] × [0, h]`, its `size` matches the loaded texture, and a symmetric anchor sits at `floor(w/2)` on an odd-width texture. `validate_all()` returns a failure list and registers no record for a bad sprite; it does not rely on `assert()`.
+- **AC-6** — **BLOCKING** (Logic) — Every anchor is a `Vector2i`, so a non-integer anchor cannot exist. Each anchor lies in `[0, w] × [0, h]` and its `size` matches the loaded texture. A symmetric anchor on an odd-width texture is **rejected**, because exact mirroring needs a half-integer anchor (F2, R11). `validate_all()` returns a failure list and registers no record for a bad sprite; it does not rely on `assert()`.
   - *Verify*: `tests/unit/world_renderer_anchor_test.gd` iterates every record against its texture size and parity, and feeds `validate_all()` one out-of-range anim, one wrong `size` and one odd-width symmetric anchor.
 - **AC-7a** — **BLOCKING** (Logic) — `WorldView` defines no `_blit` and no `_blit_scaled`. Every texture draw calls `_blit_at`, except the KO dog at `world_view.gd:195–196` (R10's single exemption). The tower anchor is read through `anchor_of()`, so no `Vector2(32, 64)` default exists.
   - *Verify*: `tests/unit/world_renderer_anchor_test.gd` greps the parsed script for both deleted symbols and drives the eleven inventory sites through `RecordingBlitter`.
@@ -591,12 +591,12 @@ A retained screenshot is named `world-renderer-<check>-<run-date>.png`. The harn
 - **OQ-2 — ADRs.** ADR-0001 (depth sort key) and ADR-0002 (native-2× registry and anchors) are written and `Proposed`. Four critical ADRs remain unwritten: the two-backend drawing contract, seeded RNG streams, the save slice registry and the single mask writer. A `Proposed` ADR still blocks the stories it governs.
 - **OQ-3 — Anchor units (resolved).** ADR-0002 decides the unit: render pixels, as an integer pixel count from the texture's left and top edges. System 20 still owns the registry and still has no GDD.
 - **OQ-4 — The 2× background.** `build_world_surface` authors at 480×270 and then scales by `RENDER_SCALE` (`art_builder.gd:905–912`). Art bible §3 forbids the upscale. System 30 must bake at 960×540, and this system cannot detect the difference.
-- **OQ-5 — Prop data (partly resolved).** ADR-0002 adds the `occludes` flag and the sprite `role`. The prop table itself still has no owner; system 20 or 27 defines it.
+- **OQ-5 — RESOLVED 2026-11-11.** ADR-0002 adds the `occludes` flag, the sprite `role` and `prop_index`. It names the prop table as the registry's `PROP` rows, owned by system 20.
 - **OQ-6 — Dither has no owner.** Art bible §4 states the rule and names no system. No pass draws it today.
 - **OQ-7 — Nothing above this pass exists.** Systems 31 and 32 are not built, so the effects that would draw above the mask are absent. System 22's mask is real.
 - **OQ-8 — The `"win"` phase is dead.** `fx_view.gd:54` and `:345` read it, but `game.gd` sets only `title`, `day`, `dusk`, `night`, `dawn` and `gameover`. Owner: system 23 HUD.
 - **OQ-9 — The installed engine version is unrecorded.** `docs/engine-reference/godot/VERSION.md` reads `NOT DETERMINED`. `/setup-engine` §3 records it.
 - **OQ-10 — The gather ring sits under the mask.** It draws at `world_view.gd:70`, inside the node's sorted entry, while the build and tutorial markers draw in `fx_view.gd` above the mask. Owner: system 23 HUD. R4 records the difference and does not change it.
 - **OQ-11 — The systems index disagrees.** `design/gdd/systems-index.md:100` lists system 30 Ground & Decals as depending on 21 World Renderer, while this GDD lists 30 as upstream. One of the two is wrong.
-- **OQ-12 — ADR-0002 mandates the canopy split this revision cuts.** The user decided on 2026-11-11 to remove the split and make plants `prop` entries at rank 2. ADR-0002 states the opposite: "The canopy **must** split into two records per tree, `CROWN` and `FRINGE`", and its record schema carries `role: FRINGE` with a 6-pixel rise bound. The cut removes that reason for the field. ADR-0002 needs amendment before it moves to `Accepted`, or this decision needs reversal. This GDD follows the user's decision and does not edit the ADR.
+- **OQ-12 — RESOLVED 2026-11-11.** ADR-0002 was amended to match this revision. The `CROWN` and `FRINGE` roles, the fringe rise bound and the canopy passes are removed, and `role` is `ACTOR | PROP`. ADR-0002 is Accepted. No conflict remains.
 - **OQ-13 — ADR-0002's blit signature cannot express the KO dog.** The ADR declares the rotated KO path out of scope and keeps the registry rotation-free. R10 keeps that path as its single exemption, so AC-7a states the exemption instead of claiming every draw uses `_blit_at`. A later ADR must give the path an anchor rule or replace it.

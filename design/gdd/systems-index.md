@@ -87,7 +87,7 @@ runs the sweep that prices each mark.
 | 17 | Merchant | Economy | Alpha | Implemented | — | 4, 10, 15, 16 |
 | 18 | Sir Rowan | Gameplay | Alpha | Implemented | — | 4, 8, 14, 15, 17 |
 | 19 | Tutorial | Gameplay | Alpha | Implemented | — | 6, 9, 13, 18, 23 |
-| 20 | Sprite Library & Art Builder | Presentation | MVP | Implemented — reworked in Full Vision | — | 2, 4 |
+| 20 | Sprite Library & Art Builder | Presentation | MVP | Implemented — Designed (pending review) | design/gdd/sprite-library.md | 2, 4 |
 | 21 | World Renderer | Presentation | MVP | Implemented — Designed (pending review) | design/gdd/world-renderer.md | 1, 20 |
 | 22 | Night Lighting | Presentation | Alpha | Implemented — reworked in Full Vision | — | 2, 8, 21 |
 | 23 | HUD | UI | Vertical Slice | Implemented | — | 2, 4, 8, 24 |
@@ -415,7 +415,7 @@ dependency gate.
 |--------|-----------|-----------------|------------|
 | 20 Sprite Library & Art Builder | Technical / Scope | 959 lines that bake assets, draw them and bake the world background. Splitting it is an extraction against 952 passing checks. | Land system 20 first as a pure refactor with the suite green before any art changes. |
 | 22 Night Lighting | Technical | `light_map.gd` rebuilds a 160×90 mask with a per-pixel GDScript loop every frame and copies the whole buffer. D1 also lives here. | Measure the frame cost before M1. Keep one CPU pass, never two. |
-| 21 World Renderer | Technical | One sort key (`y` only, `world_view.gd:62`) must become `(y, kind, x)`, and the `_blit_scaled` path retires with the native-2× swap. | Ship the sort change as its own story with a retained screenshot. |
+| 21 World Renderer | Technical | One sort key (`y` only, `world_view.gd:62`) must become `(y, rank, x, id)`, and the `_blit_scaled` path retires with the native-2× swap. | Ship the sort change as its own story with a retained screenshot. |
 | 27 Native-2× Prop Pipeline | Scope | The pipeline assumption is unproven. The Aseprite tooling may not scale to the volume M2 needs. | M1b is the spike. Do not start M2 before it exits clean. |
 | 7 Save | Design | Inverted dependency. A GDD written against the current name will absorb checkpoint and rewind. | Write the slice contract first; 7 names no `Game` field. |
 | 31 Combat Feedback | Design | No seam exists today — `dog.gd` calls `Particles` directly at ~15 sites. | Route those calls through 31 as its first story. |
