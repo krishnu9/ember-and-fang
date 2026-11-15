@@ -3,6 +3,7 @@ extends Node2D
 
 @onready var world_view: WorldView = $WorldView
 @onready var light_view: LightView = $LightView
+@onready var health_bars: HealthBars = $HealthBars
 @onready var fx_view: FxView = $FxView
 
 var game: Game
@@ -33,6 +34,7 @@ func _ready() -> void:
 
 	world_view.game = game
 	light_view.game = game
+	health_bars.game = game
 	fx_view.game = game
 
 	Debug.game = game

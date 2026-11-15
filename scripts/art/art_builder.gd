@@ -8,6 +8,16 @@ extends RefCounted
 
 var C: Dictionary = Palette.C
 
+## Render-pixel scale applied to 480x270 authoring coordinates as they are written.
+const RS := WorldLayout.RENDER_SCALE
+
+
+## Converts an authoring coordinate to render pixels before it reaches the surface.
+## The value is rounded in simulation units first, which is where the retired
+## `scale()` transform rounded it, so the baked picture stays identical.
+static func _r(v: float) -> float:
+	return RS * roundf(v)
+
 
 # ==========================================================================
 # Baking helpers
@@ -758,15 +768,15 @@ func _draw_clearing(s: PixelSurface, rng: Rng32) -> void:
 			var col: Color = C.dirt1
 			if rng.next_float() >= 0.22:
 				col = C.dirt2 if rng.next_float() < 0.5 else C.dirt3
-			s.px(cx + x, cy + y, 1, 1, col)
+			s.px(_r(cx + x), _r(cy + y), _r(1), _r(1), col)
 	for _i in range(90):
 		var a := rng.next_float() * Util.TAU
 		var r := 22 + rng.next_float() * 34
-		s.px(cx + cos(a) * r * 1.2, cy + sin(a) * r * 0.8, 2 if rng.next_float() < 0.3 else 1, 1, C.dirt1)
+		s.px(_r(cx + cos(a) * r * 1.2), _r(cy + sin(a) * r * 0.8), _r(2 if rng.next_float() < 0.3 else 1), _r(1), C.dirt1)
 	for _i in range(46):
 		var a := rng.next_float() * Util.TAU
 		var r := rng.next_float() * 85
-		s.px(cx + cos(a) * r, cy + sin(a) * r * 0.65, 1, 1, C.stone2 if rng.next_float() < 0.4 else C.dirt4)
+		s.px(_r(cx + cos(a) * r), _r(cy + sin(a) * r * 0.65), _r(1), _r(1), C.stone2 if rng.next_float() < 0.4 else C.dirt4)
 
 
 func _draw_path(s: PixelSurface, points: Array, rng: Rng32) -> void:
@@ -786,33 +796,33 @@ func _draw_path(s: PixelSurface, points: Array, rng: Rng32) -> void:
 				var col: Color = C.dirt2
 				if rng.next_float() >= 0.3:
 					col = C.dirt3 if rng.next_float() < 0.5 else C.dirt4
-				s.px(x + ox, y + oy, 2 if rng.next_float() < 0.15 else 1, 1, col)
+				s.px(_r(x + ox), _r(y + oy), _r(2 if rng.next_float() < 0.15 else 1), _r(1), col)
 
 
 func _draw_log_seat(s: PixelSurface, x: float, y: float, flip: float = 1.0) -> void:
-	s.px(x - 9, y - 3, 18, 5, C.brown0)
-	s.px(x - 9, y - 3, 18, 1, C.brown3)
-	s.px(x - 8, y - 2, 16, 2, C.brown2)
-	s.px(x - 9, y + 1, 18, 2, C.brown1)
-	s.px(x + flip * 7, y - 2, 3, 3, C.brown3)
-	s.px(x + flip * 8, y - 1, 1, 1, C.brown0)
+	s.px(_r(x - 9), _r(y - 3), _r(18), _r(5), C.brown0)
+	s.px(_r(x - 9), _r(y - 3), _r(18), _r(1), C.brown3)
+	s.px(_r(x - 8), _r(y - 2), _r(16), _r(2), C.brown2)
+	s.px(_r(x - 9), _r(y + 1), _r(18), _r(2), C.brown1)
+	s.px(_r(x + flip * 7), _r(y - 2), _r(3), _r(3), C.brown3)
+	s.px(_r(x + flip * 8), _r(y - 1), _r(1), _r(1), C.brown0)
 
 
 func _draw_camp_details(s: PixelSurface, rng: Rng32) -> void:
 	_draw_log_seat(s, 206, 174, 1)
 	_draw_log_seat(s, 284, 170, -1)
 	for i in range(3):
-		s.line(164, 130 - i * 3, 176, 128 - i * 3, C.brown1, 2)
-		s.px(165, 129 - i * 3, 2, 1, C.brown3)
-		s.px(174, 128 - i * 3, 2, 1, C.brown3)
-	s.px(228, 150, 8, 4, C.ink2)
-	s.px(229, 149, 6, 3, C.stone2)
-	s.px(230, 149, 4, 1, C.stone3)
-	s.px(230, 151, 3, 1, C.cream)
-	s.px(233, 151, 2, 1, C.cream)
-	s.px(152, 162, 4, 6, C.stone1)
-	s.px(153, 161, 3, 5, C.stone2)
-	s.px(153, 162, 1, 3, C.stone3)
+		s.line(_r(164), _r(130 - i * 3), _r(176), _r(128 - i * 3), C.brown1, _r(2))
+		s.px(_r(165), _r(129 - i * 3), _r(2), _r(1), C.brown3)
+		s.px(_r(174), _r(128 - i * 3), _r(2), _r(1), C.brown3)
+	s.px(_r(228), _r(150), _r(8), _r(4), C.ink2)
+	s.px(_r(229), _r(149), _r(6), _r(3), C.stone2)
+	s.px(_r(230), _r(149), _r(4), _r(1), C.stone3)
+	s.px(_r(230), _r(151), _r(3), _r(1), C.cream)
+	s.px(_r(233), _r(151), _r(2), _r(1), C.cream)
+	s.px(_r(152), _r(162), _r(4), _r(6), C.stone1)
+	s.px(_r(153), _r(161), _r(3), _r(5), C.stone2)
+	s.px(_r(153), _r(162), _r(1), _r(3), C.stone3)
 	for _i in range(26):
 		var a := rng.next_float() * Util.TAU
 		var r := 74 + rng.next_float() * 46
@@ -824,14 +834,14 @@ func _draw_camp_details(s: PixelSurface, rng: Rng32) -> void:
 			var color: Color = C.cream
 			if rng.next_float() >= 0.5:
 				color = C.gold if rng.next_float() < 0.5 else C.purple4
-			s.px(x, y, 1, 1, color)
-			s.px(x + 1, y + 1, 1, 1, C.green4)
+			s.px(_r(x), _r(y), _r(1), _r(1), color)
+			s.px(_r(x + 1), _r(y + 1), _r(1), _r(1), C.green4)
 			if rng.next_float() < 0.4:
-				s.px(x + 2, y, 1, 1, color)
+				s.px(_r(x + 2), _r(y), _r(1), _r(1), color)
 		else:
-			s.line(x, y, x - 3, y - 4, C.fern)
-			s.line(x, y, x + 3, y - 4, C.fern)
-			s.line(x, y, x, y - 5, C.green5)
+			s.line(_r(x), _r(y), _r(x - 3), _r(y - 4), C.fern)
+			s.line(_r(x), _r(y), _r(x + 3), _r(y - 4), C.fern, RS)
+			s.line(_r(x), _r(y), _r(x), _r(y - 5), C.green5)
 
 
 func _draw_trees_and_edge(s: PixelSurface, rng: Rng32) -> void:
@@ -852,9 +862,9 @@ func _draw_trees_and_edge(s: PixelSurface, rng: Rng32) -> void:
 		if blocked.call(x, y):
 			return
 		if rng.next_float() < 0.3:
-			draw_pine(s, x, y, sc * 0.9, variant)
+			draw_pine(s, _r(x), _r(y), sc * 0.9 * RS, variant)
 		else:
-			draw_tree(s, x, y, sc, variant, {"golden": golden, "mushrooms": rng.next_float() < 0.15})
+			draw_tree(s, _r(x), _r(y), sc * RS, variant, {"golden": golden, "mushrooms": rng.next_float() < 0.15})
 
 	var x := -14.0
 	while x < 500.0:
@@ -891,7 +901,7 @@ func _draw_trees_and_edge(s: PixelSurface, rng: Rng32) -> void:
 			dy = 30 + rng.next_float() * 210
 		if blocked.call(dx, dy):
 			continue
-		draw_tree(s, dx, dy, 0.75 + rng.next_float() * 0.2, int(rng.next_float() * 9))
+		draw_tree(s, _r(dx), _r(dy), (0.75 + rng.next_float() * 0.2) * RS, int(rng.next_float() * 9))
 
 
 func _draw_gate_marks(s: PixelSurface, rng: Rng32) -> void:
@@ -899,24 +909,23 @@ func _draw_gate_marks(s: PixelSurface, rng: Rng32) -> void:
 		var gx: float = gate[0]
 		var gy: float = gate[1]
 		for _i in range(14):
-			s.px(gx - 8 + rng.next_float() * 16, gy - 4 + rng.next_float() * 8, 1, 1, C.dirt1)
-		s.px(gx - 12, gy - 5, 3, 2, C.stone1)
-		s.px(gx + 10, gy + 3, 3, 2, C.stone1)
+			s.px(_r(gx - 8 + rng.next_float() * 16), _r(gy - 4 + rng.next_float() * 8), _r(1), _r(1), C.dirt1)
+		s.px(_r(gx - 12), _r(gy - 5), _r(3), _r(2), C.stone1)
+		s.px(_r(gx + 10), _r(gy + 3), _r(3), _r(2), C.stone1)
 
 
 func build_world_surface(seed_value: int) -> PixelSurface:
 	var rng := Rng32.new(seed_value)
 	var s := PixelSurface.new(WorldLayout.RENDER_W, WorldLayout.RENDER_H)
 	s.clear(C.green1)
-	# The art below is authored in 480x270 simulation coordinates.
-	s.scale(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
-
+	# The art below is authored in 480x270 simulation coordinates and converted
+	# to render pixels as each call writes.
 	for _i in range(2600):
 		var x := rng.next_float() * 480
 		var y := rng.next_float() * 270
 		var r := rng.next_float()
 		var color: Color = C.green2 if r < 0.5 else (C.green3 if r < 0.8 else C.green4)
-		s.px(x, y, 2 if rng.next_float() < 0.16 else 1, 1, color)
+		s.px(_r(x), _r(y), _r(2 if rng.next_float() < 0.16 else 1), _r(1), color)
 	for _i in range(22):
 		var x := rng.next_float() * 480
 		var y := rng.next_float() * 270
@@ -925,11 +934,11 @@ func build_world_surface(seed_value: int) -> PixelSurface:
 		for _k in range(24):
 			var a := rng.next_float() * Util.TAU
 			var rr := rng.next_float()
-			s.px(x + cos(a) * rx * rr, y + sin(a) * ry * rr, 1, 1, C.green0)
+			s.px(_r(x + cos(a) * rx * rr), _r(y + sin(a) * ry * rr), _r(1), _r(1), C.green0)
 	for _i in range(60):
 		var x := 20 + rng.next_float() * 440
 		var y := 30 + rng.next_float() * 210
-		s.px(x, y, 2 if rng.next_float() < 0.4 else 1, 1, C.dirt4 if rng.next_float() < 0.5 else C.gold3)
+		s.px(_r(x), _r(y), _r(2 if rng.next_float() < 0.4 else 1), _r(1), C.dirt4 if rng.next_float() < 0.5 else C.gold3)
 
 	_draw_clearing(s, rng)
 	for lane in WorldLayout.LANES:
@@ -941,11 +950,11 @@ func build_world_surface(seed_value: int) -> PixelSurface:
 		var x := 242 + cos(a) * r
 		var y := 156 + sin(a) * r * 0.65
 		if rng.next_float() < 0.5:
-			s.px(x, y, 2, 1, C.stone2)
-			s.px(x, y, 1, 1, C.stone3)
+			s.px(_r(x), _r(y), _r(2), _r(1), C.stone2)
+			s.px(_r(x), _r(y), _r(1), _r(1), C.stone3)
 		else:
-			s.line(x, y, x + 3, y + 1, C.brown1)
-			s.line(x + 3, y + 1, x + 5, y, C.brown1)
+			s.line(_r(x), _r(y), _r(x + 3), _r(y + 1), C.brown1, RS)
+			s.line(_r(x + 3), _r(y + 1), _r(x + 5), _r(y), C.brown1)
 
 	_draw_camp_details(s, rng)
 	# Gate marks use Math.random() in the original, so they must not consume

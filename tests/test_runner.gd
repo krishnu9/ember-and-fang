@@ -23,6 +23,15 @@ func _ready() -> void:
 	_saved_tutorial = SaveGame.tutorial_done
 	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
+	_test_sprite_library_registry()
+	_test_sprite_library_validation()
+	_test_sprite_library_seam()
+	_test_world_renderer_order()
+	_test_world_renderer_id()
+	_test_world_renderer_buffer()
+	_test_world_renderer_anchor()
+	_test_world_renderer_bar()
+	_test_world_renderer_pass()
 	_test_balance()
 	_test_content_save()
 	_test_rowan()
@@ -148,6 +157,51 @@ func _test_art() -> void:
 
 	check(ArtLibrary.icons.size() == 16, "16 icons baked")
 	check(ArtLibrary.icons.has("moon"), "moon icon")
+
+
+func _test_sprite_library_registry() -> void:
+	print("- sprite library registry")
+	load("res://tests/unit/sprite_library_registry_test.gd").run(check)
+
+
+func _test_sprite_library_validation() -> void:
+	print("- sprite library validation")
+	load("res://tests/unit/sprite_library_validation_test.gd").run(check)
+
+
+func _test_sprite_library_seam() -> void:
+	print("- sprite library seam")
+	load("res://tests/integration/sprite_library_seam_test.gd").run(check)
+
+
+func _test_world_renderer_order() -> void:
+	print("- world renderer depth order")
+	load("res://tests/unit/world_renderer_order_test.gd").run(check)
+
+
+func _test_world_renderer_id() -> void:
+	print("- world renderer ids")
+	load("res://tests/unit/world_renderer_id_test.gd").run(check)
+
+
+func _test_world_renderer_buffer() -> void:
+	print("- world renderer buffer")
+	load("res://tests/unit/world_renderer_buffer_test.gd").run(check)
+
+
+func _test_world_renderer_anchor() -> void:
+	print("- world renderer anchors")
+	load("res://tests/unit/world_renderer_anchor_test.gd").run(check)
+
+
+func _test_world_renderer_bar() -> void:
+	print("- world renderer health bars")
+	load("res://tests/unit/world_renderer_bar_test.gd").run(check)
+
+
+func _test_world_renderer_pass() -> void:
+	print("- world renderer three passes")
+	load("res://tests/integration/world_renderer_pass_test.gd").run(check)
 
 
 ## True when every texture in the list has different pixels (or is missing).

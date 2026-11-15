@@ -1,20 +1,22 @@
 ---
-status: complete
-source: scripts/core; v1.5 refinement scope from post-v1.4 playthrough feedback 2026-11-09
+status: scoped
+source: scripts/core; v1.1–v1.5 complete on origin/main at 40521f4; v1.6 visual pass scoped 2026-11-10
 date: 2026-11-10
-commit: c85960a
-milestone: v1.5
+commit: 40521f4
+milestone: v1.6 (visual pass)
 ---
 
 # Game Brief: Ember & Fang
 
-> **v1.5 scope added from seven post-v1.4 playthrough notes on 2026-11-09.**
-> v1.1 (the five-night campaign), v1.2 (cycles), v1.3 (Fang Marks) and v1.4
-> (merchant and free slots) are complete. v1.5 is a refinement pass: no new
-> content. The sections below describe the current milestone plus the shipped
-> history.
-> The project loads Aseprite sprites from `assets/sprites`; the world
-> background and icons are still generated in code.
+> **v1.6 scope added 2026-11-10 from the art-direction brainstorm.** v1.1 (the
+> five-night campaign), v1.2 (cycles), v1.3 (Fang Marks), v1.4 (merchant and
+> free slots) and v1.5 (refinement) are complete on `origin/main` at `40521f4`.
+> v1.6 is a visual pass: native 2× props and ground, plus light and atmosphere.
+> No new content. The sections below describe the current milestone plus the
+> shipped history.
+> Actor and tower art comes from the committed Aseprite set in
+> `assets/sprites`; the world background and props are still generated in code
+> and are the target of v1.6.
 
 **One-sentence pitch:** A small dog knight guards his sleeping human's camp by
 night, while the human works it by day, against escalating spider waves.
@@ -161,7 +163,7 @@ failures.
 7. **No enemy counts** — wave banners show atmosphere and the wave number only;
    the Scout report gives the wave count and flavour, never enemy composition.
 
-## MVP — v1.5 scope (refinement only, 2026-11-10)
+## MVP — v1.5 scope (complete, 2026-11-10)
 
 No new content. Seven playthrough notes reduce to four changes and one
 deferral. The theme: the interface stops talking over the game, and the later
@@ -190,13 +192,44 @@ nights apply pressure to a built camp instead of a fresh one.
    (Note 5.)
 
 Art has no concrete item in this feedback pass; the UI work above is the visual
-change. Add an art item only when one is named.
+change. **The v1.6 visual pass below is that named art item.**
 
 The v1.4 close left the merchant price table unvalidated. The v1.5 sweep
 re-checks it, but no price change is planned unless the sweep finds one.
 
 Evidence: the v1.5 balance sweep and a manual playthrough of the changed
 nights, in `production/qa/balance-v1.5.md`.
+
+## MVP — v1.6 scope (visual pass, next)
+
+Seven items close the gap the 2× resolution pass left open: the cast and towers
+are native 2× Aseprite, but the world, props and lighting are still procedural
+and upscaled. No new content.
+
+1. **Night readability first** — lift the ambient night floor and add a
+   blue-moon grade with warm firelight pools and soft contact shadows. Prove the
+   grading approach before redrawing a single prop.
+2. **Vegetation sprite set** — native 2× Aseprite for tree ×3, pine ×2, rock ×3,
+   bush ×2 and herb, each with a ground anchor, variant metadata and the
+   existing seeded placement; replaces `draw_tree`, `draw_pine`, `draw_rock`,
+   `draw_bush` and `draw_herb` in `art_builder.gd`.
+3. **Camp and economy sprite set** — native 2× tent ×4 camp tiers, campfire ×4
+   fire tiers, log seat, resource-node states (charges and shake), and pickups
+   ×4 (berry, herb, wood, stone); keeps the current simulation footprints.
+4. **Build and combat feedback** — native 2× placement ring, salvage marker,
+   arrows, fireballs and impact decals, so free-slot placement and the towers
+   read at the same fidelity as the cast.
+5. **Ground, decals and background** — rebake the 960×540 background with a
+   tiled ground texture, a defined clearing edge, path and camp detail, plus
+   sprite decals (grass tufts, flowers, pebbles, roots) so the ground varies
+   instead of repeating noise. The seeded layout stays.
+6. **World assembly** — `ArtLibrary` loads the prop set; `world_view` and
+   `art_builder` blit sprites and keep the procedural path as a fallback until
+   the swap is verified. Y-sort, anchors and the existing tests stay unchanged.
+7. **Atmosphere and evidence** — contact shadows under actors and props,
+   embers, fireflies, ground-mist bands and a native 2× vignette, with
+   firelight flicker; a screenshot matrix of dawn/day/dusk/night and every
+   prop/tier in `production/qa/evidence/`, plus the full suite green.
 
 ## Out of scope
 - No between-*session* meta-progression: cycles continue one run, they do not
@@ -216,13 +249,37 @@ nights, in `production/qa/balance-v1.5.md`.
   tune numbers instead.
 - At most one mark purchase per day; a replayed day does not grant a second.
 - No achievements.
-- Actor art comes from the committed Aseprite set plus procedural drawing; no
-  runtime texture generation beyond the world background and icons. Audio stays
-  synthesized in code.
+
+v1.6 visual pass:
+- No gameplay, balance, wave, mark, merchant, save-schema or content changes —
+  the pass changes only what the player sees.
+- No 8-direction or attack/block/hurt/die sprite sets; the 40×48 dog cell is
+  sized for them, but this pass keeps front-facing + horizontal flip and
+  idle/run.
+- No full style, palette or resolution reset; `palette.gd` stays the single
+  source of colour and 960×540 stays the canvas.
+- No native redraw of the runtime UI font or HUD layout; text stays generated.
+- No new enemies, towers or marks; no weather system with gameplay effects.
+- Actor and prop art comes from the committed Aseprite set; the seeded
+  ground/background, light map, grades and icons are generated at runtime.
+  Audio stays synthesized; separate music/SFX muting remains deferred.
 
 ## Build order
 
-v1.5 (current, refinement), riskiest first:
+v1.6 (next, visual pass), riskiest first:
+
+1. Night grading and ambient-lift spike *(`light_view`, grade shader, tests;
+   smallest diff, proves readability)*
+2. Vegetation family and the world-assembly swap *(one family end-to-end;
+   procedural fallback for the rest)*
+3. Camp and economy sprite set *(tent, campfire, nodes, pickups)*
+4. Build and combat feedback sprites *(placement ring, salvage, arrows,
+   fireballs, impacts)*
+5. Ground, decals and background rebake *(after the sprite style is calibrated)*
+6. Atmosphere layer *(shadows, embers, fireflies, mist, native vignette)*
+7. Evidence matrix, tests and docs *(closes the pass)*
+
+v1.5 (complete), riskiest first:
 
 1. Gradual berry heal and its cooldown *(dog state, night behaviour, tests)*
 2. Night throughput and lane split *(waves/difficulty data, balance harness)*
@@ -280,8 +337,16 @@ the third pillar.*
 **Art & audio direction:** existing Aseprite cast and tiers; each mark uses a
 one-icon shop row and a distinct colour/particle/sound signature, with a
 synthesized purchase chime. Buildable ground is a pulsing gold ring that only
-appears in placement mode.
+appears in placement mode. v1.6 adds native 2× props and ground, warm firelight
+against cold blue night, a 1px ink outline and three-value shading, palette
+locked to `palette.gd`; silhouettes must read at 960×540. Audio stays
+synthesized; separate music/SFX muting remains deferred.
 
 **Reference game:** *Hades* — the 1-of-3 boon choice between chambers. The MVP
 keeps stacking modifiers and a boss-drop boon, but the choice is a merchant's
 stock rather than a modal; it does not take the meta-progression.
+
+**Visual reference:** *Kingdom Rush* — readable tower silhouettes, lane framing
+and strong night contrast. The pass keeps our top-down camp, 1px outline and
+limited palette; it does not take the lane-path camera or the cartoon
+proportions.

@@ -456,6 +456,7 @@ static func _drop_loot(game, e: Enemy) -> void:
 				"x": e.x + cos(a) * r,
 				"y": e.y + sin(a) * r,
 				"life": life,
+				"uid": game.alloc_pickup_uid(),
 			})
 
 

@@ -29,6 +29,8 @@ var projectiles: Array = []
 ## survive any update order, and they never outlive a rewound night.
 var echoes: Array = []
 var pickups: Array = []
+## Monotonic id for spawned pickups. `WorldView` uses it as the R9 sort id.
+var _next_pickup_uid: int = 0
 var particles: Array = []
 var floaters: Array = []
 var stats: Dictionary = {}
@@ -110,6 +112,15 @@ var mouse := {"x": 240.0, "y": 135.0, "inside": false, "down": false, "clicked":
 var input_enabled: bool = true
 
 
+## Allocates the next pickup sort id (R9). The spawner stores it under `"uid"`
+## and `WorldView` reads that key for the depth pass. Reaches zero only when a
+## run reset clears `pickups`.
+func alloc_pickup_uid() -> int:
+	var uid := _next_pickup_uid
+	_next_pickup_uid += 1
+	return uid
+
+
 func _init() -> void:
 	setup_title()
 
@@ -124,6 +135,7 @@ func setup_title() -> void:
 	enemies = []
 	projectiles = []
 	echoes = []
+	_next_pickup_uid = 0
 	pickups = []
 	particles = []
 	floaters = []
@@ -191,6 +203,7 @@ func start_run() -> void:
 	enemies = []
 	projectiles = []
 	echoes = []
+	_next_pickup_uid = 0
 	pickups = []
 	particles = []
 	floaters = []
@@ -1235,6 +1248,7 @@ func finish_dawn() -> void:
 	skipHold = 0.0
 	menu = null
 	waveRunner = null
+	_next_pickup_uid = 0
 	pickups = []
 	projectiles = []
 	echoes = []
@@ -1308,6 +1322,7 @@ func _begin_new_cycle() -> void:
 	enemies = []
 	projectiles = []
 	echoes = []
+	_next_pickup_uid = 0
 	pickups = []
 	particles = []
 	floaters = []
@@ -1383,6 +1398,7 @@ func restore_checkpoint() -> bool:
 	enemies = []
 	projectiles = []
 	echoes = []
+	_next_pickup_uid = 0
 	pickups = []
 	particles = []
 	floaters = []
@@ -1559,6 +1575,7 @@ func restore_run(data: Dictionary) -> bool:
 	enemies = []
 	projectiles = []
 	echoes = []
+	_next_pickup_uid = 0
 	pickups = []
 	particles = []
 	floaters = []

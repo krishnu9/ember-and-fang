@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: scripts/autoload/art_library.gd a164d4f065951c6d65118ee668c5700b5ff81ae9
+Reviewed-Content-Hash: tests/test_runner.gd 52726c017613fd5bff1fedf1aab658c3ae64744b
+Reviewed-Content-Hash: tests/unit/sprite_library_registry_test.gd cf6771daeaa9651d451c2ac7f539b282030e2309
