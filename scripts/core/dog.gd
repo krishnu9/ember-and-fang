@@ -260,7 +260,8 @@ func try_bite(game) -> void:
 		if c.hp <= 0:
 			c.alive = false
 			c.respawn = 22.0
-			game.pickups.append({"kind": "meat", "x": c.x, "y": c.y, "life": 26.0})
+			game.pickups.append({"kind": "meat", "x": c.x, "y": c.y, "life": 26.0,
+				"uid": game.alloc_pickup_uid()})
 			Particles.spawn_text(game, "MEAT!", c.x, c.y - 12.0, Palette.C["cream"], {"scale": 1})
 			Audio.sfx("pickup")
 

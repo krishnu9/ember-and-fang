@@ -3,19 +3,193 @@ extends Node2D
 ## Draws the shaken world layer: background, pads and y-sorted actors.
 ## Mirrors renderWorld() from game.js.
 
+## R8 draw rank, low to high. A lower rank draws first at the same `y`.
+const RANK_PICKUP := 0
+const RANK_NODE := 1
+const RANK_PROP := 2
+const RANK_CRITTER := 3
+const RANK_TENT := 4
+const RANK_TOWER := 5
+const RANK_FIRE := 6
+const RANK_ROWAN := 7
+const RANK_ENEMY := 8
+const RANK_DOG := 9
+
+const RANK_BY_KIND := {
+	"pickup": RANK_PICKUP,
+	"node": RANK_NODE,
+	"prop": RANK_PROP,
+	"critter": RANK_CRITTER,
+	"tent": RANK_TENT,
+	"tower": RANK_TOWER,
+	"fire": RANK_FIRE,
+	"rowan": RANK_ROWAN,
+	"enemy": RANK_ENEMY,
+	"dog": RANK_DOG,
+}
+
+
+## One item in the y-sorted pass (ADR-0001). It carries no kind string: the
+## rank is resolved when the entry is built. `obj` is untyped draw data (a
+## Node or a pickup Dictionary) and `depth_before` never reads it.
+class DepthEntry:
+	var y: float
+	var rank: int
+	var x: float
+	var id: int
+	var obj = null
+
+	func _init(p_y: float, p_rank: int, p_x: float, p_id: int) -> void:
+		y = p_y
+		rank = p_rank
+		x = p_x
+		id = p_id
+
+
+## Total order for the depth pass: `y`, then `rank`, then `x`, then `id`.
+## Every step is a strict `<`, so two distinct entries never compare equal.
+## `sort_custom` is not stable, so the order must not rely on it.
+## Example: `entries.sort_custom(Callable(WorldView, "depth_before"))`.
+static func depth_before(a: DepthEntry, b: DepthEntry) -> bool:
+	if a.y != b.y:
+		return a.y < b.y
+	if a.rank != b.rank:
+		return a.rank < b.rank
+	if a.x != b.x:
+		return a.x < b.x
+	return a.id < b.id
+
+
+## The reserved scratch size. The buffer grows only past this count (R19).
+const BUFFER_CAPACITY := 128
+
+## Live entries in the last `build_entries` call that exceeded the buffer.
+## Zero when the last call fitted. Tests read this instead of the warning.
+static var buffer_overflows: int = 0
+
+## The scratch capacity after the last `build_entries` call. It starts at
+## `BUFFER_CAPACITY` and doubles when the entry count exceeds it.
+static var buffer_capacity: int = BUFFER_CAPACITY
+
+
+## Fills `scratch` with every live entry for one frame. Each kind takes its id
+## from R9: nodes, towers, critters and props use their registry index,
+## pickups use `Game.alloc_pickup_uid()`, enemies use `Enemy.uid`, and tent,
+## fire, rowan and dog use `-1` to `-4`. The list is cleared first and never
+## truncates: above `BUFFER_CAPACITY` it grows to the next power of two.
+## Static so a unit test drives it without a node tree.
+static func build_entries(game: Game, scratch: Array[DepthEntry]) -> void:
+	scratch.clear()
+	buffer_overflows = 0
+	for i in game.world.nodes.size():
+		var node_entry := DepthEntry.new(game.world.nodes[i].y, RANK_NODE,
+			game.world.nodes[i].x, i)
+		node_entry.obj = game.world.nodes[i]
+		scratch.append(node_entry)
+	scratch.append(DepthEntry.new(game.world.tent.y, RANK_TENT,
+		game.world.tent.x, -1))
+	scratch.append(DepthEntry.new(game.world.campfire.y, RANK_FIRE,
+		game.world.campfire.x, -2))
+	if game.rowan != null and game.phase != "title":
+		scratch.append(DepthEntry.new(game.rowan.y, RANK_ROWAN, game.rowan.x, -3))
+	for i in game.world.pads.size():
+		var pad = game.world.pads[i]
+		if pad.tower != null:
+			var tower_entry := DepthEntry.new(pad.tower.y, RANK_TOWER,
+				pad.tower.x, i)
+			tower_entry.obj = pad.tower
+			scratch.append(tower_entry)
+	for i in game.world.critters.size():
+		var c = game.world.critters[i]
+		if c.alive:
+			var critter_entry := DepthEntry.new(c.y, RANK_CRITTER, c.x, i)
+			critter_entry.obj = c
+			scratch.append(critter_entry)
+	if game.phase != "title":
+		scratch.append(DepthEntry.new(game.dog.y, RANK_DOG, game.dog.x, -4))
+	for e in game.enemies:
+		if not e.dead:
+			var enemy_entry := DepthEntry.new(e.y, RANK_ENEMY, e.x, e.uid)
+			enemy_entry.obj = e
+			scratch.append(enemy_entry)
+	for p in game.pickups:
+		var pickup_entry := DepthEntry.new(p["y"], RANK_PICKUP, p["x"], p["uid"])
+		pickup_entry.obj = p
+		scratch.append(pickup_entry)
+	# Above the reserved size, grow to the next power of two. A truncation
+	# would drop live enemies, so every entry is always kept.
+	if scratch.size() > buffer_capacity:
+		buffer_overflows = scratch.size()
+		while buffer_capacity < buffer_overflows:
+			buffer_capacity *= 2
+		scratch.resize(buffer_capacity)
+		scratch.resize(buffer_overflows)
+		push_warning("WorldView: %d entries exceed the %d-slot buffer; grew to %d"
+			% [buffer_overflows, BUFFER_CAPACITY, buffer_capacity])
+
+
 var game: Game
 
 var _art: ArtBuilder
 var _painter: CanvasPainter
+var _blitter: Blitter
+var _scratch: Array[DepthEntry] = []
+
+
+## Draws textures for the view. A test swaps in a recorder so the call order
+## and the transform stack can be read from outside.
+class Blitter:
+	var ci: CanvasItem
+
+	func _init(canvas_item: CanvasItem) -> void:
+		ci = canvas_item
+
+	## Draws `tex` with its top-left at `at`, in render pixels.
+	func textured(tex: Texture2D, at: Vector2) -> void:
+		if ci != null:
+			ci.draw_texture(tex, at)
+
+	## Draws `tex` with its final left and top in render pixels. A flip mirrors
+	## about `left + tex.get_width()`.
+	func blitted(tex: Texture2D, left: float, top: float, flip: bool, alpha: float) -> void:
+		if ci == null:
+			return
+		if flip:
+			ci.draw_set_transform(Vector2(left + tex.get_width(), top), 0.0, Vector2(-1, 1))
+			ci.draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, alpha))
+			ci.draw_set_transform(Vector2.ZERO)
+		else:
+			ci.draw_texture(tex, Vector2(left, top), Color(1, 1, 1, alpha))
 
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art = ArtLibrary.art
 	_painter = CanvasPainter.new(self)
+	_blitter = Blitter.new(self)
+	# Reserve the scratch buffer once. `draw_frame` reuses it every frame and
+	# never allocates a new list.
+	_scratch.resize(BUFFER_CAPACITY)
+	_scratch.clear()
+
+
+## Replaces the painter and blitter so a test reads the call log. `art` is
+## `ArtLibrary.art`; a node outside the tree has no `_ready()` call.
+func use_seams(painter_: CanvasPainter, blitter_: Blitter, art_: ArtBuilder) -> void:
+	_painter = painter_
+	_blitter = blitter_
+	_art = art_
 
 
 func _draw() -> void:
+	if game == null:
+		return
+	draw_frame()
+
+
+## Paints one frame in three passes: the background, the pad footprints, then
+## the sorted objects.
+func draw_frame() -> void:
 	if game == null:
 		return
 	# This node is not scaled; reset then scale the procedural painter so all
@@ -23,7 +197,7 @@ func _draw() -> void:
 	_painter.reset_transform()
 	_painter.scale(WorldLayout.RENDER_SCALE, WorldLayout.RENDER_SCALE)
 	var t := game.time
-	draw_texture(game.world.bg, Vector2.ZERO)
+	_blitter.textured(game.world.bg, Vector2.ZERO)
 
 	for pad in game.world.pads:
 		# Only real defenses are drawn; an empty pad is never shown in v1.4.
@@ -38,56 +212,38 @@ func _draw() -> void:
 		)
 		_art.draw_pad(_painter, pad.x, pad.y, t, near, false)
 
-	var list: Array = []
-	for node in game.world.nodes:
-		list.append({"y": node.y, "kind": "node", "obj": node})
-	list.append({"y": game.world.tent.y, "kind": "tent"})
-	list.append({"y": game.world.campfire.y, "kind": "fire"})
-	if game.rowan != null and game.phase != "title":
-		list.append({"y": game.rowan.y, "kind": "rowan"})
-	for pad in game.world.pads:
-		if pad.tower != null:
-			list.append({"y": pad.tower.y, "kind": "tower", "obj": pad.tower})
-	for c in game.world.critters:
-		if c.alive:
-			list.append({"y": c.y, "kind": "critter", "obj": c})
-	if game.phase != "title":
-		list.append({"y": game.dog.y, "kind": "dog"})
-	for e in game.enemies:
-		if not e.dead:
-			list.append({"y": e.y, "kind": "enemy", "obj": e})
-	for p in game.pickups:
-		list.append({"y": p["y"], "kind": "pickup", "obj": p})
+	# Entries sort on the ADR-0001 total order; `obj` is draw data the
+	# comparator never reads. The scratch buffer is reused every frame.
+	build_entries(game, _scratch)
+	_scratch.sort_custom(Callable(WorldView, "depth_before"))
 
-	list.sort_custom(func(a, b): return a["y"] < b["y"])
-
-	for item in list:
-		match item["kind"]:
-			"node":
-				var node = item["obj"]
+	for entry in _scratch:
+		match entry.rank:
+			RANK_NODE:
+				var node = entry.obj
 				if game.nearNode == node and game.menu == null:
 					var progress: float = game.gatherProgress if game.gatherTarget == node else 0.0
 					_art.draw_gather_ring(_painter, node.x, node.y, t, progress)
 				_art.draw_node(_painter, node.type, node.x, node.y, node.variant, node.charges,
 					node.shake, t, game.nearNode == node)
-			"tent":
+			RANK_TENT:
 				_art.draw_tent_node(_painter, game.world.tent.x, game.world.tent.y, t,
 					game.upgrades["tent"])
-			"fire":
+			RANK_FIRE:
 				_art.draw_campfire(_painter, game.world.campfire.x, game.world.campfire.y, t,
 					game.upgrades["fire"])
-			"tower":
-				_draw_tower(item["obj"], t)
-			"critter":
-				_draw_critter(item["obj"], t)
-			"dog":
+			RANK_TOWER:
+				_draw_tower(entry.obj, t)
+			RANK_CRITTER:
+				_draw_critter(entry.obj, t)
+			RANK_DOG:
 				_draw_dog(t)
-			"rowan":
+			RANK_ROWAN:
 				_draw_rowan(t)
-			"enemy":
-				_draw_enemy(item["obj"], t)
-			"pickup":
-				var p = item["obj"]
+			RANK_ENEMY:
+				_draw_enemy(entry.obj, t)
+			RANK_PICKUP:
+				var p = entry.obj
 				var bob := sin(t * 4.0 + p["x"]) * 1.5
 				_art.draw_pickup(_painter, p["kind"], p["x"], p["y"] + bob)
 
@@ -105,18 +261,12 @@ func _draw_tower(tower: Tower, t: float) -> void:
 		_draw_lantern(tower, t)
 		return
 	var fi := int(floor(t * 8.0 + tower.x * 0.1)) % frames.size()
-	var anchor: Vector2 = ArtLibrary.TOWER_ANCHORS[tower.type]
-	_blit(frames[fi], tower.x - anchor.x, tower.y - anchor.y, false, 1.0)
+	var anchor := ArtLibrary.anchor_of("tower_" + tower.type)
+	_blit_at(frames[fi], tower.x, tower.y, anchor, false, 1.0)
 	if tower.flash > 0.0:
-		var top := tower.y - anchor.y + 10.0
+		var top := tower.y - float(anchor.y) / WorldLayout.RENDER_SCALE + 10.0
 		_painter.px(tower.x + 4.0, top, 3, 1, Palette.C["ember"])
 		_painter.px(tower.x + 6.0, top - 1.0, 1, 3, Palette.C["ember"])
-	if tower.hp < tower.maxHp:
-		var w := 16.0
-		var pct := maxf(0.0, tower.hp / tower.maxHp)
-		_painter.px(tower.x - w / 2.0 - 1.0, tower.y - 46.0, w + 2.0, 4.0, Palette.C["ink"])
-		_painter.px(tower.x - w / 2.0, tower.y - 45.0, roundf(w * pct), 2.0,
-			Palette.C["green4"] if pct > 0.4 else Palette.C["red"])
 
 
 func _draw_broken_tower(tower: Tower) -> void:
@@ -124,8 +274,8 @@ func _draw_broken_tower(tower: Tower) -> void:
 	var y := roundf(tower.y)
 	var frames := ArtLibrary.tower_frames(tower.type, tower.level)
 	if not frames.is_empty():
-		var anchor: Vector2 = ArtLibrary.TOWER_ANCHORS.get(tower.type, Vector2(32, 64))
-		_blit(frames[0], x - anchor.x, y - anchor.y, false, 0.32)
+		_blit_at(frames[0], tower.x, tower.y,
+			ArtLibrary.anchor_of("tower_" + tower.type), false, 0.32)
 	# Rubble and a red warning mark.
 	_painter.px(x - 6, y - 4, 12, 3, Palette.C["ink2"])
 	_painter.px(x - 4, y - 7, 3, 3, Palette.C["stone3"])
@@ -155,26 +305,21 @@ func _draw_lantern(tower: Tower, t: float) -> void:
 	# Level pips.
 	for i in range(tower.level):
 		_painter.px(x + 3 + i * 2, y - 20, 1, 1, Palette.C["gold2"])
-	if tower.hp < tower.maxHp:
-		var w := 16.0
-		var pct := maxf(0.0, tower.hp / tower.maxHp)
-		_painter.px(x - w / 2.0 - 1.0, y - 46.0, w + 2.0, 4.0, Palette.C["ink"])
-		_painter.px(x - w / 2.0, y - 45.0, roundf(w * pct), 2.0,
-			Palette.C["green4"] if pct > 0.4 else Palette.C["red"])
 
 
 func _draw_critter(c, t: float) -> void:
 	var hop := absf(sin(t * 3.0 + c.seed)) > 0.65
-	var py := roundf(c.y) - (2.0 if hop else 0.0)
+	var lift := 2.0 if hop else 0.0
 	_painter.push()
-	_painter.translate(roundf(c.x), py)
+	_painter.translate(roundf(c.x), roundf(c.y) - lift)
 	_painter.alpha = 0.22
 	_painter.ellipse(0, 2, 5, 2, Palette.C["black"])
 	_painter.alpha = 1.0
 	_painter.pop()
-	_blit(ArtLibrary.rabbit, roundf(c.x) - 4.0, py - 8.0, c.vx < 0.0, 1.0)
+	var anchor := ArtLibrary.anchor_of("rabbit")
+	_blit_at(ArtLibrary.rabbit, c.x, c.y - lift, anchor, c.vx < 0.0, 1.0)
 	if c.hurtFlash > 0.0:
-		_blit(ArtLibrary.rabbit_white, roundf(c.x) - 4.0, py - 8.0, c.vx < 0.0, 0.7)
+		_blit_at(ArtLibrary.rabbit_white, c.x, c.y - lift, anchor, c.vx < 0.0, 0.7)
 
 
 func _draw_dog(t: float) -> void:
@@ -201,17 +346,19 @@ func _draw_dog(t: float) -> void:
 		return
 
 	var y_bob := dy
+	var anchor := ArtLibrary.anchor_of("dog")
 	if dog.dash > 0.0:
 		for i in range(1, 4):
 			var a := 0.22 * (4.0 - i) * 0.5
-			_blit(ArtLibrary.dog_idle, dx - dog.facing * i * 5.0 - 10.0, y_bob - 24.0, dog.facing < 0, a)
+			_blit_at(ArtLibrary.dog_idle, dog.x - dog.facing * i * 5.0, dog.y, anchor,
+				dog.facing < 0, a)
 
 	var fi := int(floor(t * (10.0 if dog.moving else 4.0)))
 	var frame := ArtLibrary.dog_frame(dog.moving, fi)
 	var white := ArtLibrary.dog_frame_white(dog.moving, fi)
-	_blit(frame, dx - 10.0, y_bob - 24.0, dog.facing < 0, 1.0)
+	_blit_at(frame, dog.x, dog.y, anchor, dog.facing < 0, 1.0)
 	if dog.hurtFlash > 0.35:
-		_blit(white, dx - 10.0, y_bob - 24.0, dog.facing < 0, 0.7)
+		_blit_at(white, dog.x, dog.y, anchor, dog.facing < 0, 0.7)
 
 	# Caught in the Widow's web: strands across the body until it wears off.
 	if dog.slowTimer > 0.0:
@@ -232,7 +379,7 @@ func _draw_dog(t: float) -> void:
 		_painter.px(dx + wx, y_bob - 12.0, 1, 1, Palette.C["gold2"])
 
 	if dog.invuln > 0.0 and int(floor(t * 14.0)) % 2 == 0:
-		_blit(white, dx - 10.0, y_bob - 24.0, dog.facing < 0, 0.45)
+		_blit_at(white, dog.x, dog.y, anchor, dog.facing < 0, 0.45)
 
 
 func _draw_rowan(t: float) -> void:
@@ -253,8 +400,7 @@ func _draw_rowan(t: float) -> void:
 	# Native 2x sprite: blit on the render surface at the shared ground anchor.
 	var rate := 10.0 if r.state == "walking" else 5.0
 	var fi := int(floor(t * rate)) % frames.size()
-	var anchor := ArtLibrary.ROWAN_ANCHOR / WorldLayout.RENDER_SCALE
-	_blit(frames[fi], r.x - anchor.x, r.y - anchor.y, r.facing < 0, 1.0)
+	_blit_at(frames[fi], r.x, r.y, ArtLibrary.anchor_of("rowan"), r.facing < 0, 1.0)
 	# His current order shows as a coloured flash at the shoulder.
 	var tint := _rowan_order_color(r)
 	_painter.px(px + (5.0 if r.facing >= 0 else -7.0), py - 21.0, 3, 2, tint)
@@ -347,9 +493,10 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 	_painter.pop()
 
 	var alpha := 0.8 if e.stun > 0.0 else 1.0
-	_blit_scaled(tex, e.x, e.y, flip, 1.0, alpha)
+	var anchor := ArtLibrary.anchor_of(e.type)
+	_blit_at(tex, e.x, e.y, anchor, flip, alpha)
 	if e.flash > 0.05:
-		_blit_scaled(white, e.x, e.y, flip, 1.0, 0.75)
+		_blit_at(white, e.x, e.y, anchor, flip, 0.75)
 
 	_painter.push()
 	_painter.translate(roundf(e.x), roundf(e.y))
@@ -378,42 +525,18 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 		_painter.px(-10, -22, 20, 2, Palette.C["cream3"])
 		_painter.pop()
 
-	# Health bar
-	if e.hp < e.maxHp or e.type == "armored" or e.type == "boss":
-		var w := 40.0 if e.type == "boss" else 16.0
-		var pct := maxf(0.0, e.hp / e.maxHp)
-		var yy := e.y - (34.0 if e.type == "boss" else 17.0)
-		_painter.px(e.x - w / 2.0 - 1.0, yy, w + 2.0, 4.0, Palette.C["ink"])
-		_painter.px(e.x - w / 2.0, yy + 1.0, roundf(w * pct), 2.0,
-			Palette.C["red"] if e.type == "boss" else Palette.C["eye"])
-
 
 # --------------------------------------------------------------------------
-# Texture blitting helpers
+# Texture blitting helper
 # --------------------------------------------------------------------------
 
-func _blit(tex: Texture2D, x: float, y: float, flip: bool, alpha: float) -> void:
-	# Simulation coords in; native texture pixels out.
-	var px := roundf(x * WorldLayout.RENDER_SCALE)
-	var py := roundf(y * WorldLayout.RENDER_SCALE)
-	if flip:
-		draw_set_transform(Vector2(px + tex.get_width(), py), 0.0, Vector2(-1, 1))
-		draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, alpha))
-		draw_set_transform(Vector2.ZERO)
-	else:
-		draw_texture(tex, Vector2(px, py), Color(1, 1, 1, alpha))
-
-
-## Bottom-centered blit. Textures are native 2x, so the sprite spans the same
-## simulation footprint the original 1x sprite did.
-func _blit_scaled(tex: Texture2D, cx: float, cy: float, flip: bool, scale: float, alpha: float) -> void:
-	var w := tex.get_width() * scale
-	var h := tex.get_height() * scale
-	var left := roundf(cx * WorldLayout.RENDER_SCALE) - w / 2.0
-	var top := roundf(cy * WorldLayout.RENDER_SCALE) - h
-	var sx := -scale if flip else scale
-	if flip:
-		left += w
-	draw_set_transform(Vector2(left, top), 0.0, Vector2(sx, scale))
-	draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, alpha))
-	draw_set_transform(Vector2.ZERO)
+## Draws `tex` with `anchor` pixels of it above and left of the ground point
+## `(x, y)`, both in simulation units. `cx` and `cy` are rounded once (R14a) and
+## the integer anchor is subtracted after. Flip mirrors about the anchor.
+func _blit_at(tex: Texture2D, x: float, y: float, anchor: Vector2i, flip: bool,
+		alpha: float) -> void:
+	var cx := roundf(x * WorldLayout.RENDER_SCALE)
+	var cy := roundf(y * WorldLayout.RENDER_SCALE)
+	var w := tex.get_width()
+	var left := cx + anchor.x - w if flip else cx - anchor.x
+	_blitter.blitted(tex, left, cy - anchor.y, flip, alpha)

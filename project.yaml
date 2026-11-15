@@ -16,5 +16,6 @@ engine:
   asset_root: assets
 
 modes:
-  rigor: minimal
-  automation: collaborative
+  rigor: standard
+  automation: guided
+  review_mode: lean

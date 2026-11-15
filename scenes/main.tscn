@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/ui/world_view.gd" id="2_world"]
 [ext_resource type="Script" path="res://scripts/ui/light_view.gd" id="3_light"]
 [ext_resource type="Script" path="res://scripts/ui/fx_view.gd" id="4_fx"]
+[ext_resource type="Script" path="res://scripts/ui/health_bars.gd" id="5_bars"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -13,6 +14,9 @@ script = ExtResource("2_world")
 
 [node name="LightView" type="Node2D" parent="."]
 script = ExtResource("3_light")
+
+[node name="HealthBars" type="Node2D" parent="."]
+script = ExtResource("5_bars")
 
 [node name="FxView" type="Node2D" parent="."]
 script = ExtResource("4_fx")
