@@ -112,7 +112,7 @@ A duplicate entry doubles alpha art: a 0.32 broken-tower body reads as 0.54.
 
 **R10 — Textures go through one helper.** `_blit_at(tex, x, y, anchor: Vector2i, flip: bool, alpha: float)`. `x` and `y` are unrounded simulation units. `anchor` is a `Vector2i` in **render pixels** that names the point of the texture sitting on the entity's ground coordinate. The `Vector2i` converts to `Vector2` explicitly at the draw call. `_blit_at` handles no rotation.
 
-**The KO dog is the one texture draw that bypasses `_blit_at`.** It needs a 90° turn, and N8 permits it. It draws through `draw_texture` under a `draw_set_transform` at `world_view.gd:195–196`. ADR-0002 records this path as out of scope for the registry. AC-7a names it as the single exemption, so the "every draw uses `_blit_at`" claim stays true.
+**The KO dog uses `_blit_at` like every other texture.** It draws upright `ko_*` art at the shared `(20, 48)` anchor, alpha 0.8. There is no rotation and no `draw_set_transform` (ADR-0004). The old 90° turn is retired; AC-7a no longer needs an exemption.
 
 **R11 — Anchors are one registry, one unit, whole numbers.** The registry lives in system 20 and its accessor is `anchor_of(sprite_id: String) -> Vector2i`. **A non-integer anchor cannot exist**: the return type forbids it. Every anchor is a **pixel count from the texture's left and top edges** to the anchor point — a length, not a pixel index. ADR-0002 fixes this contract.
 
@@ -128,7 +128,7 @@ Today two units coexist: `TOWER_ANCHORS` is used as simulation units (`world_vie
 
 **R13 — Procedural art keeps `CanvasPainter`.** The painter is reset and scaled by `RENDER_SCALE` at the top of `_draw()`. Vendored art draws 1:1 at native 2×. Both land on the 960×540 grid. The seam is explicit, and a prop on the wrong path is a 2× upscale.
 
-**R14 — `_blit` and `_blit_scaled` are both deleted.** `_blit_scaled` always receives `scale = 1.0` (`world_view.gd:350`, `:352`), so it adds nothing. Every texture draw becomes one `_blit_at` call, except the KO dog (R10). The full inventory of `world_view.gd`:
+**R14 — `_blit` and `_blit_scaled` are both deleted.** `_blit_scaled` always receives `scale = 1.0` (`world_view.gd:350`, `:352`), so it adds nothing. Every texture draw becomes one `_blit_at` call, with no exception. The full inventory of `world_view.gd`:
 
 | Site | Draw | Today | Anchor in the registry |
 |---|---|---|---|
@@ -136,7 +136,7 @@ Today two units coexist: `TOWER_ANCHORS` is used as simulation units (`world_vie
 | `:128` | broken tower frame | same, alpha 0.32, with a `.get(..., Vector2(32, 64))` default | The same anchor, with no default (R15) |
 | `:175` | critter rabbit | `_blit(rabbit, roundf(c.x) − 4, py − 8, …)` | `(9, 16)` |
 | `:177` | critter white flash | same, alpha 0.7 | `(9, 16)` |
-| `:196` | KO dog, direct `draw_texture` under `draw_set_transform`, turned 90°, alpha 0.8 | `Vector2(−20, −48)`, already render pixels | The one exemption (R10) |
+| `:196` | KO dog, `ko_*` frame through `_blit_at`, upright, alpha 0.8 | `(20, 48)` | No exemption (R10) |
 | `:207` | dog dash echoes, three trailing images | `_blit(dog_idle, dx − facing·i·5 − 10, y_bob − 24, …)` | `(20, 48)`, with `x − facing·i·5` in simulation units |
 | `:212` | dog frame | `(dx − 10, y_bob − 24)` | `(20, 48)` |
 | `:214` | dog hurt flash | same, alpha 0.7 | `(20, 48)` |
@@ -168,7 +168,7 @@ FxView        build markers, tutorial marker
 
 **R17 — Phase guards are preserved.** In `title` no dog entry and no Rowan entry is created. The guards are `world_view.gd:46` (Rowan) and `:54` (dog), and the appends they cover are `:47` and `:55`. Art bible D7 records this guard as correct. An unconditional append regresses it.
 
-**R18 — Every `push()` has a `pop()`, and every `draw_set_transform` is reset.** One `push()` per drawing function, one `pop()` before each return, including each early return. `reset_transform()` at the top of `_draw()` clears `_xform` but leaves `alpha` alone, so a missing `pop()` leaks its alpha into every later draw of the frame **and every frame after it**, and the transform stack grows without bound. `draw_set_transform` is separate `CanvasItem` state that `reset_transform()` does not touch: the KO dog sets it at `:195` and must clear it at `:197` before any return.
+**R18 — Every `push()` has a `pop()`, and every `draw_set_transform` is reset.** One `push()` per drawing function, one `pop()` before each return, including each early return. `reset_transform()` at the top of `_draw()` clears `_xform` but leaves `alpha` alone, so a missing `pop()` leaks its alpha into every later draw of the frame **and every frame after it**, and the transform stack grows without bound. `draw_set_transform` is separate `CanvasItem` state: the shared `Blitter` mirrors a flipped texture with it and clears it in the same call. The dog's KO branch no longer uses it (ADR-0004).
 
 #### Bounds and limits
 
@@ -205,12 +205,12 @@ The World Renderer holds no state, so it has no transitions of its own. Its draw
 | System | Direction | Interface | Owner | Status |
 |---|---|---|---|---|
 | 1 World Layout | Upstream | `RENDER_SCALE`, `RENDER_W/H`, `BOUNDS`, `CAMPFIRE` | System 1 | Implemented |
-| 9 Dog | Upstream | `dog.x`, `dog.y`, `dog.ko`, `dog.facing`, `dog.moving`, `dog.hurtFlash` | System 9 | Implemented |
+| 9 Dog | Upstream | `dog.x`, `dog.y`, `dog.ko`, `dog.facing`, `dog.moving`, `dog.hurtFlash`, `dog.anim_state()`, `dog.anim_frame()` | System 9 | Implemented |
 | 11 Enemies | Upstream | `game.enemies`, `Enemy.uid`, `e.dead`, `e.type`, `e.web_windup`, `e.web_x`, `e.web_y` | System 11 | Implemented |
 | 13 Towers | Upstream | `pad.tower`, `tower.type`, `tower.level`, `tower.broken`, `tower.hp/maxHp` | System 13 | Implemented |
 | 14 World & Nodes | Upstream | `world.nodes`, `world.pads`, `world.tent`, `world.campfire`, `world.critters`, `world.bg` | System 14 | Implemented |
 | 18 Sir Rowan | Upstream | `rowan.x`, `rowan.y`, `rowan.facing`, `rowan.anim_state()` | System 18 | Implemented |
-| 20 Sprite Library & Art Builder | Upstream | `dog_frame`, `dog_frame_white`, `spider`, `spider_white`, `tower_frames`, `rowan_frames`; **anchor registry**; **prop registry** | System 20 | Frames implemented. Registry shape fixed by ADR-0002; values **provisional** — no GDD |
+| 20 Sprite Library & Art Builder | Upstream | `dog_frames`, `dog_frame`, `dog_frame_white`, `spider`, `spider_white`, `tower_frames`, `rowan_frames`; **anchor registry**; **prop registry** | System 20 | Frames implemented. Registry shape fixed by ADR-0002; values **provisional** — no GDD |
 | 22 Night Lighting | Downstream | Draws its mask above this node, below `HealthBars` | System 22 | Implemented |
 | 23 HUD | Downstream | `fx_view` draws above `HealthBars` | System 23 | Implemented |
 | 30 Ground & Decals | Upstream | The baked background and the decal art | System 30 | **Provisional** — no GDD, no art |
@@ -341,7 +341,8 @@ Every entry names the condition, the exact outcome, and one of four resolutions:
 
 ### The dog
 
-- **If `ko > 0`**: draw the idle frame at anchor `(20, 48)`, turned 90° about that anchor through `draw_set_transform`, alpha 0.8, plus the three gold stars. Draw no dash, flash, web or weapon overlay [fallback]. KO has priority over every other dog state, and R18 requires the transform reset before the return at `:201`.
+- **If `anim_state()` is `ko`**: draw the `ko_*` frame through `_blit_at` at anchor `(20, 48)`, upright, alpha 0.8, plus the three gold stars. Draw no dash, flash, web or weapon overlay [fallback]. KO has priority over every other dog state (ADR-0004).
+- **Otherwise** the state is `hurt`, `attack`, `bark`, `eat`, `run` or `idle`, and the frame comes from `anim_frame()`. The dash trail repeats the current frame. The weapon-tier pip draws only on `idle` and `run`.
 
 ### The boss
 
@@ -395,7 +396,7 @@ The anchor values are a knob too, but system 20 owns them (R11).
 |---|---|---|---|
 | 1 World Layout | `RENDER_SCALE`, `RENDER_W/H`, `BOUNDS` | **Hard** — no render without the scale | Implemented, no GDD |
 | 14 World & Nodes | `nodes`, `pads`, `tent`, `campfire`, `critters`, `bg` | **Hard** | Implemented |
-| 20 Sprite Library & Art Builder | `dog_frame`, `spider`, `tower_frames`, `rowan_frames`; anchor registry; prop registry | **Hard** for frames; **provisional** for the two registries | Frames implemented, no GDD |
+| 20 Sprite Library & Art Builder | `dog_frames`, `spider`, `tower_frames`, `rowan_frames`; anchor registry; prop registry | **Hard** for frames; **provisional** for the two registries | Frames implemented, no GDD |
 | 9 Dog | `x`, `y`, `facing`, `ko`, `dash`, `hurtFlash`, `invuln`, `slowTimer` | **Hard** | Implemented |
 | 11 Enemies | `game.enemies`, `Enemy.uid`, `e.dead`, `e.type`, `e.web_windup`, `e.web_x`, `e.web_y` | **Hard** | Implemented |
 | 13 Towers | `pad.tower`, `type`, `level`, `broken`, `hp/maxHp` | **Soft** — zero towers is a valid frame | Implemented |
@@ -465,7 +466,7 @@ The system makes depth visible. The dog stands in front of the spider behind him
 - **N5** — No dither.
 - **N6** — No un-anchored draw. The `Vector2(32, 64)` fallback at `world_view.gd:127` is removed (R15).
 - **N7** — No half-pixel anchor, offset or position.
-- **N8** — No rotation except the KO dog's 90° turn (R10's exemption).
+- **N8** — No rotation, at all.
 - **N9 — No alpha outside the state table below.** An alpha encodes one state. A new state adds a row here before it adds a call site.
 
 | Alpha | State | Site |
@@ -562,7 +563,7 @@ A retained screenshot is named `world-renderer-<check>-<run-date>.png`. The harn
   - *Verify*: `tests/unit/world_renderer_id_test.gd` builds one entry per kind plus 50 enemies and asserts each id's source and the uniqueness of the pair set.
 - **AC-6** — **BLOCKING** (Logic) — Every anchor is a `Vector2i`, so a non-integer anchor cannot exist. Each anchor lies in `[0, w] × [0, h]` and its `size` matches the loaded texture. A symmetric anchor on an odd-width texture is **rejected**, because exact mirroring needs a half-integer anchor (F2, R11). `validate_all()` returns a failure list and registers no record for a bad sprite; it does not rely on `assert()`.
   - *Verify*: `tests/unit/world_renderer_anchor_test.gd` iterates every record against its texture size and parity, and feeds `validate_all()` one out-of-range anim, one wrong `size` and one odd-width symmetric anchor.
-- **AC-7a** — **BLOCKING** (Logic) — `WorldView` defines no `_blit` and no `_blit_scaled`. Every texture draw calls `_blit_at`, except the KO dog at `world_view.gd:195–196` (R10's single exemption). The tower anchor is read through `anchor_of()`, so no `Vector2(32, 64)` default exists.
+- **AC-7a** — **BLOCKING** (Logic) — `WorldView` defines no `_blit` and no `_blit_scaled`. Every texture draw calls `_blit_at`, including the KO dog. The tower anchor is read through `anchor_of()`, so no `Vector2(32, 64)` default exists.
   - *Verify*: `tests/unit/world_renderer_anchor_test.gd` greps the parsed script for both deleted symbols and drives the eleven inventory sites through `RecordingBlitter`.
 - **AC-7b** — **BLOCKING** (Logic) — The F2 and F3 fixtures hold: a dog at `(240.0, 200.0)` with anchor `(20, 48)` on a 40×48 texture blits at `(460, 352)`, the flipped result is identical, and the F3 rect equals that blit.
   - *Verify*: `tests/unit/world_renderer_anchor_test.gd` asserts both branches and the F3 equality against the exact rect.
@@ -599,4 +600,4 @@ A retained screenshot is named `world-renderer-<check>-<run-date>.png`. The harn
 - **OQ-10 — The gather ring sits under the mask.** It draws at `world_view.gd:70`, inside the node's sorted entry, while the build and tutorial markers draw in `fx_view.gd` above the mask. Owner: system 23 HUD. R4 records the difference and does not change it.
 - **OQ-11 — The systems index disagrees.** `design/gdd/systems-index.md:100` lists system 30 Ground & Decals as depending on 21 World Renderer, while this GDD lists 30 as upstream. One of the two is wrong.
 - **OQ-12 — RESOLVED 2026-11-11.** ADR-0002 was amended to match this revision. The `CROWN` and `FRINGE` roles, the fringe rise bound and the canopy passes are removed, and `role` is `ACTOR | PROP`. ADR-0002 is Accepted. No conflict remains.
-- **OQ-13 — ADR-0002's blit signature cannot express the KO dog.** The ADR declares the rotated KO path out of scope and keeps the registry rotation-free. R10 keeps that path as its single exemption, so AC-7a states the exemption instead of claiming every draw uses `_blit_at`. A later ADR must give the path an anchor rule or replace it.
+- **OQ-13 — Resolved 2026-11-19 by ADR-0004.** The dog's KO pose is upright `ko_*` art at the shared anchor, so no texture path needs a rotation rule. The registry stays rotation-free and R10 has no exemption.

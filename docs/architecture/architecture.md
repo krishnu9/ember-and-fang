@@ -259,9 +259,11 @@ Events → ArtLibrary → Audio → SaveGame → UITheme → InputSetup
 on first request. The v1.6 anchor table and prop registry must live in
 `ArtLibrary`, or stay lazy.
 
-`art_library.gd:183–190` also builds a solid-white copy of every eager frame
-with a per-pixel GDScript loop at boot. This cost is not measured. Measure it
-before the sprite count grows in v1.6.
+`ArtLibrary._ready()` loads the seven dog sequences and builds a solid-white copy
+of `idle`, `run` and `hurt` with a per-pixel GDScript loop at boot. The measured
+cost on the reference machine (Apple M2) is **about 14 ms** for 34 dog textures
+and 14 white copies; `attack`, `bark` and `eat` whites build on first request,
+and `ko` never needs one. Re-measure before the sprite count grows again.
 
 ### Flow 5 — v1.6 bake flow
 
@@ -270,8 +272,8 @@ tools/aseprite/build.sh ──► assets/sprites/*.png
                                    │
                      ArtLibrary::_ready()
                        ├─ eager: dog, rabbit, spiders, icons
-                       ├─ eager: white copies of 19 frames
-                       └─ lazy on first call: tower_frames, rowan_frames
+                       ├─ eager: white copies of 23 frames
+                       └─ lazy on first call: dog actions, tower_frames, rowan_frames
                                    │
               ┌────────────────────┴────────────────────┐
        WorldView draws (System 21)              ArtBuilder bakes props
@@ -281,12 +283,13 @@ tools/aseprite/build.sh ──► assets/sprites/*.png
 
 What exists today:
 
-- 63 PNGs in `assets/sprites/` under 7 folders.
+- 87 PNGs in `assets/sprites/` under 7 folders.
 - `_ready()` loads dog, rabbit, spiders and icons eagerly.
 - Towers load lazily in `tower_frames(type, level)`.
 - Rowan loads lazily in `rowan_frames(state)`, through `_seq_optional`.
-- White copies cover 19 frames: dog idle (4), dog run (6), rabbit (1), spiders
-  (2 each for 4 types).
+- White copies cover 23 frames: dog idle (4), run (6) and hurt (4); rabbit (1);
+  spiders (2 each for 4 types). The dog's `attack`, `bark` and `eat` copies are
+  lazy; `ko` has none.
 - There is **no anchor registration function**. `TOWER_ANCHORS` and
   `ROWAN_ANCHOR` are two constants.
 
@@ -309,8 +312,9 @@ a rule with no signature.
 
 ```gdscript
 func bake_world(seed_value: int) -> Texture2D
-func dog_frame(moving: bool, frame: int) -> Texture2D
-func dog_frame_white(moving: bool, frame: int) -> Texture2D
+func dog_frames(state: String) -> Array[Texture2D]
+func dog_frame(state: String, frame: int) -> Texture2D
+func dog_frame_white(state: String, frame: int) -> Texture2D
 func spider(type: String, frame: int) -> Texture2D
 func spider_white(type: String, frame: int) -> Texture2D
 func tower_frames(type: String, level: int) -> Array[Texture2D]
@@ -325,6 +329,10 @@ Rules:
 - `spider()` and `spider_white()` fall back to `"crawler"` for an unknown type.
 - `dog_frame`, `spider` and `tower_frames` call `_seq`, which **asserts** on
   missing art. They are required art. A broken build stops at the assert.
+- The seven dog sequences are required as a set: `idle` 4, `run` 6, `attack` 6,
+  `hurt` 4, `bark` 4, `eat` 4, `ko` 6. `_ready()` asserts every count, because
+  `_seq` stops at the first gap in silence. An unknown state calls `push_error`
+  and falls back to `idle`.
 - `rowan_frames` calls `_seq_optional`. It returns an empty array for a missing
   sequence, and the caller draws procedural art.
 - `vignette()` and `glow()` are lazy. The first call pays the cost.
@@ -619,7 +627,7 @@ same state hash. If it does not, find the global `randf()`.
 | OQ-4 | **Is the event bus wired in v1.6, or recorded as a stub?** It has 13 emits and 0 subscribers. | Lead programmer | First new subscriber |
 | OQ-5 | `game-concept.md` says "the seven v1.6 items". The index and this document list six new plus three reworked. | Producer | Next concept edit |
 | OQ-6 | **Depth sort is `y` only.** The four-key sort needs ADR-0001 Accepted before systems 28 and 30 land. ADR-0001 defines the `rank` order, which GDD R8 holds. | Lead programmer | System 28 build |
-| OQ-7 | **The boot cost of `_white()` is not measured.** It runs a per-pixel loop over every eager frame. | Performance analyst | Sprite count grows |
+| OQ-7 | ~~The boot cost of `_white()` is not measured.~~ **Resolved 2026-11-19:** measured about 14 ms on the Apple M2 for 34 dog textures and 14 white copies (ADR-0004). The three action sequences build their whites lazily. | Performance analyst | Closed |
 | OQ-8 | **Prop loading: eager or lazy?** Towers and Rowan already load lazily. Decide the same question for props, and place the anchor table in system 20. | Lead programmer | System 27 build |
 | OQ-9 | The installed editor is `4.7.stable`. The reference documents 4.7.2. Record the installed version in `VERSION.md` and re-probe on CI. | DevOps | First release build |
 | OQ-10 | **Glow order.** 4.6 moved glow before tonemapping. `light_view.gd` is the exposure. Verify on screen, then record the result. | Technical artist | System 32 build |

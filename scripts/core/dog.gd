@@ -41,6 +41,27 @@ var stillTime: float = 0.0
 var hurt_by = null
 var hurtAmount: float = 0.0
 
+## Animation. Cosmetic only: these timers never gate gameplay. The renderer
+## reads `anim_state()` and `anim_frame()`; the dog owns the clock so it stops
+## when the game pauses (ADR-0004).
+const ATTACK_TIME := 0.34   # 6 frames; matches the bite cooldown
+const HURT_TIME := 0.28     # 4 frames
+const BARK_TIME := 0.28     # 4 frames
+const EAT_TIME := 0.28      # 4 frames
+const KO_FPS := 8.0         # 6-frame collapse, then hold the last frame
+const ANIM_FRAMES := {
+	"idle": 4, "run": 6, "attack": 6, "hurt": 4,
+	"bark": 4, "eat": 4, "ko": 6,
+}
+
+var anim_time: float = 0.0
+var hurtTimer: float = 0.0
+var barkTimer: float = 0.0
+var eatTimer: float = 0.0
+## Capture-only freeze. `--dog-anim` sets it; saves never persist it.
+var anim_override: String = ""
+var anim_override_frame: int = 0
+
 
 func _init(px: float, py: float) -> void:
 	x = px
@@ -50,6 +71,63 @@ func _init(px: float, py: float) -> void:
 var alive: bool:
 	get:
 		return ko <= 0.0
+
+
+## The animation tag the renderer draws this frame. Cosmetic; refresh rates:
+## idle 4 fps, run 10, attack 18, hurt/bark/eat 14, ko 8.
+func anim_state() -> String:
+	if anim_override != "" and ANIM_FRAMES.has(anim_override):
+		return anim_override
+	if ko > 0.0:
+		return "ko"
+	if hurtTimer > 0.0:
+		return "hurt"
+	if biteTimer > 0.0:
+		return "attack"
+	if barkTimer > 0.0:
+		return "bark"
+	if eatTimer > 0.0:
+		return "eat"
+	if moving or dash > 0.0:
+		return "run"
+	return "idle"
+
+
+## The frame index into the `anim_state()` sequence, always in bounds.
+func anim_frame() -> int:
+	var state := anim_state()
+	var count: int = ANIM_FRAMES.get(state, 4)
+	if anim_override != "" and ANIM_FRAMES.has(anim_override):
+		return clampi(anim_override_frame, 0, count - 1)
+	match state:
+		"ko":
+			return clampi(int(floor((koMax - ko) * KO_FPS)), 0, count - 1)
+		"attack":
+			return _anim_at(ATTACK_TIME - biteTimer, 18.0, count)
+		"hurt":
+			return _anim_at(HURT_TIME - hurtTimer, 14.0, count)
+		"bark":
+			return _anim_at(BARK_TIME - barkTimer, 14.0, count)
+		"eat":
+			return _anim_at(EAT_TIME - eatTimer, 14.0, count)
+		"run":
+			return int(floor(anim_time * 10.0)) % count
+		_:
+			return int(floor(anim_time * 4.0)) % count
+
+
+static func _anim_at(elapsed: float, fps: float, count: int) -> int:
+	return clampi(int(floor(maxf(elapsed, 0.0) * fps)), 0, count - 1)
+
+
+## Zeroes the animation clock and every action timer. Called on revive and when
+## a run restarts, so a new run never opens on a stale pose.
+func reset_animation() -> void:
+	anim_time = 0.0
+	hurtTimer = 0.0
+	barkTimer = 0.0
+	eatTimer = 0.0
+	biteTimer = 0.0
 
 
 func effective_max_hp(game) -> float:
@@ -74,6 +152,10 @@ func update(game, dt: float) -> void:
 	healCd = maxf(0.0, healCd - dt)
 	dash = maxf(0.0, dash - dt)
 	biteTimer = maxf(0.0, biteTimer - dt)
+	hurtTimer = maxf(0.0, hurtTimer - dt)
+	barkTimer = maxf(0.0, barkTimer - dt)
+	eatTimer = maxf(0.0, eatTimer - dt)
+	anim_time += dt
 	slowTimer = maxf(0.0, slowTimer - dt)
 	if slowTimer == 0.0:
 		slowMul = 1.0
@@ -86,6 +168,7 @@ func update(game, dt: float) -> void:
 			x = game.world.tent.x + 12.0
 			y = game.world.tent.y + 18.0
 			invuln = 2.4
+			reset_animation()
 			PlayLog.event("revive", {"hp": roundi(hp)})
 			game.toast("SIR PIP LIMPS BACK TO THE FIRE!", Palette.C["gold"], 3.0)
 			Audio.sfx("upgrade")
@@ -181,7 +264,9 @@ func update(game, dt: float) -> void:
 
 func try_bite(game) -> void:
 	biteCd = 0.34
-	biteTimer = 0.16
+	biteTimer = ATTACK_TIME
+	barkTimer = 0.0
+	eatTimer = 0.0
 	var angle := aim
 	var wide := FangMarks.stacks(game.marks, "wide_fang")
 	var cinder := FangMarks.stacks(game.marks, "cinder_fang")
@@ -403,6 +488,9 @@ func try_dash(game, axis: Vector2) -> void:
 
 func try_bark(game) -> void:
 	barkCd = 10.5
+	if biteTimer <= 0.0 and hurtTimer <= 0.0:
+		barkTimer = BARK_TIME
+		eatTimer = 0.0
 	var radius := 60.0
 	var dmg: float = 13.0 + weaponLevel * 3.0
 	var bark_hits := 0
@@ -460,6 +548,9 @@ func eat_berry(game) -> void:
 		game.toast("ALREADY AT FULL HEALTH", Palette.C["cream3"], 1.2)
 		return
 	healCd = float(heal_cfg["berry_cooldown"])
+	if biteTimer <= 0.0 and hurtTimer <= 0.0:
+		eatTimer = EAT_TIME
+		barkTimer = 0.0
 	game.resources["berries"] -= 1
 	var regrow := FangMarks.stacks(game.marks, "regrow")
 	var pool: float = float(heal_cfg["berry_pool"]) \
@@ -522,6 +613,10 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN, att
 		by = String(attacker.type)
 	PlayLog.event("hurt", {"raw": roundi(amount), "dmg": roundi(dmg), "hp": roundi(hp), "by": by})
 	hurtFlash = 0.55
+	hurtTimer = HURT_TIME
+	biteTimer = 0.0
+	barkTimer = 0.0
+	eatTimer = 0.0
 	invuln = 0.6
 	game.shake = maxf(game.shake, 3.0)
 	Particles.spawn_text(game, "-%d" % int(dmg), x, y - 22.0, Palette.C["eye"], {"scale": 1})
@@ -555,6 +650,11 @@ func hurt(game, amount: float, source_x: float = NAN, source_y: float = NAN, att
 	if hp <= 0.0:
 		hp = 0.0
 		ko = koMax
+		moving = false
+		hurtTimer = 0.0
+		biteTimer = 0.0
+		barkTimer = 0.0
+		eatTimer = 0.0
 		PlayLog.event("ko", {"at": Vector2(x, y)})
 		game.toast("SIR PIP IS DOWN! THE CAMP IS EXPOSED...", Palette.C["eye"], 3.5)
 		game.shake = maxf(game.shake, 8.0)

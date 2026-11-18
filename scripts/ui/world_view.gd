@@ -324,8 +324,8 @@ func _draw_critter(c, t: float) -> void:
 
 func _draw_dog(t: float) -> void:
 	var dog = game.dog
-	# The 4/6-frame sprite bobs its body in the art; do not add a second
-	# code-driven lift or the feet leave the ground.
+	# The sprite bobs its body in the art; do not add a second code-driven lift
+	# or the feet leave the ground.
 	var dx := roundf(dog.x)
 	var dy := roundf(dog.y)
 
@@ -336,26 +336,29 @@ func _draw_dog(t: float) -> void:
 	_painter.alpha = 1.0
 	_painter.pop()
 
-	if dog.ko > 0.0:
-		draw_set_transform(Vector2(dx * WorldLayout.RENDER_SCALE, (dy + 2.0) * WorldLayout.RENDER_SCALE), PI / 2.0)
-		draw_texture(ArtLibrary.dog_idle, Vector2(-20, -48), Color(1, 1, 1, 0.8))
-		draw_set_transform(Vector2.ZERO)
+	var state: String = dog.anim_state()
+	var fi: int = dog.anim_frame()
+	var anchor := ArtLibrary.anchor_of("dog")
+
+	# Downed: the ko sequence lies on the ground, upright in the cell, at a
+	# lower alpha. No rotation, no flash, no dash trail.
+	if state == "ko":
+		_blit_at(ArtLibrary.dog_frame("ko", fi), dog.x, dog.y, anchor,
+			dog.facing < 0, 0.8)
 		for i in range(3):
 			var a := t * 3.0 + (float(i) / 3.0) * Util.TAU
 			_painter.px(dog.x + cos(a) * 8.0, dog.y - 18.0 + sin(a) * 2.0, 2, 2, Palette.C["gold"])
 		return
 
 	var y_bob := dy
-	var anchor := ArtLibrary.anchor_of("dog")
 	if dog.dash > 0.0:
 		for i in range(1, 4):
 			var a := 0.22 * (4.0 - i) * 0.5
-			_blit_at(ArtLibrary.dog_idle, dog.x - dog.facing * i * 5.0, dog.y, anchor,
-				dog.facing < 0, a)
+			_blit_at(ArtLibrary.dog_frame(state, fi), dog.x - dog.facing * i * 5.0,
+				dog.y, anchor, dog.facing < 0, a)
 
-	var fi := int(floor(t * (10.0 if dog.moving else 4.0)))
-	var frame := ArtLibrary.dog_frame(dog.moving, fi)
-	var white := ArtLibrary.dog_frame_white(dog.moving, fi)
+	var frame := ArtLibrary.dog_frame(state, fi)
+	var white := ArtLibrary.dog_frame_white(state, fi)
 	_blit_at(frame, dog.x, dog.y, anchor, dog.facing < 0, 1.0)
 	if dog.hurtFlash > 0.35:
 		_blit_at(white, dog.x, dog.y, anchor, dog.facing < 0, 0.7)
@@ -371,7 +374,9 @@ func _draw_dog(t: float) -> void:
 		_painter.px(dx + 4.0, dy - 22.0, 1, 6, Palette.C["purple3"])
 		_painter.alpha = 1.0
 
-	if dog.weaponLevel > 0:
+	# The tier pip is a fixed blade beside the body. It is only drawn on the
+	# locomotion poses; every action and KO frame carries its own sword art.
+	if dog.weaponLevel > 0 and (state == "idle" or state == "run"):
 		var wx := -8.0 if dog.facing < 0 else 6.0
 		_painter.px(dx + wx, y_bob - 7.0, 2, 2, Palette.C["gold"])
 		_painter.px(dx + (-9.0 if dog.facing < 0 else 7.0), y_bob - 11.0, 1, 4,

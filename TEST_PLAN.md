@@ -24,6 +24,7 @@ Jump straight to a state with flags after `--`:
 | Victory screen | `… -- --auto-start --phase=win` |
 | Game-over screen | `… -- --auto-start --phase=gameover` |
 | First-run tutorial | `… -- --auto-start --tutorial` |
+| One dog animation frame | `… -- --auto-start --dog-anim=attack:3` |
 
 `--build` only places one tower on pad 0; build the rest in-game. Night flags show the dusk banner for ~3 seconds — wait it out before judging the HUD.
 
@@ -292,6 +293,22 @@ That run touches essentially every mechanic in one playthrough.
 | 18. Save | Partial | In-process write/read of `best` and `tutorial_done` | persistence across process restart, real win path, file location |
 | 19. Performance/stability | Partial | 150 s multi-day simulation stays finite and reaches night/dawn/day 2 | FPS, alt-tab, rapid pause/menu stress, full 5-night stability |
 | 20. End-to-end acceptance | No | — | the entire 5-night playthrough |
+
+## 21. Sir Pip animation set
+
+`--dog-anim=STATE:FRAME` freezes one frame: `idle`, `run`, `attack`, `hurt`,
+`bark`, `eat`, `ko`.
+
+- [ ] Bite (LMB): the six-frame sword strike plays. The blade clears both ears, the buckler stays gold, and no frame shows red.
+- [ ] Hurt: a hit plays the four-frame stagger, then returns to idle or run. The response is a white flash, not a red tint.
+- [ ] Bark (Q): the head lifts and the jaw opens. The sonic pixels, ring and `BORK!` still appear.
+- [ ] Eat (R): the dog dips its head. A refused press (no berry, cooldown, full health) plays no animation.
+- [ ] KO: the dog collapses upright over six frames, lies with the sword and buckler on the ground, and three stars orbit. He stands at the tent after 8 seconds.
+- [ ] Pause during idle: the dog stops breathing, and the frame holds.
+- [ ] Face left and right: the attack and bark read in both directions.
+- [ ] The weapon-tier pip does not draw over an action frame.
+
+---
 
 ## What this means in practice
 
