@@ -54,6 +54,9 @@ var eat_berry_on_boot: bool = false
 ## `--intermission` clears the first wave's spawns at boot so the runner opens
 ## its seven-second intermission, for the quiet-HUD capture.
 var intermission_on_boot: bool = false
+## `--dog-anim=attack:3` freezes one dog animation frame for a capture.
+var dog_anim_state: String = ""
+var dog_anim_frame: int = 0
 
 
 func _ready() -> void:
@@ -123,6 +126,12 @@ func _parse(arg: String) -> void:
 		eat_berry_on_boot = true
 	elif arg == "--intermission":
 		intermission_on_boot = true
+	elif arg.begins_with("--dog-anim="):
+		var parts := arg.substr(11).split(":")
+		if parts.size() >= 1 and parts[0] != "":
+			dog_anim_state = parts[0]
+			if parts.size() > 1:
+				dog_anim_frame = int(parts[1])
 	elif arg.begins_with("--marks="):
 		for pair in arg.substr(8).split(","):
 			var parts := String(pair).split(":")
@@ -149,6 +158,12 @@ func prepare(game_ref) -> void:
 	if spawn_at.is_finite():
 		game.dog.x = spawn_at.x
 		game.dog.y = spawn_at.y
+	if dog_anim_state != "":
+		game.dog.anim_override = dog_anim_state
+		game.dog.anim_override_frame = dog_anim_frame
+		game.dog.moving = dog_anim_state == "run"
+		if dog_anim_state == "ko":
+			game.dog.ko = game.dog.koMax
 	# Before the phase switch: a dusk transition pays the day's Rowan order out,
 	# so `--rowan=scout --phase=dusk` reports before the night it describes.
 	if rowan_order_spec != "" and GameData.rowan_orders.has(rowan_order_spec):

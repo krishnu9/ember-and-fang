@@ -24,6 +24,7 @@ static func run(check: Callable) -> void:
 	_ac6_validate_has_no_assert(check)
 	_ac7a_no_old_helpers(check)
 	_ac7a_no_fallback(check)
+	_ac7a_dog_draw_has_no_rotation(check)
 	_ac7b_dog_rect(check)
 
 
@@ -94,6 +95,17 @@ static func _ac7a_no_fallback(check: Callable) -> void:
 		"world_view.gd has no Vector2(32, 64) fallback")
 	check.call(not _identifier_tokens(source).has("TOWER_ANCHORS"),
 		"world_view.gd does not read TOWER_ANCHORS")
+
+
+## AC-7a: the KO dog draws upright `ko_*` art through `_blit_at`, so `_draw_dog`
+## carries no transform of its own. `Blitter.blitted` still uses the call.
+static func _ac7a_dog_draw_has_no_rotation(check: Callable) -> void:
+	var source := FileAccess.get_file_as_string("res://scripts/ui/world_view.gd")
+	var body := _function_body(source, "_draw_dog")
+	check.call(body != "", "_draw_dog body found")
+	check.call(not body.contains("draw_set_transform"),
+		"_draw_dog has no rotated draw")
+	check.call(body.contains("dog_frame(\"ko\""), "_draw_dog blits the ko sequence")
 
 
 ## AC-7b: the F2 and F3 fixtures agree, flipped and unflipped.

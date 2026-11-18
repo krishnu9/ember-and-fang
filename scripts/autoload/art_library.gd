@@ -10,6 +10,13 @@ const SPRITE_DIR := "res://assets/sprites/"
 ## Simulation units to native-2x render pixels (TR-sprite-library-012).
 const RENDER_SCALE := 2
 
+## The seven dog sequences are required as a set; `_seq` stops at the first gap
+## in silence, so the counts are the guard against a short sequence.
+const DOG_FRAME_COUNTS := {
+	"idle": 4, "run": 6, "attack": 6, "hurt": 4,
+	"bark": 4, "eat": 4, "ko": 6,
+}
+
 ## Sir Rowan's ground point, already in native 2x pixels. It is the one anchor
 ## that `anchor_render()` copies instead of doubling (TR-sprite-library-013).
 const ROWAN_ANCHOR := Vector2(24, 52)
@@ -58,6 +65,8 @@ var icons: Dictionary = {}
 
 var _dog: Dictionary = {}
 var _dog_white: Dictionary = {}
+## Boot cost of the eager dog loads and white copies, in microseconds.
+var _dog_white_usec: int = 0
 var _spiders_white: Dictionary = {}
 var _towers: Dictionary = {}
 ## Rowan's sequences are optional: the procedural drawing is a fallback.
@@ -71,11 +80,18 @@ func _ready() -> void:
 	art = ArtBuilder.new()
 	_build_registry()
 
-	_dog["idle"] = _seq("dog/idle_")
-	_dog["run"] = _seq("dog/run_")
-	for k in _dog:
-		_dog_white[k] = _whites(_dog[k])
+	var t0 := Time.get_ticks_usec()
+	for state in DOG_FRAME_COUNTS:
+		_dog[state] = _seq("dog/%s_" % state)
+		assert(_dog[state].size() == DOG_FRAME_COUNTS[state],
+			"dog/%s: %d frames, expected %d" % [
+				state, _dog[state].size(), DOG_FRAME_COUNTS[state]])
+	# The three states that can be on screen during a hit flash build their white
+	# copies at boot; `ko` never flashes, and the action poses build lazily.
+	for state in ["idle", "run", "hurt"]:
+		_dog_white[state] = _whites(_dog[state])
 	dog_idle = _dog["idle"][0]
+	_dog_white_usec = Time.get_ticks_usec() - t0
 
 	rabbit = _seq("rabbit/idle_")[0]
 	rabbit_white = _white(rabbit)
@@ -215,13 +231,26 @@ func bake_world(seed_value: int) -> Texture2D:
 	return art.bake_world_background(seed_value)
 
 
-func dog_frame(moving: bool, frame: int) -> Texture2D:
-	var frames: Array = _dog["run" if moving else "idle"]
+func dog_frames(state: String) -> Array[Texture2D]:
+	if not _dog.has(state):
+		push_error("ArtLibrary: no dog sequence '%s'" % state)
+		var idle: Array[Texture2D] = _dog["idle"]
+		return idle
+	var frames: Array[Texture2D] = _dog[state]
+	return frames
+
+
+func dog_frame(state: String, frame: int) -> Texture2D:
+	var frames := dog_frames(state)
 	return frames[frame % frames.size()]
 
 
-func dog_frame_white(moving: bool, frame: int) -> Texture2D:
-	var frames: Array = _dog_white["run" if moving else "idle"]
+func dog_frame_white(state: String, frame: int) -> Texture2D:
+	if not _dog_white.has(state):
+		if state == "ko" or not _dog.has(state):
+			return dog_frame(state, frame)
+		_dog_white[state] = _whites(_dog[state])
+	var frames: Array = _dog_white[state]
 	return frames[frame % frames.size()]
 
 
@@ -332,9 +361,11 @@ func _whites(texs: Array[Texture2D]) -> Array[Texture2D]:
 	return out
 
 
-## Solid-white copy, used for the hit flash.
+## Solid-white copy, used for the hit flash. The image is duplicated first:
+## `get_image()` may hand back the texture's own image, and a white copy must
+## never repaint the art it copies.
 func _white(tex: Texture2D) -> Texture2D:
-	var img := tex.get_image()
+	var img: Image = tex.get_image().duplicate()
 	img.convert(Image.FORMAT_RGBA8)
 	for y in range(img.get_height()):
 		for x in range(img.get_width()):

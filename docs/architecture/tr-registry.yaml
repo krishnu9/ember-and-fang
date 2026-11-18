@@ -97,9 +97,9 @@ requirements:
     status: active
   - id: TR-world-renderer-010
     system: world-renderer
-    requirement: "Textures go through _blit_at(tex, x, y, anchor, flip, alpha) with unrounded simulation x and y and an integer render-pixel anchor; the KO dog is the one exemption."
+    requirement: "Textures go through _blit_at(tex, x, y, anchor, flip, alpha) with unrounded simulation x and y and an integer render-pixel anchor; there is no exemption (the KO dog draws upright ko_* art, ADR-0004)."
     source: "design/gdd/world-renderer.md R10 (line 113)"
-    adr: ADR-0002
+    adr: ADR-0004
     status: active
   - id: TR-world-renderer-011
     system: world-renderer
@@ -121,9 +121,9 @@ requirements:
     status: active
   - id: TR-world-renderer-014
     system: world-renderer
-    requirement: "_blit and _blit_scaled are both deleted; every texture draw becomes one _blit_at call, except the KO dog."
+    requirement: "_blit and _blit_scaled are both deleted; every texture draw becomes one _blit_at call, with no exemption."
     source: "design/gdd/world-renderer.md R14 (line 131)"
-    adr: ADR-0002
+    adr: ADR-0004
     status: active
   - id: TR-world-renderer-015
     system: world-renderer
@@ -265,9 +265,9 @@ requirements:
     status: active
   - id: TR-world-renderer-038
     system: world-renderer
-    requirement: "No rotation except the KO dog's 90-degree turn, which is R10's exemption."
+    requirement: "No rotation, at all."
     source: "design/gdd/world-renderer.md N8 (line 468)"
-    adr: ADR-0002
+    adr: ADR-0004
     status: active
   - id: TR-world-renderer-039
     system: world-renderer
@@ -442,4 +442,22 @@ requirements:
     requirement: "Bake offset = Vector2(-ox, -oy), which places the bake so (ox, oy) lands on the requested ground point."
     source: "design/gdd/sprite-library.md F5 (line 233)"
     adr: none
+    status: active
+  - id: TR-world-renderer-040
+    system: world-renderer
+    requirement: "The dog's animation comes from Dog.anim_state() and Dog.anim_frame(): a dt clock owned by the dog, priority ko > hurt > attack > bark > eat > run > idle, never derived from game.time."
+    source: "design/gdd/world-renderer.md R14 (dog row)"
+    adr: ADR-0004
+    status: active
+  - id: TR-world-renderer-041
+    system: world-renderer
+    requirement: "The KO dog draws upright ko_* art through _blit_at at the (20, 48) anchor, alpha 0.8, with no rotation and no transform."
+    source: "design/gdd/world-renderer.md N8"
+    adr: ADR-0004
+    status: active
+  - id: TR-sprite-library-017
+    system: sprite-library
+    requirement: "The dog's seven sequences (idle 4, run 6, attack 6, hurt 4, bark 4, eat 4, ko 6) are required as a set, are 40x48, and use only the red-free dog palette; ArtLibrary asserts every count at boot."
+    source: "design/gdd/sprite-library.md R5"
+    adr: ADR-0004
     status: active
