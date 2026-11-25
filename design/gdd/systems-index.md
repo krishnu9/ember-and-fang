@@ -85,7 +85,7 @@ runs the sweep that prices each mark.
 | 15 | Camp | Gameplay | MVP | Implemented | — | 4, 8, 14 |
 | 16 | Cycle | Gameplay | Vertical Slice | Implemented | — | 7, 8, 15 |
 | 17 | Merchant | Economy | Alpha | Implemented | — | 4, 10, 15, 16 |
-| 18 | Sir Rowan | Gameplay | Alpha | Implemented | — | 4, 8, 14, 15, 17 |
+| 18 | Sir Rowan | Gameplay | Alpha | Implemented — Approved | design/gdd/sir-rowan.md | 4, 8, 14, 15, 17 |
 | 19 | Tutorial | Gameplay | Alpha | Implemented | — | 6, 9, 13, 18, 23 |
 | 20 | Sprite Library & Art Builder | Presentation | MVP | Implemented — Designed (pending review) | design/gdd/sprite-library.md | 2, 4 |
 | 21 | World Renderer | Presentation | MVP | Implemented — Designed (pending review) | design/gdd/world-renderer.md | 1, 20 |
