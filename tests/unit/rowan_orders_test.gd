@@ -4,7 +4,12 @@ extends RefCounted
 
 static func run(check: Callable) -> void:
 	check.call(GameData.ensure_loaded(), "rowan: orders load")
-	check.call(GameData.rowan_orders.size() == 4, "rowan: four orders")
+	# `_sleep` is a settings block, not a fifth order. Count order keys only.
+	var order_keys := _order_keys()
+	check.call(order_keys.size() == 4, "rowan: four orders")
+	check.call(order_keys.has("gather") and order_keys.has("fortify")
+		and order_keys.has("rest") and order_keys.has("scout"),
+		"rowan: the counted keys are the real, non-underscore orders")
 
 	var game := Game.new()
 	game.start_run()
@@ -266,6 +271,16 @@ static func _test_save_round_trip(check: Callable) -> void:
 	else:
 		SaveGame.clear_run()
 	SaveGame.suspended = was_suspended
+
+
+## Order keys only: keys starting with "_" are settings, never orders.
+static func _order_keys() -> Array:
+	var keys: Array = []
+	for id in GameData.rowan_orders:
+		if String(id).begins_with("_"):
+			continue
+		keys.append(String(id))
+	return keys
 
 
 static func _game() -> Game:

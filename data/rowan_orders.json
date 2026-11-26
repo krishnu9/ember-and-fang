@@ -25,5 +25,6 @@
     "desc": "Sir Pip starts the night tougher",
     "dog_hp": 10,
     "target": [246, 152]
-  }
+  },
+  "_sleep": { "stir_ratio": 0.5 }
 }
