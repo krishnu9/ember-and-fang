@@ -97,6 +97,23 @@ This resolves design OQ-5, which left the prop table unowned.
 Every sprite in the shipped game is required. Optional exists for art that a
 later system adds.
 
+**Required frames are counted, not just checked for non-empty.** `_seq` stops at
+the first missing number in silence, so a gap in the middle of a sequence
+returns a shorter array and loads without error. `ArtLibrary._ready()` therefore
+asserts an explicit count for every required sequence.
+
+The dog's seven sequences are required as a set (ADR-0004):
+
+| Sequence | Frames | Purpose |
+| --- | --- | --- |
+| `idle` | 4 | standing, breathing |
+| `run` | 6 | locomotion |
+| `attack` | 6 | the bite/sword strike |
+| `hurt` | 4 | the damage reaction |
+| `bark` | 4 | the bark verb |
+| `eat` | 4 | the berry verb |
+| `ko` | 6 | the knock-out collapse |
+
 ### R6 — Validation runs at load, in debug and in release
 
 `validate_all()` walks every record and returns a list of failures. It does not
@@ -245,6 +262,8 @@ The bake painter draws in its own space, and the returned offset places it so
   integer solution, so the flip cannot be exact.
 - **Anchor at the texture edge.** `x = w` is legal. The anchor is a length.
 - **A required sequence is missing.** `_seq()` asserts. The build stops.
+- **A required sequence has a gap.** `_seq()` returns a short array. The count
+  assert in `ArtLibrary._ready()` catches it.
 - **An optional sequence is missing.** `_seq_optional()` returns empty. No error.
 - **A sprite is drawn with no record.** `push_error`, and the sprite is skipped.
   It never draws at `0,0` or at a default anchor.

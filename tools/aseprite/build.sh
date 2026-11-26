@@ -22,6 +22,11 @@ fi
 	echo "}"
 } > "$HERE/palette.lua"
 
+# The dog carries seven tags. Prune its output so a removed tag cannot leave a
+# stale PNG that `_seq` would still read, and so a short sequence fails here
+# instead of at boot.
+rm -f "$OUT/dog"/*.png "$OUT/dog"/*.png.import
+
 for entry in dog:dog rabbit:rabbit spiders:spiders spider_boss:spiders \
 	tower_arrow:tower_arrow tower_bramble:tower_bramble tower_brazier:tower_brazier \
 	rowan:rowan; do
@@ -35,5 +40,12 @@ for entry in dog:dog rabbit:rabbit spiders:spiders spider_boss:spiders \
 	"$ASEPRITE" -b "$OUT/$dir/$name.aseprite" \
 		--split-tags --filename-format "{tag}_{frame}" \
 		--save-as "$OUT/$dir/{tag}_{frame}.png"
+	if [ "$name" = "dog" ]; then
+		count="$(find "$OUT/dog" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+		if [ "$count" -ne 34 ]; then
+			echo "dog: expected 34 PNGs, got $count" >&2
+			exit 1
+		fi
+	fi
 	echo "exported $name"
 done

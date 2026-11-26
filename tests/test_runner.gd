@@ -23,6 +23,7 @@ func _ready() -> void:
 	_saved_tutorial = SaveGame.tutorial_done
 	_had_save = FileAccess.file_exists(SaveGame.PATH)
 	_test_art()
+	_test_dog_animation()
 	_test_sprite_library_registry()
 	_test_sprite_library_validation()
 	_test_sprite_library_seam()
@@ -101,6 +102,11 @@ func check(condition: bool, label: String) -> void:
 		print("FAIL: ", label)
 
 
+func _test_dog_animation() -> void:
+	print("- dog animation")
+	load("res://tests/unit/dog_animation_test.gd").run(check)
+
+
 func _test_art() -> void:
 	print("- art")
 	check(int(ProjectSettings.get_setting("display/window/size/viewport_width")) == 960,
@@ -112,6 +118,22 @@ func _test_art() -> void:
 	var dog: Texture2D = ArtLibrary.dog_idle
 	check(dog != null, "dog idle texture")
 	check(dog != null and dog.get_size() == Vector2(40, 48), "dog is 40x48")
+	# Every dog sequence is required as a set. The count catches a `_seq` that
+	# stopped at a gap; the palette scan catches a stray danger colour.
+	for state in ArtLibrary.DOG_FRAME_COUNTS:
+		var frames: Array = ArtLibrary.dog_frames(state)
+		var count: int = ArtLibrary.DOG_FRAME_COUNTS[state]
+		check(frames.size() == count, "dog %s has %d frames" % [state, count])
+		var sized := true
+		for f in frames:
+			if f == null or f.get_size() != Vector2(40, 48):
+				sized = false
+		check(sized, "dog %s frames are 40x48" % state)
+		var bad := _dog_palette_failures(frames)
+		check(bad.is_empty(), "dog %s uses only the dog palette%s" % [
+			state, "" if bad.is_empty() else ": " + bad[0]])
+	check(_dog_last_column_is_ink(ArtLibrary.dog_frames("attack")),
+		"dog attack closes its right edge in ink")
 	var rabbit: Texture2D = ArtLibrary.rabbit
 	check(rabbit != null and rabbit.get_size() == Vector2(18, 16), "rabbit is 18x16")
 	check(ArtLibrary.spiders.has("boss"), "boss spider palette")
@@ -215,6 +237,59 @@ func _distinct(textures: Array) -> bool:
 		if seen.has(key):
 			return false
 		seen[key] = true
+	return true
+
+
+## The 12 dog hues. Red, eye and the other danger colours are deliberately
+## absent: art bible Section 4 forbids red on anything static.
+const DOG_COLOURS := [
+	"ink", "cream", "cream2", "cream3", "ember", "gold", "gold2",
+	"brown1", "brown2", "brown3", "blue1", "blue2",
+]
+
+
+## Returns one failure string per dog frame that uses a colour outside the dog
+## palette. Empty means every opaque pixel is legal. Reads the raw RGBA bytes:
+## a per-pixel `get_pixel` loop over 34 frames is too slow for the suite.
+func _dog_palette_failures(frames: Array) -> Array[String]:
+	var allowed: Dictionary = {}
+	for colour in DOG_COLOURS:
+		var c: Color = Palette.C[colour]
+		allowed[(c.r8 << 24) | (c.g8 << 16) | (c.b8 << 8) | 255] = true
+	var failures: Array[String] = []
+	for i in range(frames.size()):
+		var tex: Texture2D = frames[i]
+		if tex == null:
+			continue
+		var img: Image = tex.get_image().duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+		var data := img.get_data()
+		var j := 0
+		while j + 3 < data.size():
+			if data[j + 3] > 0:
+				var key := (data[j] << 24) | (data[j + 1] << 16) | (data[j + 2] << 8) | data[j + 3]
+				if not allowed.has(key):
+					failures.append("frame %d (%d,%d) #%02x%02x%02x" % [
+						i, (j / 4) % img.get_width(), (j / 4) / img.get_width(),
+						data[j], data[j + 1], data[j + 2]])
+					return failures
+			j += 4
+	return failures
+
+
+## True when the last column of every frame holds only ink or nothing. A blade
+## that reaches the cell edge must still carry its 1px outline.
+func _dog_last_column_is_ink(frames: Array) -> bool:
+	var ink: int = Palette.C["ink"].to_rgba32()
+	for tex in frames:
+		if tex == null:
+			return false
+		var img: Image = (tex as Texture2D).get_image().duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in range(img.get_height()):
+			var c := img.get_pixel(img.get_width() - 1, y)
+			if c.a > 0.0 and c.to_rgba32() != ink:
+				return false
 	return true
 
 

@@ -306,6 +306,13 @@ the head.** Without that, night 5's dog stops being recognizable as night 1's
 dog, and Principle 2 spends the expression budget on confusion. Expression goes
 into the middle of the silhouette and the warmth; identity stays at the top.
 
+**Sir Pip's action frames.** The attack, hurt, bark, eat and KO poses keep the
+same 40×48 cell, the same 1px ink, and the asymmetric ear pair intact in every
+frame. No pose may draw red. The dog stays the brightest warm shape in the frame
+except when KO'd, where he loses the hero slot by design (Section 3, hero vs
+supporting). Dropping the sword and buckler in the KO frames is a pose, not a
+new prop; both return when he stands.
+
 ### Environment geometry: grown vs made
 
 One rule settles almost every new environmental asset: **nature is continuous
@@ -444,6 +451,11 @@ means information, safety or reward. `dusk`, `sky`, `whiteDim`, `moss`, `fern`,
 
 Cream-on-ink is the only body-text pairing permitted (roughly 13:1); `gold` on
 ink for emphasis (roughly 10:1). Re-check both on implementation.
+
+**Sir Pip's buckler never takes red.** The rim is `gold`, the face `gold2`, the
+boss `ember` on every frame, including the gear dropped on the ground in the KO
+frames. A red buckler would read as a danger tell on the protected actor. The
+hit response stays the white flash, not a red tint.
 
 ### Temperature rules per phase
 

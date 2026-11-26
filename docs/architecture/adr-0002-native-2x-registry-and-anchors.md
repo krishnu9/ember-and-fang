@@ -31,9 +31,9 @@ This amendment makes four changes:
 - Every requirement citation moves to the renumbered GDD.
 
 Anchor values do not change. Every value in the migration table still holds.
-OQ-13 still stands: this registry models no rotation, and the KO dog keeps its
-exemption. This amendment resolves OQ-12, because the split it asked about is
-gone.
+OQ-13 is resolved by ADR-0004: the KO dog no longer rotates, so this registry
+models no rotation because nothing rotates. This amendment resolves OQ-12,
+because the split it asked about is gone.
 
 2026-11-11 — corrections from `/architecture-review`, and one decision added:
 
@@ -335,9 +335,10 @@ behaviour, so this is an asset rule and not a preference.
 
 ### Out of scope, stated so it is not missed
 
-The dog's KO path uses a 90-degree rotation and a hardcoded `Vector2(-20, -48)`
-(`world_view.gd:195–196`). This ADR does not change it, and the registry does not
-model rotations. A later ADR either gives it an anchor rule or replaces it.
+The dog's KO path used a 90-degree rotation and a hardcoded `Vector2(-20, -48)`
+(`world_view.gd`). **Superseded 2026-11-19 by ADR-0004:** the KO pose is now
+upright `ko_*` art at the shared `(20,48)` anchor through `_blit_at`, so the
+registry models no rotation because nothing rotates.
 
 ## Alternatives Considered
 
