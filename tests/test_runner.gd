@@ -36,6 +36,7 @@ func _ready() -> void:
 	_test_balance()
 	_test_content_save()
 	_test_rowan()
+	_test_rowan_sleep_state()
 	_test_campaign()
 	_test_content()
 	_test_playthrough()
@@ -306,6 +307,11 @@ func _test_content_save() -> void:
 func _test_rowan() -> void:
 	print("- sir rowan")
 	load("res://tests/unit/rowan_orders_test.gd").run(check)
+
+
+func _test_rowan_sleep_state() -> void:
+	print("- sir rowan: sleep states")
+	load("res://tests/unit/rowan_sleep_state_test.gd").run(check)
 
 
 func _test_campaign() -> void:

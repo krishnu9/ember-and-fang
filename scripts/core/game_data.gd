@@ -201,6 +201,8 @@ static func _validate_waves() -> bool:
 
 static func _validate_rowan() -> bool:
 	for id in rowan_orders:
+		if String(id).begins_with("_"):
+			continue
 		var entry: Dictionary = rowan_orders[id]
 		if not entry.has("label") or not entry.has("target"):
 			return _fail("%s: rowan_orders.%s missing label/target" % [ROWAN_FILE, id])

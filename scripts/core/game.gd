@@ -1045,6 +1045,7 @@ func begin_night() -> void:
 	waveRunner = WaveRunner.new(day, cycle)
 	if rowan != null:
 		rowan.sleep()
+		_update_rowan_sleep_state()
 	PlayLog.event("night_start", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
 		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line()})
 	Audio.set_night(true)
@@ -1058,6 +1059,8 @@ func night_cleared() -> void:
 	if phase != "night":
 		return
 	phase = "dawn"
+	if rowan != null:
+		rowan.set_stirred(false)
 	phaseTime = dawnLength
 	Events.phase_changed.emit(phase)
 	waveRunner = null
@@ -1590,8 +1593,18 @@ func restore_run(data: Dictionary) -> bool:
 	return true
 
 
+## Rowan stirs while the tent is at or below the configured ratio. Night only.
+func _update_rowan_sleep_state() -> void:
+	if rowan == null:
+		return
+	var stir_ratio := float(GameData.rowan_orders.get("_sleep", {}).get("stir_ratio", 0.5))
+	var ratio := world.tent.hp / world.tent.maxHp
+	rowan.set_stirred(Rowan.sleep_state(ratio, stir_ratio) == "stirring")
+
+
 func damage_tent(amount: float) -> void:
 	world.tent.hp -= amount
+	_update_rowan_sleep_state()
 	PlayLog.event("tent_hit", {"dmg": roundi(amount), "hp": maxi(0, roundi(world.tent.hp)),
 		"max": roundi(world.tent.maxHp)})
 	if world.tent.hp <= 0.0:

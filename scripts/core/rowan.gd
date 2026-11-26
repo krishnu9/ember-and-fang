@@ -19,6 +19,8 @@ var work_time: float = 0.0
 var work_ticks: int = 0
 var facing: int = 1
 var seed: float = 1.7
+## True while the tent is hurt at night: he turns in his sleep. Feedback only.
+var stirred: bool = false
 
 
 func reset() -> void:
@@ -46,6 +48,8 @@ func assign(p_order: String, p_target: Vector2, p_node: int = -1) -> void:
 
 ## Sprite sequence name for the renderer: idle, walk, work, asleep, awake.
 func anim_state() -> String:
+	if state == "asleep" and stirred:
+		return "stirring"
 	match state:
 		"walking":
 			return "walk"
@@ -88,5 +92,19 @@ func wake() -> void:
 	state = "awake"
 
 
+## Show the stirring frame while he sleeps. Cleared when the night ends.
+func set_stirred(value: bool) -> void:
+	stirred = value
+
+
 func is_available() -> bool:
 	return state in ["idle", "walking", "working", "awake"]
+
+
+## Derived night sleep state for a tent HP ratio. Feedback only.
+static func sleep_state(ratio: float, stir_ratio: float = 0.5) -> String:
+	if ratio <= 0.0:
+		return "roused"
+	if ratio <= stir_ratio:
+		return "stirring"
+	return "asleep"
