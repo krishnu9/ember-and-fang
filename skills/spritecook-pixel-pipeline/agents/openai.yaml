@@ -1,0 +1,4 @@
+interface:
+  display_name: "SpriteCook Pixel Pipeline"
+  short_description: "Generate, clean, and integrate pixel art in Godot"
+  default_prompt: "Use $spritecook-pixel-pipeline to start a candidate batch, ingest the downloads, clean the chosen sprite in Aseprite, and verify it in Godot."
