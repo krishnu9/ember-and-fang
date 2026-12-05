@@ -10,6 +10,7 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 - **Version Control**: Git with trunk-based development
 - **Build System**: `run.sh` (uses vendored `tools/Godot.app`, falls back to `godot` on `PATH`)
 - **Asset Pipeline**: Aseprite generators in `tools/aseprite/`, rebuilt with `./tools/aseprite/build.sh`
+- **Sprite Candidate Pipeline**: `skills/spritecook-pixel-pipeline/` for Gemini or SpriteCook candidates, downstream cleanup, and Godot verification
 
 > **Note**: Engine-specialist agents exist for Godot, Unity, and Unreal with
 > dedicated sub-specialists. Use the set matching your engine.
@@ -17,6 +18,33 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 ## Project Structure
 
 @.claude/docs/directory-structure.md
+
+## Pixel Art Workflow
+
+Use the project-local `skills/spritecook-pixel-pipeline/` skill for pixel-art
+candidates and game-asset integration. It defaults to manual Gemini generation:
+the helper writes short prompts, the user downloads candidates into
+`art/incoming/`, and the helper handles magenta/sparkle removal,
+nearest-neighbor sizing, comparison sheets, Aseprite handoff, and optional
+install/backup/test steps.
+
+```sh
+SKILL="$PWD/skills/spritecook-pixel-pipeline"
+"$SKILL/scripts/run.sh" start tower_bramble:3 --open
+"$SKILL/scripts/run.sh" ingest --open
+"$SKILL/scripts/run.sh" finish --pick a --source art/candidates/<batch>/a/cleaned.png
+"$SKILL/scripts/run.sh" finish --pick a --source art/candidates/<batch>/a/cleaned.png --install --test
+```
+
+- Keep generated batches and staged assets under `art/`; do not use macOS
+  `Downloads` as the intake folder.
+- `finish --install` backs up an existing destination under `art/backups/`.
+  Inspect the result before replacing shipped art.
+- Aseprite’s trial build cannot save files. Use a licensed Aseprite or another
+  pixel editor before claiming the cleanup stage is complete.
+- Read `skills/spritecook-pixel-pipeline/SKILL.md` and
+  `skills/spritecook-pixel-pipeline/references/ember-and-fang.md` for the full
+  workflow, acceptance gates, and stop conditions.
 
 ## Engine Version Reference
 
