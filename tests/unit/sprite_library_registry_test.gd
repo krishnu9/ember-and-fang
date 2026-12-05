@@ -11,6 +11,8 @@ const EXPECTED_ANCHORS := {
 	"crawler": Vector2i(12, 20),
 	"runner": Vector2i(12, 20),
 	"armored": Vector2i(12, 20),
+	"spitter": Vector2i(12, 20),
+	"splitter": Vector2i(12, 20),
 	"boss": Vector2i(24, 40),
 	"rabbit": Vector2i(9, 16),
 }
@@ -19,6 +21,7 @@ const EXPECTED_ANCHORS := {
 static func run(check: Callable) -> void:
 	_ac1_every_record_has_a_vector2i_anchor(check)
 	_ac2_full_table_validates_clean(check)
+	_ac3_every_enemy_type_has_art(check)
 
 
 ## AC-1: `anchor_of(id)` returns a `Vector2i` for every record, and the table
@@ -48,3 +51,14 @@ static func _ac2_full_table_validates_clean(check: Callable) -> void:
 			"%s anchor lies in [0, w] x [0, h]" % sprite_id)
 	var failures: Array[String] = ArtLibrary.validate_all()
 	check.call(failures.is_empty(), "validate_all returns no failures")
+
+
+## AC-3: every enemy the data files can spawn has a registry row and a loaded
+## frame, so no type falls through to `anchor_of()`'s missing-record error.
+static func _ac3_every_enemy_type_has_art(check: Callable) -> void:
+	check.call(GameData.ensure_loaded(), "enemy data loads")
+	for enemy_id in GameData.enemies:
+		check.call(ArtLibrary.records.has(enemy_id),
+			"%s enemy has a sprite record" % enemy_id)
+		check.call(ArtLibrary.spiders.has(enemy_id),
+			"%s enemy has loaded spider frames" % enemy_id)
