@@ -21,6 +21,14 @@ const DOG_FRAME_COUNTS := {
 ## that `anchor_render()` copies instead of doubling (TR-sprite-library-013).
 const ROWAN_ANCHOR := Vector2(24, 52)
 
+## Enemy types with no sheet of their own: they reuse the crawler frames with a
+## palette swap, so each reads apart on the board. `from`/`to` are Palette keys,
+## index for index. The spitter is venom green, the splitter ember orange.
+const RECOLORED_SPIDERS := {
+	"spitter": { "from": ["purple3", "purple4"], "to": ["green4", "green6"] },
+	"splitter": { "from": ["purple3", "purple4"], "to": ["orange2", "orange"] },
+}
+
 ## One row of the sprite registry. System 20 owns the table. Five fields only.
 class SpriteRecord:
 	enum Role { ACTOR, PROP }
@@ -98,6 +106,15 @@ func _ready() -> void:
 
 	for type in ["crawler", "runner", "armored", "boss"]:
 		spiders[type] = _seq("spiders/%s_" % type)
+		_spiders_white[type] = _whites(spiders[type])
+	# Spitter and splitter shipped as data before the Aseprite pass and have no
+	# sheet of their own; derive them from the crawler so they still draw.
+	for type in RECOLORED_SPIDERS:
+		var spec: Dictionary = RECOLORED_SPIDERS[type]
+		var remap := {}
+		for i in spec["from"].size():
+			remap[Palette.C[spec["from"][i]]] = Palette.C[spec["to"][i]]
+		spiders[type] = _recolored(spiders["crawler"], remap)
 		_spiders_white[type] = _whites(spiders[type])
 
 	icons = art.make_all_icons()
@@ -189,6 +206,8 @@ func _build_registry() -> void:
 		"crawler": _actor(anchor_render(Vector2(6, 10)), render_size(12, 10)),
 		"runner": _actor(anchor_render(Vector2(6, 10)), render_size(12, 10)),
 		"armored": _actor(anchor_render(Vector2(6, 10)), render_size(12, 10)),
+		"spitter": _actor(anchor_render(Vector2(6, 10)), render_size(12, 10)),
+		"splitter": _actor(anchor_render(Vector2(6, 10)), render_size(12, 10)),
 		"boss": _actor(anchor_render(Vector2(12, 20)), render_size(24, 20)),
 		# The measured opaque centre is 8.5, so the integer anchor is 9 (TR-014).
 		"rabbit": _actor(Vector2i(9, 16), render_size(9, 8)),
@@ -351,6 +370,24 @@ func _seq_optional(prefix: String) -> Array[Texture2D]:
 		if not ResourceLoader.exists(path):
 			break
 		out.append(load(path))
+	return out
+
+
+## Palette-swaps every frame. Used for enemy variants that share the crawler
+## sheet; alpha and silhouette are untouched, only the listed colours change.
+func _recolored(frames: Array[Texture2D], remap: Dictionary) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	for tex in frames:
+		var img := tex.get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in range(img.get_height()):
+			for x in range(img.get_width()):
+				var from := img.get_pixel(x, y)
+				for key in remap:
+					if from.is_equal_approx(key):
+						img.set_pixel(x, y, Color(remap[key], from.a))
+						break
+		out.append(ImageTexture.create_from_image(img))
 	return out
 
 
