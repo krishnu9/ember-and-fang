@@ -7,8 +7,8 @@ extends Node
 ## Two policies drive the real Game / WaveRunner / Enemies / Towers / economy
 ## code, so the report measures the game a player actually meets:
 ##
-##   ACTIVE   gathers with Sir Pip, takes Rowan's orders, builds and upgrades
-##            through `Game.try_build`, patches the camp, and kites, bites,
+##   ACTIVE   gathers with Sir Pip, takes Rowan's orders, places and upgrades
+##            through the real Game APIs, patches the camp, and kites, bites,
 ##            barks, dashes and eats berries at night.
 ##   PASSIVE  stands still and builds nothing. Its survival is the floor: if
 ##            "wait at spawn" clears nights, the game is not asking anything.
@@ -25,8 +25,11 @@ const SURVIVAL_LIMIT := 15.0
 const BOSS_LIMIT := 25.0
 
 ## What the active player tries to have standing, by night within a cycle. The
-## list repeats each cycle because the boundary salvages every tower.
-## Pads: 0 east, 1 south-east, 2 south, 3 south-west, 4 west, 5 north, 6 north-east.
+## list repeats each cycle because the boundary carries every occupied pad.
+## Slots: 0 east, 1 south-east, 2 south, 3 south-west, 4 west, 5 north, 6
+## north-east. A slot is a stable build anchor, not an index into `world.pads`:
+## the runtime only keeps pads that hold a tower, and carries those across a
+## cycle.
 const BUILD_ORDER := {
 	1: [["build", "arrow", 5], ["build", "bramble", 4]],
 	2: [["upgrade", 5, 2], ["upgrade", 4, 2]],
@@ -46,8 +49,16 @@ const BUILD_ORDER_LATE := {
 }
 
 const ROWAN_ORDERS := ["gather", "fortify", "scout", "rest", "gather"]
+## How far a legacy slot anchor may snap to real buildable ground. An anchor
+## with no spot inside this radius is a harness bug, not a balance result.
+const ANCHOR_REACH := 40.0
+## The v1.5 baseline bands the report checks against.
+const EARLY_BAND_NIGHTS := [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12]
 
 var verbose: bool = false
+var _slot_cache_game_id: int = 0
+var _slot_cache_world_id: int = 0
+var _slot_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -105,7 +116,9 @@ func run_marks_sweep(seed_count: int, ablation_seeds: int) -> Dictionary:
 		"enabled": enabled,
 		"ablation_control": ablation_control,
 		"rows": rows,
-		"passed": _sweep_passed(enabled, control) and _rows_passed(rows),
+		# The registered bound is per mark. The whole party arm is a reading, not
+		# a gate: fourteen stacks are a different question from one mark at cap.
+		"passed": _rows_passed(rows),
 	}
 
 
@@ -135,6 +148,14 @@ func run_arm(seed_count: int, marks_enabled: bool, only_mark: String = "",
 			row["repaired"] += r["repaired"]
 			row["marks"] += r["marks"]
 			row["pads"] += r["pads"]
+			if int(r["pads"]) == 0:
+				row["padless"] += 1
+			if int(r["pads"]) != int(r["towers"]):
+				row["pad_mismatch"] += 1
+			if r.has("carried_ok"):
+				row["rollovers"] += 1
+				if bool(r["carried_ok"]):
+					row["carried_matches"] += 1
 			if float(r["boss_time"]) >= 0.0:
 				(arm["boss_times"] as Array).append(float(r["boss_time"]))
 	return arm
@@ -182,17 +203,6 @@ func _mark_row(id: String, arm: Dictionary, control: Dictionary) -> Dictionary:
 	}
 
 
-func _sweep_passed(arm: Dictionary, control: Dictionary) -> bool:
-	for n in range(1, (int(arm["cycles"]) * 5) + 1):
-		var row: Dictionary = arm["nights"][n]
-		var base: Dictionary = control["nights"][n]
-		if int(row["runs"]) == 0 or int(base["runs"]) == 0:
-			continue
-		if _pct(row) - _pct(base) > SURVIVAL_LIMIT + 0.001:
-			return false
-	return true
-
-
 func _rows_passed(rows: Array) -> bool:
 	for row in rows:
 		if not bool(row["passed"]):
@@ -223,6 +233,7 @@ func _empty_nights(total: int) -> Dictionary:
 			"runs": 0, "survived": 0, "tent_hp": 0.0, "time": 0.0,
 			"wave": 0, "towers": 0, "resources": 0,
 			"drops": 0, "repaired": 0, "marks": 0, "pads": 0, "spawned": 0,
+			"padless": 0, "pad_mismatch": 0, "rollovers": 0, "carried_matches": 0,
 		}
 	return nights
 
@@ -243,6 +254,14 @@ func _collect(nights: Dictionary, rows: Array) -> void:
 		row["marks"] += r["marks"]
 		row["pads"] += r["pads"]
 		row["spawned"] += r["spawned"]
+		if int(r["pads"]) == 0:
+			row["padless"] += 1
+		if int(r["pads"]) != int(r["towers"]):
+			row["pad_mismatch"] += 1
+		if r.has("carried_ok"):
+			row["rollovers"] += 1
+			if bool(r["carried_ok"]):
+				row["carried_matches"] += 1
 
 
 ## One full run under `policy` ("active" or "passive"). Returns one row per
@@ -266,13 +285,9 @@ func run_one(seed_value: int, policy: String = "active",
 	Audio.muted = true
 	game.input_enabled = false
 	game.start_run()
-	if not _ensure_pads(game):
-		Audio.muted = was_muted
-		return []
 	game.marks_enabled = marks_enabled
 	if only_mark != "" and FangMarks.has(only_mark):
 		game.marks = {only_mark: FangMarks.max_stacks(only_mark)}
-	var pads_placed := game.world.pads.size()
 	var marks_bought := 0
 
 	var out: Array = []
@@ -292,7 +307,6 @@ func run_one(seed_value: int, policy: String = "active",
 		row["night"] = (game.cycle - 1) * 5 + night_in_cycle
 		row["cycle"] = game.cycle
 		row["night_in_cycle"] = night_in_cycle
-		row["pads"] = pads_placed
 		row["marks"] = marks_bought
 		out.append(row)
 		if verbose:
@@ -304,7 +318,15 @@ func run_one(seed_value: int, policy: String = "active",
 				int(row["wave"]), int(row["drops"]), int(row["repaired"])])
 		if not row["survived"]:
 			break
+		var cycle_before := game.cycle
 		game.finish_dawn()
+		if game.cycle > cycle_before:
+			# The rollover keeps occupied defenses. Capture immediately after it
+			# so this number cannot be confused with a later day's build.
+			var carried := game.slots_used()
+			row["carried_towers"] = carried
+			row["carried_expected"] = int(row["towers"])
+			row["carried_ok"] = carried == int(row["towers"])
 		if policy == "active" and only_mark == "" and _buy_mark(game):
 			marks_bought += 1
 
@@ -343,8 +365,6 @@ func _buy_mark(game: Game) -> bool:
 ## Spend the day like an engaged player: gather everything reachable, put the
 ## planned defenses up as soon as they are affordable, and improve the camp.
 func _run_day(game: Game, night_in_cycle: int) -> void:
-	if not _ensure_pads(game):
-		return
 	_assign_rowan(game, night_in_cycle)
 	var target = null
 	var hold := 0.0
@@ -413,32 +433,63 @@ func _run_day(game: Game, night_in_cycle: int) -> void:
 			game.resources, game.upgrades, _tower_summary(game)])
 
 
-## Free placement leaves the world without pads. The harness places its plan on
-## ground snapped from the legacy anchors, in that order, so `BUILD_ORDER`'s pad
-## indices keep their meaning; a cycle boundary or a checkpoint rewind clears
-## every pad, so this re-runs each day.
+## Resolve a plan slot to the real ground a player can build on. The runtime
+## stores towers by coordinate and only keeps occupied pads, so plan integers
+## are slot ids here, never `world.pads` indices.
 ##
-## The anchors are resolved against `world.build_spots` — the ground a player can
-## actually place a slot on. A legacy anchor can sit just off the new buildable
-## band (the east anchor is 13.9 px from its lane, under the 14 px floor), so it
-## snaps to the nearest real spot; an anchor with none within `ANCHOR_REACH` is a
-## harness bug, not a balance result, so it returns false and the report says so.
-const ANCHOR_REACH := 40.0
+## Every legacy anchor must snap to exactly one build spot. A missing spot or
+## two slots resolving to the same spot is a harness bug: log it and return
+## null rather than silently measuring a different plan.
+func _slot_spot(game: Game, slot: int):
+	if game == null or game.world == null:
+		push_error("balance harness: slot %d cannot be resolved without a game world" % slot)
+		return null
+	var game_id := game.get_instance_id()
+	var world_id := game.world.get_instance_id()
+	if game_id != _slot_cache_game_id or world_id != _slot_cache_world_id:
+		_slot_cache_game_id = game_id
+		_slot_cache_world_id = world_id
+		_slot_cache = _resolve_slots(game)
+	if _slot_cache.is_empty():
+		return null
+	if not _slot_cache.has(slot):
+		push_error("balance harness: slot %d is outside the %d legacy anchors" % [
+			slot, WorldLayout.PADS.size()])
+		return null
+	return _slot_cache[slot]
 
-func _ensure_pads(game: Game) -> bool:
-	if not game.world.pads.is_empty():
-		return true
-	for p in WorldLayout.PADS:
-		var spot = _nearest_spot(game, Vector2(p.x, p.y))
+
+## One stable coordinate per slot, validated as a one-to-one mapping.
+func _resolve_slots(game: Game) -> Dictionary:
+	var by_slot := {}
+	var owners := {}
+	for slot in range(WorldLayout.PADS.size()):
+		var anchor: Vector2 = WorldLayout.PADS[slot]
+		var spot = _nearest_spot(game, anchor)
 		if spot == null:
-			push_error("balance harness: no buildable ground within %dpx of anchor %s" % [
-				int(ANCHOR_REACH), Vector2(p.x, p.y)])
-			return false
-		game.world.pads.append(GameWorld.Pad.new(spot.x, spot.y))
-	if game.world.pads.is_empty():
-		push_error("balance harness: the plan stands on no pad; nothing can be built")
-		return false
-	return true
+			push_error("balance harness: no buildable ground within %dpx of slot %d anchor %s" % [
+				int(ANCHOR_REACH), slot, anchor])
+			return {}
+		if owners.has(spot):
+			push_error("balance harness: slots %d and %d both resolve to %s" % [
+				int(owners[spot]), slot, spot])
+			return {}
+		owners[spot] = slot
+		by_slot[slot] = spot
+	return by_slot
+
+
+## The occupied pad standing on a slot's resolved coordinate, or null when the
+## slot is still unbuilt. Deliberately coordinate-based: `world.pads` holds only
+## active defenses now, so its order is not a slot table.
+func _find_pad_for_slot(game: Game, slot: int):
+	var spot = _slot_spot(game, slot)
+	if spot == null:
+		return null
+	for pad in game.world.pads:
+		if is_equal_approx(pad.x, spot.x) and is_equal_approx(pad.y, spot.y):
+			return pad
+	return null
 
 
 ## Closest buildable point to `at`, or null when the anchor is nowhere near one.
@@ -455,10 +506,10 @@ func _nearest_spot(game: Game, at: Vector2):
 
 func _tower_summary(game: Game) -> String:
 	var parts: Array = []
-	for i in range(game.world.pads.size()):
-		var tower = game.world.pads[i].tower
-		if tower != null:
-			parts.append("%d:%s L%d" % [i, tower.type, tower.level])
+	for slot in range(WorldLayout.PADS.size()):
+		var pad = _find_pad_for_slot(game, slot)
+		if pad != null and pad.tower != null:
+			parts.append("%d:%s L%d" % [slot, pad.tower.type, pad.tower.level])
 	return ", ".join(parts)
 
 
@@ -479,12 +530,16 @@ func _plan_needs(game: Game, night_in_cycle: int) -> Dictionary:
 	var needs := {}
 	for action in _build_plan(game, night_in_cycle):
 		if action[0] == "build":
-			if game.world.pads[int(action[2])].tower != null:
+			var build_pad = _find_pad_for_slot(game, int(action[2]))
+			if build_pad != null and build_pad.tower != null:
 				continue
 			_add_cost(needs, TowerData.DEFS[String(action[1])]["cost"])
 		else:
-			var tower = game.world.pads[int(action[1])].tower
-			if tower == null or tower.level >= int(action[2]):
+			var upgrade_pad = _find_pad_for_slot(game, int(action[1]))
+			if upgrade_pad == null or upgrade_pad.tower == null:
+				continue
+			var tower = upgrade_pad.tower
+			if tower.level >= int(action[2]):
 				continue
 			var cost = Towers.get_upgrade_cost(tower)
 			if cost != null:
@@ -529,17 +584,24 @@ func _apply_builds(game: Game, night_in_cycle: int) -> void:
 	for action in _build_plan(game, night_in_cycle):
 		if action[0] != "build":
 			continue
-		var pad = game.world.pads[int(action[2])]
-		if pad.tower == null:
-			game.try_build(String(action[1]), pad)
+		var slot := int(action[2])
+		var spot = _slot_spot(game, slot)
+		if spot == null:
+			continue
+		var pad = _find_pad_for_slot(game, slot)
+		if pad != null:
+			if pad.tower == null:
+				game.try_build(String(action[1]), pad)
+			continue
+		game.try_place_build(String(action[1]), spot)
 
 
 func _apply_upgrades(game: Game, night_in_cycle: int) -> void:
 	for action in _build_plan(game, night_in_cycle):
 		if action[0] != "upgrade":
 			continue
-		var pad = game.world.pads[int(action[1])]
-		if pad.tower != null and not pad.tower.broken:
+		var pad = _find_pad_for_slot(game, int(action[1]))
+		if pad != null and pad.tower != null and not pad.tower.broken:
 			if pad.tower.level < int(action[2]) and Towers.get_upgrade_cost(pad.tower) != null:
 				Towers.upgrade(game, pad)
 
@@ -550,7 +612,8 @@ func _apply_upgrades(game: Game, night_in_cycle: int) -> void:
 func _plan_done(game: Game, night_in_cycle: int) -> bool:
 	for action in _build_plan(game, night_in_cycle):
 		if action[0] == "build":
-			if game.world.pads[int(action[2])].tower == null:
+			var pad = _find_pad_for_slot(game, int(action[2]))
+			if pad == null or pad.tower == null:
 				return false
 	return true
 
@@ -626,6 +689,7 @@ func _run_night(game: Game, policy: String) -> Dictionary:
 		"drops": int(game.stats.get("drops", 0)) - drops_before,
 		"repaired": int(game.stats.get("repaired", 0)) - patches_before,
 		"towers": game.slots_used(),
+		"pads": game.world.pads.size(),
 		"wood": int(game.resources.get("wood", 0)),
 		"stone": int(game.resources.get("stone", 0)),
 		"berries": int(game.resources.get("berries", 0)),
@@ -726,15 +790,27 @@ func print_report(report: Dictionary) -> void:
 			_avg(a, "drops"), _avg(a, "repaired"), _avg(a, "pads"), _avg(a, "marks"),
 			_avg(a, "spawned")])
 	print("")
-	print("acceptance")
-	var passive_2_4 := _band(passive, 2, 4)
-	var active_2_4 := _band(active, 2, 4)
-	print("  passive survival nights 2-4: %.1f%% (target: under 40%%)" % passive_2_4)
-	print("  active survival nights 2-4:  %.1f%% (target: over 70%%)" % active_2_4)
+	print("acceptance (v1.5 baseline bands)")
+	var bands := _baseline_bands(active, passive)
+	print("  passive night 1:             %.1f%% (target: 0%%) %s" % [
+		float(bands["passive_1"]), _verdict(absf(float(bands["passive_1"])) <= 0.001)])
+	print("  passive nights 2-4:          %.1f%% (target: under 40%%) %s" % [
+		float(bands["passive_2_4"]), _verdict(float(bands["passive_2_4"]) < 40.0)])
+	print("  active min nights 1-9, 11-12: %.1f%% (target: >= 90%%) %s" % [
+		float(bands["active_early"]), _verdict(float(bands["active_early"]) >= 90.0)])
+	print("  active night 10:             %.1f%% (target: 48-64%%) %s" % [
+		float(bands["active_10"]), _verdict(_in_range(float(bands["active_10"]), 48.0, 64.0))])
+	print("  active night 13:             %.1f%% (target: 36-48%%) %s" % [
+		float(bands["active_13"]), _verdict(_in_range(float(bands["active_13"]), 36.0, 48.0))])
+	print("  active night 14:             %.1f%% (target: 24-44%%) %s" % [
+		float(bands["active_14"]), _verdict(_in_range(float(bands["active_14"]), 24.0, 44.0))])
+	print("  active night 15:             %.1f%% (target: 0-8%%) %s" % [
+		float(bands["active_15"]), _verdict(_in_range(float(bands["active_15"]), 0.0, 8.0))])
 	print("  cycle 2 night 1 active:      %.1f%%" % _pct(active[6]))
 	print("  cycle 1 night 4 active:      %.1f%%" % _pct(active[4]))
 	print("  cycle 1 night 5 active:      %.1f%%" % _pct(active[5]))
 	print(_pad_line(active))
+	print(_rollover_line(active))
 	if report.has("sweep"):
 		_print_sweep(report["sweep"])
 
@@ -742,15 +818,61 @@ func print_report(report: Dictionary) -> void:
 ## Story 009: the pad reading, or a loud harness verdict when no pad was placed.
 ## A plan that stands on no pad builds nothing and would report a clean sweep of
 ## a game nobody played, so that run says so instead of printing the numbers.
+## Active nights must also hold a pad per standing tower; a mismatch means the
+## harness is reading an empty pad or a different world than the one it built.
 func _pad_line(active: Dictionary) -> String:
 	var pad_runs := 0
 	var pads := 0
+	var padless := 0
+	var mismatch := 0
 	for n in range(1, MAX_CYCLES * 5 + 1):
-		pad_runs += int(active[n]["runs"])
-		pads += int(active[n]["pads"])
+		var row: Dictionary = active[n]
+		pad_runs += int(row["runs"])
+		pads += int(row["pads"])
+		padless += int(row.get("padless", 0))
+		mismatch += int(row.get("pad_mismatch", 0))
 	if pad_runs > 0 and pads == 0:
 		return "  HARNESS BUG: no pad was placed in %d runs — the sweep measured nothing" % pad_runs
-	return "  pads placed per run:         %.1f" % (float(pads) / float(maxi(pad_runs, 1)))
+	if padless > 0:
+		return "  HARNESS BUG: %d active night run(s) placed no pad — the sweep measured nothing" % padless
+	if mismatch > 0:
+		return "  HARNESS BUG: pads != towers on %d active night run(s) — slot reads are unsafe" % mismatch
+	return "  pads standing per active night: %.1f" % (float(pads) / float(maxi(pad_runs, 1)))
+
+
+## The v1.5 baseline readings, kept separate from the print so the self-test can
+## feed synthetic nights through the same arithmetic.
+func _baseline_bands(active: Dictionary, passive: Dictionary) -> Dictionary:
+	return {
+		"passive_1": _pct(passive[1]),
+		"passive_2_4": _band(passive, 2, 4),
+		"active_early": _min_pct_over(active, EARLY_BAND_NIGHTS),
+		"active_10": _pct(active[10]),
+		"active_13": _pct(active[13]),
+		"active_14": _pct(active[14]),
+		"active_15": _pct(active[15]),
+	}
+
+
+## Cycle rollovers are the proof that occupied defenses survive the boundary.
+func _rollover_line(active: Dictionary) -> String:
+	var rollovers := 0
+	var matches := 0
+	for n in range(1, MAX_CYCLES * 5 + 1):
+		rollovers += int(active[n].get("rollovers", 0))
+		matches += int(active[n].get("carried_matches", 0))
+	if rollovers == 0:
+		return "  cycle rollover towers:       0 observed"
+	return "  cycle rollover towers:       %d/%d kept (target: all) %s" % [
+		matches, rollovers, _verdict(matches == rollovers)]
+
+
+func _verdict(ok: bool) -> String:
+	return "PASS" if ok else "FAIL"
+
+
+func _in_range(value: float, low: float, high: float) -> bool:
+	return value >= low - 0.001 and value <= high + 0.001
 
 
 ## Story 008: the mark sweep — control, marks-enabled, and one ablation row per
@@ -796,8 +918,8 @@ func _print_sweep(sweep: Dictionary) -> void:
 		SURVIVAL_LIMIT, BOSS_LIMIT])
 	print("per-mark gate (the registered bound, one mark against no marks): %s" % [
 		"PASS" if _rows_passed(sweep["rows"]) else "FAIL"])
-	print("party gate (the same band applied to the whole marks-enabled arm): %s" % [
-		"PASS" if _sweep_passed(sweep["enabled"], sweep["control"]) else "FAIL"])
+	print("party arm (report-only — the whole marks-enabled roster against control): %s" % [
+		_arm_delta_text(sweep["enabled"], sweep["control"])])
 	print("verdict: %s" % ("PASS" if bool(sweep["passed"]) else "FAIL"))
 
 
@@ -833,12 +955,30 @@ func _avg(row: Dictionary, key: String) -> float:
 
 
 func _band(nights: Dictionary, first: int, last: int) -> float:
+	var numbers: Array = []
+	for n in range(first, last + 1):
+		numbers.append(n)
+	return _band_over(nights, numbers)
+
+
+func _band_over(nights: Dictionary, numbers: Array) -> float:
 	var runs := 0
 	var survived := 0
-	for n in range(first, last + 1):
-		var row: Dictionary = nights[n]
+	for n in numbers:
+		var row: Dictionary = nights[int(n)]
 		runs += int(row["runs"])
 		survived += int(row["survived"])
 	if runs == 0:
 		return 0.0
 	return float(survived) / float(runs) * 100.0
+
+
+## Worst single night in `numbers`. A night with no runs reads as 0%, so an arm
+## that never reached one of the early nights fails the floor.
+func _min_pct_over(nights: Dictionary, numbers: Array) -> float:
+	var worst := INF
+	for n in numbers:
+		worst = minf(worst, _pct(nights[int(n)]))
+	if worst == INF:
+		return 0.0
+	return worst

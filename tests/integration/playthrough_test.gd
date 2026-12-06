@@ -27,6 +27,7 @@ static func run(check: Callable) -> void:
 	game.world.tent.hp = 5000.0
 
 	var seen := {}
+	var dawn_towers: Array = []
 	for night in range(1, 6):
 		game.rowan_order = ORDERS[night - 1]
 		game.rowan_last_order = ""
@@ -57,6 +58,8 @@ static func run(check: Callable) -> void:
 			break
 
 		game.phaseTime = 0.0
+		if night == 5:
+			dawn_towers = Towers.snapshot(game)
 		game.finish_dawn()
 		if night < 5:
 			game.world.tent.hp = game.world.tent.maxHp
@@ -68,6 +71,19 @@ static func run(check: Callable) -> void:
 	check.call(game.phase == "day", "playthrough: night 5 opens the next cycle")
 	check.call(game.cycle == 2 and game.day == 1, "playthrough: the next cycle starts at day 1")
 	check.call(not game.checkpoint.is_empty(), "playthrough: the cycle start is checkpointed")
+	check.call(Towers.snapshot(game) == dawn_towers,
+		"playthrough: every standing tower survives the rollover exactly")
+	check.call(game.world.pads.size() == dawn_towers.size(),
+		"playthrough: the rollover does not add or drop occupied pads")
+	for row in dawn_towers:
+		var at := Vector2(float(row["x"]), float(row["y"]))
+		var pad = _pad_at(game, at)
+		check.call(pad != null and pad.tower != null
+			and pad.tower.type == String(row["type"])
+			and pad.tower.level == int(row["level"]),
+			"playthrough: the defense at (%.1f, %.1f) survives" % [at.x, at.y])
+	check.call((game.checkpoint.get("towers", []) as Array) == dawn_towers,
+		"playthrough: the cycle checkpoint snapshots the carried towers")
 	sim.free()
 	SaveGame.suspended = was_suspended
 
@@ -87,3 +103,10 @@ static func _build(game: Game) -> void:
 		while pad.tower != null and pad.tower.level < 3:
 			if not Towers.upgrade(game, pad):
 				break
+
+
+static func _pad_at(game: Game, at: Vector2):
+	for pad in game.world.pads:
+		if is_equal_approx(pad.x, at.x) and is_equal_approx(pad.y, at.y):
+			return pad
+	return null

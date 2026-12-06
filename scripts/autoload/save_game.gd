@@ -6,9 +6,10 @@ const RUN_PATH := "user://emberfang_run.json"
 ## v3 added the cycle model: cycle, total nights, build slots, the cycle-start
 ## checkpoint and Rowan's working state. v4 adds the Fang Mark build and the
 ## dawn draft. v5 replaces pad indices with tower coordinates and adds the
-## merchant's daily offers and Rowan's walk target. Every older save is migrated
-## on load, one version at a time.
-const VERSION := 5
+## merchant's daily offers and Rowan's walk target. v6 gives towers one canonical
+## persistent row (including maxHp) shared with checkpoints. Every older save is
+## migrated on load, one version at a time.
+const VERSION := 6
 
 var best: int = 0
 ## First-run tutorial finished or skipped. Keyed off `best` for older saves.
@@ -60,14 +61,7 @@ func save_run(game) -> bool:
 		return false
 	if not (game.phase in ["day", "dawn"]):
 		return false
-	var towers: Array = []
-	for pad in game.world.pads:
-		var tower = pad.tower
-		if tower != null:
-			towers.append({
-				"x": pad.x, "y": pad.y, "type": tower.type, "level": tower.level,
-				"hp": tower.hp, "spent": tower.spent, "broken": tower.broken,
-			})
+	var towers: Array = Towers.snapshot(game)
 	var data := {
 		"version": VERSION,
 		"cycle": game.cycle,
@@ -160,6 +154,10 @@ func _migrate(data: Dictionary, version: int) -> Dictionary:
 		version = 4
 	if version == 4:
 		data = _migrate_v4(data)
+		version = 5
+	if version == 5:
+		data = _migrate_v5(data)
+		version = 6
 	return data
 
 
@@ -229,6 +227,132 @@ func _migrate_v4(data: Dictionary) -> Dictionary:
 		rowan["target_node"] = -1
 	data["rowan"] = rowan
 	return data
+
+
+## v6 adds maxHp to the canonical tower row and teaches the checkpoint to carry
+## its own defense snapshot. Old checkpoints never stored defenses, so a missing
+## key becomes an empty snapshot. It is deliberately not inferred from the
+## top-level towers: the checkpoint describes a different moment in the run.
+func _migrate_v5(data: Dictionary) -> Dictionary:
+	data["version"] = 6
+	var towers: Array = []
+	var raw_towers = data.get("towers", [])
+	if typeof(raw_towers) == TYPE_ARRAY:
+		for entry in raw_towers:
+			if typeof(entry) != TYPE_DICTIONARY:
+				push_warning("save v6: dropping a tower row that is not an object")
+				continue
+			var row := _canonical_v6_tower_row(entry as Dictionary)
+			if row.is_empty():
+				continue
+			towers.append(row)
+	data["towers"] = towers
+
+	var checkpoint: Dictionary = {}
+	var raw_checkpoint = data.get("checkpoint", {})
+	if typeof(raw_checkpoint) == TYPE_DICTIONARY:
+		checkpoint = raw_checkpoint
+	# An empty checkpoint means "no rewind exists"; keep it empty. A real
+	# pre-v1.7 checkpoint had no defenses, so its snapshot is explicitly empty.
+	if not checkpoint.is_empty() and not checkpoint.has("towers"):
+		checkpoint["towers"] = []
+	data["checkpoint"] = checkpoint
+	return data
+
+
+## Convert one pre-v6 tower row into the eight-key persistent shape. Invalid
+## positions drop the row, matching the v4 migration's handling of bad anchors.
+func _canonical_v6_tower_row(source: Dictionary) -> Dictionary:
+	var x := 0.0
+	var y := 0.0
+	if source.has("x") and source.has("y"):
+		if not _is_number(source["x"]) or not _is_number(source["y"]):
+			return {}
+		x = float(source["x"])
+		y = float(source["y"])
+		if not is_finite(x) or not is_finite(y):
+			return {}
+	elif source.has("pad"):
+		if not _is_number(source["pad"]):
+			return {}
+		var pad_value := float(source["pad"])
+		if not is_finite(pad_value) or pad_value != floor(pad_value):
+			return {}
+		var pad_index := int(pad_value)
+		if pad_index < 0 or pad_index >= WorldLayout.PADS.size():
+			return {}
+		var anchor: Vector2 = WorldLayout.PADS[pad_index]
+		x = anchor.x
+		y = anchor.y
+	else:
+		return {}
+
+	var type := String(source.get("type", ""))
+	var level := 1
+	var raw_level = source.get("level", 1)
+	if _is_number(raw_level):
+		var level_value := float(raw_level)
+		if is_finite(level_value) and level_value >= 1.0 and level_value == floor(level_value):
+			level = int(level_value)
+
+	var max_hp := _tower_hp_for(type, level)
+	if source.has("maxHp") and _is_number(source["maxHp"]):
+		var saved_max := float(source["maxHp"])
+		if is_finite(saved_max) and saved_max > 0.0:
+			max_hp = saved_max
+
+	var broken := false
+	if typeof(source.get("broken", false)) == TYPE_BOOL:
+		broken = bool(source["broken"])
+
+	var hp := 0.0 if broken else max_hp
+	if source.has("hp") and _is_number(source["hp"]):
+		var saved_hp := float(source["hp"])
+		if is_finite(saved_hp) and saved_hp >= 0.0:
+			hp = saved_hp
+
+	var spent: Dictionary = {}
+	var raw_spent = source.get("spent", {})
+	if typeof(raw_spent) == TYPE_DICTIONARY:
+		for key in (raw_spent as Dictionary).keys():
+			if not _is_text(key):
+				continue
+			var value = (raw_spent as Dictionary)[key]
+			if not _is_number(value):
+				continue
+			var amount := float(value)
+			if is_finite(amount) and amount >= 0.0:
+				spent[String(key)] = int(amount)
+
+	return {
+		"x": x,
+		"y": y,
+		"type": type,
+		"level": level,
+		"hp": hp,
+		"maxHp": max_hp,
+		"broken": broken,
+		"spent": spent,
+	}
+
+
+func _tower_hp_for(type: String, level: int) -> float:
+	if not TowerData.DEFS.has(type):
+		return 0.0
+	var levels: Array = TowerData.DEFS[type]["levels"]
+	if level < 1 or level > levels.size():
+		return 0.0
+	return float((levels[level - 1] as Dictionary).get("hp", 0.0))
+
+
+func _is_number(value) -> bool:
+	var kind := typeof(value)
+	return kind == TYPE_INT or kind == TYPE_FLOAT
+
+
+func _is_text(value) -> bool:
+	var kind := typeof(value)
+	return kind == TYPE_STRING or kind == TYPE_STRING_NAME
 
 
 
