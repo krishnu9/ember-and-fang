@@ -1,22 +1,21 @@
 ---
 status: scoped
-source: scripts/core; v1.1–v1.5 complete on origin/main at 40521f4; v1.6 visual pass scoped 2026-11-10
-date: 2026-11-10
-commit: 40521f4
-milestone: v1.6 (visual pass)
+source: scripts/core; v1.1–v1.6 complete on origin/main at adf42ed; v1.7 retune in progress
+date: 2026-12-06
+commit: adf42ed
+milestone: v1.7
 ---
 
 # Game Brief: Ember & Fang
 
-> **v1.6 scope added 2026-11-10 from the art-direction brainstorm.** v1.1 (the
-> five-night campaign), v1.2 (cycles), v1.3 (Fang Marks), v1.4 (merchant and
-> free slots) and v1.5 (refinement) are complete on `origin/main` at `40521f4`.
-> v1.6 is a visual pass: native 2× props and ground, plus light and atmosphere.
-> No new content. The sections below describe the current milestone plus the
-> shipped history.
-> Actor and tower art comes from the committed Aseprite set in
-> `assets/sprites`; the world background and props are still generated in code
-> and are the target of v1.6.
+> **v1.7 scope added 2026-12-06.** v1.1 (the five-night campaign), v1.2
+> (cycles), v1.3 (Fang Marks), v1.4 (merchant and free slots), v1.5
+> (refinement) and v1.6 (visual pass) are complete on `origin/main` at
+> `adf42ed`. v1.7 carries occupied defenses across a cycle and targets a
+> data-only retune of the late curve under that persistence. No new content.
+> The sections below describe the current milestone plus the shipped history.
+> Actor, tower, prop and ground art comes from the committed Aseprite set in
+> `assets/sprites`; generated runtime art remains the fallback.
 
 **One-sentence pitch:** A small dog knight guards his sleeping human's camp by
 night, while the human works it by day, against escalating spider waves.
@@ -34,10 +33,11 @@ becomes.
 - **Dawn** — collect salvage, nodes regrow, the next night starts harder.
   Upgrading is a choice made at the merchant, never a modal.
 - **Cycle** — night 5 ends a five-night cycle. The camp keeps its dog upgrades,
-  build slots and tent/fire tiers; towers are salvaged at half price, resources
-  reset to the starting stock plus a capped dawn cache, and the next cycle
-  starts at night 1 with heavier enemies. Marks reset at the rollover; the
-  Widow's signature is the only mark that carries.
+  build slots, tent/fire tiers and every occupied tower exactly as built.
+  Empty pad scaffolding and per-frame timers clear; nothing is auto-salvaged.
+  Resources reset to the starting stock plus a capped dawn cache, and the next
+  cycle starts at night 1 with heavier enemies. Marks reset at the rollover;
+  the Widow's signature is the only mark that carries.
 
 ## Player goal & fail state
 - **Goal:** survive as many cycles as possible. Each cycle is harder.
@@ -200,7 +200,7 @@ re-checks it, but no price change is planned unless the sweep finds one.
 Evidence: the v1.5 balance sweep and a manual playthrough of the changed
 nights, in `production/qa/balance-v1.5.md`.
 
-## MVP — v1.6 scope (visual pass, next)
+## MVP — v1.6 scope (visual pass, complete)
 
 Seven items close the gap the 2× resolution pass left open: the cast and towers
 are native 2× Aseprite, but the world, props and lighting are still procedural
@@ -231,6 +231,31 @@ and upscaled. No new content.
    firelight flicker; a screenshot matrix of dawn/day/dusk/night and every
    prop/tier in `production/qa/evidence/`, plus the full suite green.
 
+## MVP — v1.7 scope (in progress)
+
+No new content. Two design changes: occupied defenses persist across a cycle,
+and the late curve is targeted for a data-only retune under that stronger camp.
+
+1. **Cycle persistence** — every occupied tower and its level carries into the
+   next cycle exactly as built; empty pad scaffolding and per-frame timers are
+   cleared and nothing is auto-salvaged. Save schema v6 and the cycle
+   checkpoint round-trip the occupied pads by coordinate, including exact HP,
+   max HP, broken state and historical spend. (Implemented in the working tree;
+   covered by the cycle/save tests.)
+2. **Late-curve retune** — an approved deterministic search over
+   `enemy.hp_per_cycle`, `enemy.dmg_per_cycle` and a single `cycle_add` group
+   (only one group may change). Every candidate is measured at 25 seeds × 3
+   cycles against the v1.5 bands. The search is bracketed but **not accepted**:
+   no allowed candidate puts cycle-3 night 3 into 36–48% while keeping cycle-3
+   night 4 in 24–44%. Balance data therefore stays at the mechanics baseline
+   (`hp_per_cycle 1.60`, `dmg_per_cycle 1.15`, all `cycle_add` unchanged)
+   pending a design decision. Evidence: `production/qa/balance-v1.7.md`.
+3. **Data-driven scaling test** — `tests/unit/difficulty_scaling_test.gd`
+   reads every night/cycle multiplier from `data/difficulty.json` instead of
+   restating 1.16 / 1.60 / 1.15, and checks compounded cycle 3.
+4. **Final evidence** — full suite plus a 25-seed final sweep with 10 ablation
+   seeds, recorded in `production/qa/balance-v1.7.md`.
+
 ## Out of scope
 - No between-*session* meta-progression: cycles continue one run, they do not
   unlock anything for a fresh save.
@@ -250,6 +275,14 @@ and upscaled. No new content.
 - At most one mark purchase per day; a replayed day does not grant a second.
 - No achievements.
 
+v1.7 retune:
+- No lever outside the approved grid: no per-night HP or damage, spawn spacing,
+  speed, Widow, tower/enemy base stats, drops, merchant, marks, economy or
+  manual-salvage changes. `cycle_add` may move only for spitter, splitter or
+  armored, and only one group may change.
+- The retune itself adds no save-schema change. Cycle persistence advances the
+  save schema to v6 and adds the defense snapshot to the cycle checkpoint.
+
 v1.6 visual pass:
 - No gameplay, balance, wave, mark, merchant, save-schema or content changes —
   the pass changes only what the player sees.
@@ -266,7 +299,16 @@ v1.6 visual pass:
 
 ## Build order
 
-v1.6 (next, visual pass), riskiest first:
+v1.7 (in progress), riskiest first:
+
+1. Cycle persistence and checkpoint/save round-trip *(occupied pads by
+   coordinate; save schema v6)*
+2. Late-curve search *(`difficulty`/`waves` data, 25 seeds × 3 cycles)* —
+   **blocked on the night-13 band; no approved candidate accepted**
+3. Data-driven scaling test and cycle totals *(test-only)*
+4. Full suite, final sweep and `production/qa/balance-v1.7.md`
+
+v1.6 (complete, visual pass), riskiest first:
 
 1. Night grading and ambient-lift spike *(`light_view`, grade shader, tests;
    smallest diff, proves readability)*

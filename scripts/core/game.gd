@@ -290,7 +290,8 @@ func dawn_cache() -> Dictionary:
 	var cap := int(eco.get("dawn_cache_cap", 6))
 	var cache := {}
 	for kind in ["wood", "stone", "berries", "herbs"]:
-		cache[kind] = mini(cap, int(floor(float(resources.get(kind, 0)) * ratio)))
+		var amount := int(floor(float(resources.get(kind, 0)) * ratio))
+		cache[kind] = clampi(amount, 0, maxi(0, cap))
 	return cache
 
 
@@ -1274,23 +1275,16 @@ func finish_dawn() -> void:
 
 
 ## Close out a cycle and open the next. What carries over is deliberate: the
-## camp's own upgrades and the earned build slots survive; defenses, materials
-## and the day counter start again, with a quarter of the leftover stock.
+## camp's own upgrades, the earned build slots and the standing defenses survive;
+## materials reset to the starting stock plus a quarter of the leftover pile.
 func _begin_new_cycle() -> void:
 	cycle += 1
 	cycle_pending = false
 	victoryPending = false
 
-	# Dismantle the defenses at half value; everything banked now is subject to
-	# the same dawn cache as the rest of the stock. Pads are placed freely in
-	# v1.4, so the next cycle starts with no pads at all.
-	for pad in world.pads:
-		if pad.tower == null:
-			continue
-		for key in pad.tower.spent.keys():
-			var refund := int(floor(float(pad.tower.spent[key]) * 0.5))
-			resources[key] = int(resources.get(key, 0)) + refund
-	world.pads.clear()
+	# Defenses persist into the next cycle exactly as built. Only empty pad
+	# scaffolding and per-frame timers are cleared; nothing is auto-salvaged.
+	Towers.retain_cycle_defenses(self)
 	var cache := dawn_cache()
 	resources = _starting_resources()
 	for key in cache.keys():
@@ -1379,6 +1373,7 @@ func capture_checkpoint() -> void:
 		"dog": {"x": dog.x, "y": dog.y, "hp": dog.effective_max_hp(self)},
 		"tent_hp": world.tent.hp,
 		"tent_max_hp": world.tent.maxHp,
+		"towers": Towers.snapshot(self),
 	}
 
 
@@ -1388,6 +1383,12 @@ func restore_checkpoint() -> bool:
 	if checkpoint.is_empty() or _restoring_checkpoint:
 		return false
 	_restoring_checkpoint = true
+	# The defenses are part of the rewind's authority. Validate and apply them
+	# before any other state is touched: a malformed snapshot fails closed, and a
+	# checkpoint written before v1.7 (no `towers` key) restores an empty set.
+	if not Towers.restore_snapshot(self, checkpoint.get("towers", [])):
+		_restoring_checkpoint = false
+		return false
 	PlayLog.event("rewind_start", {"from_night": day, "from_cycle": cycle,
 		"to_day": int(checkpoint.get("day", 1)), "to_cycle": int(checkpoint.get("cycle", cycle))})
 
@@ -1416,11 +1417,8 @@ func restore_checkpoint() -> bool:
 	widow_claimed_cycle = int(checkpoint.get("widow_claimed_cycle", widow_claimed_cycle))
 	world.tent.maxHp = float(checkpoint.get("tent_max_hp", world.tent.maxHp))
 	world.tent.hp = float(checkpoint.get("tent_hp", world.tent.maxHp))
-	# Free placement means there are no pad slots to empty: the rewound dawn had
-	# no defenses, so every pad goes. The merchant's cached offers go with the
-	# replayed day, but `merchant_purchased_days` stays so the day cannot be
-	# bought twice.
-	world.pads.clear()
+	# The merchant's cached offers go with the replayed day, but
+	# `merchant_purchased_days` stays so the day cannot be bought twice.
 	merchant_offers = []
 	merchant_offers_day = 0
 	merchant_offers_cycle = 0
@@ -1478,6 +1476,12 @@ func try_resume() -> bool:
 
 func restore_run(data: Dictionary) -> bool:
 	if data.is_empty():
+		return false
+	# Validate the saved defenses before any live state is replaced. The same row
+	# shape is used by checkpoints, so a malformed save cannot half-load.
+	var tower_rows = data.get("towers", [])
+	if not Towers.validate(tower_rows):
+		push_error("save: the tower snapshot is malformed")
 		return false
 	dayLength = float(GameData.economy().get("day_length", dayLength))
 	cycle = int(data.get("cycle", 1))
@@ -1547,28 +1551,9 @@ func restore_run(data: Dictionary) -> bool:
 	world.tent.maxHp = float(data.get("tent_max_hp",
 		WorldLayout.TENT_MAX_HP + 40.0 * int(upgrades.get("tent", 0))))
 	world.tent.hp = minf(world.tent.maxHp, float(data.get("tent_hp", world.tent.maxHp)))
-	# v5 stores towers by coordinate, so each tower brings its own pad back.
-	for t in data.get("towers", []):
-		var pad: GameWorld.Pad
-		if t.has("x") and t.has("y"):
-			pad = GameWorld.Pad.new(float(t["x"]), float(t["y"]))
-		elif t.has("pad") and int(t["pad"]) >= 0 and int(t["pad"]) < WorldLayout.PADS.size():
-			var anchor: Vector2 = WorldLayout.PADS[int(t["pad"])]
-			pad = GameWorld.Pad.new(anchor.x, anchor.y)
-		else:
-			push_error("save: tower %s has neither coordinates nor a valid pad" % [t.get("type", "?")])
-			return false
-		var tower := Tower.new(String(t["type"]), pad)
-		tower.level = int(t.get("level", 1))
-		var stats: Dictionary = TowerData.DEFS[tower.type]["levels"][tower.level - 1]
-		tower.maxHp = stats["hp"]
-		tower.hp = float(t.get("hp", tower.maxHp))
-		tower.spent = t.get("spent", {}).duplicate()
-		tower.broken = bool(t.get("broken", false))
-		if tower.broken:
-			tower.hp = 0.0
-		pad.tower = tower
-		world.pads.append(pad)
+	# Each saved tower brings a fresh pad back, using the canonical row restore.
+	if not Towers.restore_snapshot(self, tower_rows):
+		return false
 	day = int(data.get("day", 1))
 	phase = "day"
 	phaseTime = dayLength

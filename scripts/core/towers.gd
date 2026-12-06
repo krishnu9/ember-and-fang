@@ -20,6 +20,204 @@ static func create(game, type: String, pad) -> Tower:
 	return tower
 
 
+## The one persistent row shape shared by saves, checkpoints and cycle rollover:
+## x, y, type, level, hp, maxHp, broken and a deep-copied spent dictionary.
+## Empty pads are runtime scaffolding, not defenses, so they are never emitted.
+static func snapshot(game) -> Array:
+	var rows: Array = []
+	if game == null or game.world == null:
+		return rows
+	for pad in game.world.pads:
+		var tower: Tower = pad.tower
+		if tower == null:
+			continue
+		rows.append({
+			"x": pad.x,
+			"y": pad.y,
+			"type": tower.type,
+			"level": tower.level,
+			"hp": tower.hp,
+			"maxHp": tower.maxHp,
+			"broken": tower.broken,
+			"spent": tower.spent.duplicate(true),
+		})
+	return rows
+
+
+## True when every row can be restored; this never touches the game state.
+static func validate(rows) -> bool:
+	return bool(_stage_rows(rows).get("ok", false))
+
+
+## Replace every current defense with the supplied snapshot. Every row is
+## validated and every replacement object is built before the live pad list is
+## touched, so a malformed or duplicate row cannot leave a partial restore.
+static func restore_snapshot(game, rows) -> bool:
+	if game == null or game.world == null:
+		return false
+	var staged := _stage_rows(rows)
+	if not bool(staged.get("ok", false)):
+		return false
+	var pads: Array = staged["pads"]
+	game.world.pads.clear()
+	for pad in pads:
+		game.world.pads.append(pad)
+	return true
+
+## Keep occupied pads and their towers exactly as they are across a cycle
+## boundary. Empty pads are dropped and every surviving tower has only its
+## per-frame timers reset; materials are settled by the caller's cache rules.
+static func retain_cycle_defenses(game) -> bool:
+	if game == null or game.world == null:
+		return false
+	var kept: Array = []
+	for pad in game.world.pads:
+		var tower: Tower = pad.tower
+		if tower == null:
+			continue
+		tower.reset_transients()
+		kept.append(pad)
+	game.world.pads.clear()
+	for pad in kept:
+		game.world.pads.append(pad)
+	return true
+
+
+## Stage every row as a fresh Pad/Tower pair. The dictionary result is either
+## `{ok: true, pads: [...]}` or `{ok: false}`; no live state is mutated.
+static func _stage_rows(rows) -> Dictionary:
+	if typeof(rows) != TYPE_ARRAY:
+		return {"ok": false}
+	var pads: Array = []
+	for entry in rows:
+		if typeof(entry) != TYPE_DICTIONARY:
+			return {"ok": false}
+		var parsed := _stage_row(entry as Dictionary)
+		if not bool(parsed.get("ok", false)):
+			return {"ok": false}
+		var pad: GameWorld.Pad = parsed["pad"]
+		for other_entry in pads:
+			var other: GameWorld.Pad = other_entry
+			if is_equal_approx(other.x, pad.x) and is_equal_approx(other.y, pad.y):
+				return {"ok": false}
+		pads.append(pad)
+	return {"ok": true, "pads": pads}
+
+
+static func _stage_row(row: Dictionary) -> Dictionary:
+	var x := 0.0
+	var y := 0.0
+	var has_x := row.has("x")
+	var has_y := row.has("y")
+	if has_x and has_y:
+		if not _is_number(row["x"]) or not _is_number(row["y"]):
+			return {"ok": false}
+		x = float(row["x"])
+		y = float(row["y"])
+		if not is_finite(x) or not is_finite(y):
+			return {"ok": false}
+	elif not has_x and not has_y and row.has("pad"):
+		# Legacy saves addressed fixed anchors by index. Resolve that index to
+		# the same coordinate pair a v5 save would have stored.
+		if not _is_number(row["pad"]):
+			return {"ok": false}
+		var index_value := float(row["pad"])
+		if not is_finite(index_value) or index_value != floor(index_value):
+			return {"ok": false}
+		var pad_index := int(index_value)
+		if pad_index < 0 or pad_index >= WorldLayout.PADS.size():
+			return {"ok": false}
+		var anchor: Vector2 = WorldLayout.PADS[pad_index]
+		x = anchor.x
+		y = anchor.y
+	else:
+		return {"ok": false}
+
+	if not row.has("type") or not _is_text(row["type"]):
+		return {"ok": false}
+	var type := String(row["type"])
+	if not TowerData.DEFS.has(type):
+		return {"ok": false}
+
+	if not row.has("level") or not _is_number(row["level"]):
+		return {"ok": false}
+	var level_value := float(row["level"])
+	if not is_finite(level_value) or level_value != floor(level_value):
+		return {"ok": false}
+	var level := int(level_value)
+	var levels: Array = TowerData.DEFS[type]["levels"]
+	if level < 1 or level > levels.size():
+		return {"ok": false}
+	var stats: Dictionary = levels[level - 1]
+
+	var max_hp := float(stats["hp"])
+	if row.has("maxHp"):
+		if not _is_number(row["maxHp"]):
+			return {"ok": false}
+		max_hp = float(row["maxHp"])
+		if not is_finite(max_hp) or max_hp <= 0.0:
+			return {"ok": false}
+
+	var broken := false
+	if row.has("broken"):
+		if typeof(row["broken"]) != TYPE_BOOL:
+			return {"ok": false}
+		broken = bool(row["broken"])
+
+	var hp := 0.0 if broken else max_hp
+	if row.has("hp"):
+		if not _is_number(row["hp"]):
+			return {"ok": false}
+		hp = float(row["hp"])
+		if not is_finite(hp) or hp < 0.0:
+			return {"ok": false}
+	if hp > max_hp:
+		return {"ok": false}
+	# A broken defense always rests at zero HP; a nonzero value in the row cannot
+	# leak back into a repaired-looking broken tower.
+	if broken:
+		hp = 0.0
+
+	var spent: Dictionary = {}
+	if row.has("spent"):
+		if typeof(row["spent"]) != TYPE_DICTIONARY:
+			return {"ok": false}
+		for key in (row["spent"] as Dictionary).keys():
+			if not _is_text(key):
+				return {"ok": false}
+			var key_text := String(key)
+			if key_text.is_empty():
+				return {"ok": false}
+			var value = (row["spent"] as Dictionary)[key]
+			if not _is_number(value):
+				return {"ok": false}
+			var amount := float(value)
+			if not is_finite(amount) or amount < 0.0:
+				return {"ok": false}
+			spent[key_text] = int(amount)
+
+	var pad := GameWorld.Pad.new(x, y)
+	var tower := Tower.new(type, pad)
+	tower.level = level
+	tower.maxHp = max_hp
+	tower.hp = hp
+	tower.spent = spent
+	tower.broken = broken
+	tower.reset_transients()
+	pad.tower = tower
+	return {"ok": true, "pad": pad}
+
+
+static func _is_number(value) -> bool:
+	var kind := typeof(value)
+	return kind == TYPE_INT or kind == TYPE_FLOAT
+
+
+static func _is_text(value) -> bool:
+	var kind := typeof(value)
+	return kind == TYPE_STRING or kind == TYPE_STRING_NAME
+
+
 static func upgrade(game, pad) -> bool:
 	var tower: Tower = pad.tower
 	if tower == null:
