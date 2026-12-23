@@ -51,6 +51,7 @@ func _ready() -> void:
 	_test_merchant_detail()
 	_test_battle_drops()
 	_test_placement()
+	_test_visual_pass()
 	_test_tutorial()
 	_test_menus()
 	_test_combat()
@@ -326,6 +327,11 @@ func _test_playthrough() -> void:
 func _test_feedback_fixes() -> void:
 	print("- playtest fixes")
 	load("res://tests/unit/feedback_fixes_test.gd").run(check)
+
+
+func _test_visual_pass() -> void:
+	print("- visual pass")
+	load("res://tests/unit/visual_pass_test.gd").run(check)
 
 
 func _test_placement() -> void:

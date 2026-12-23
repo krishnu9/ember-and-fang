@@ -6,6 +6,8 @@ static var _next_uid: int = 1
 
 var uid: int
 var type: String
+## `Game.time` when it appeared; the Widow's entrance is timed from this.
+var bornAt: float = 0.0
 var x: float
 var y: float
 var r: float
@@ -66,6 +68,7 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 	uid = _next_uid
 	_next_uid += 1
 	type = p_type
+	bornAt = game.time
 	laneIndex = p_lane_index
 	var lane: Array = game.world.lanes[p_lane_index] if p_lane_index < game.world.lanes.size() else game.world.lanes[0]
 	var start: Vector2 = lane[0]

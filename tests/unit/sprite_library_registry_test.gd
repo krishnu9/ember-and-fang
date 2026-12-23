@@ -15,6 +15,9 @@ const EXPECTED_ANCHORS := {
 	"splitter": Vector2i(12, 20),
 	"boss": Vector2i(24, 40),
 	"rabbit": Vector2i(9, 16),
+	"tree": Vector2i(56, 110),
+	"bush": Vector2i(28, 38),
+	"rock": Vector2i(24, 28),
 }
 
 
