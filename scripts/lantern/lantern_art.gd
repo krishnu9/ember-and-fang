@@ -14,6 +14,17 @@ const BRAZIER_RIM: Array[int] = [68, 64, 62]
 const SHOT_FRAME := 0.09
 ## Between the eyes of each owl, by level, from the foot.
 const OWL_EYES := [[Vector2(2, -69)], [Vector2(-15, -61), Vector2(16, -75)], [Vector2(-19, -59), Vector2(1, -81), Vector2(22, -67)]]
+## What each kind shows in the dark: squares of light, measured from its face.
+## They differ in shape and number, so a spider can be told apart before it is lit.
+const EYES := {
+	"crawler": [Rect2(-4, -1, 3, 3), Rect2(2, -1, 3, 3)],
+	"runner": [Rect2(-8, 0, 5, 2), Rect2(3, 0, 5, 2)],
+	"armored": [Rect2(-6, 0, 12, 3)],
+	"weaver": [Rect2(-1, -5, 3, 3), Rect2(-5, 1, 3, 3), Rect2(3, 1, 3, 3)],
+	"spitter": [Rect2(-1, -3, 6, 6), Rect2(-6, 0, 2, 2)],
+	"snuffer": [Rect2(-4, -3, 3, 3), Rect2(2, -3, 3, 3), Rect2(-3, 2, 2, 2), Rect2(2, 2, 2, 2)],
+	"boss": [Rect2(-7, -4, 5, 5), Rect2(2, -5, 6, 6), Rect2(-3, 3, 3, 3), Rect2(4, 3, 4, 4)],
+}
 ## A spitter is half way up until this many seconds of its wind-up are left.
 const REAR_UP := 0.65
 

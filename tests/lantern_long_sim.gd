@@ -1,12 +1,12 @@
 extends Node
-
 ## Plays lantern Long Nights with a simple bot, to tune `long_night` in
 ## `data/lantern.json`. It never writes a save.
 ##
 ##   Godot --headless --path . res://tests/lantern_long_sim.tscn -- <runs> [first seed] [style] [key=value ...]
 ##
-## Styles: careful (pulls Pip back when hurt), plain (the same, without the defenses that unlock), camp (Pip stays home), idle (builds
-## nothing). A key is a path inside `long_night`, such as `curve.tail_rate=0.2`.
+## Styles: careful (pulls Pip back when hurt), plain (the same, without the defenses
+## that unlock), camp (Pip stays home), idle (builds nothing). A key is a path inside
+## `long_night`, such as `curve.tail_rate=0.2`.
 
 const FRONT := [4, 6, 5, 7, 9, 10, 3, 1, 2, 0, 8]
 const MIX := ["arrow", "lantern", "brazier", "arrow", "bramble"]

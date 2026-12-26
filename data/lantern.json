@@ -17,7 +17,7 @@
     "armored": {"name": "CARAPACE", "hp": 78, "speed": 30, "dmg": 7, "armor": 3, "embers": 10, "hearts": 2},
     "weaver": {"name": "WEAVER", "hp": 42, "speed": 38, "dmg": 4, "armor": 0, "embers": 8, "hearts": 1, "web_range": 165, "web_cd": 6.0},
     "spitter": {"name": "SPITTER", "hp": 46, "speed": 36, "dmg": 4, "armor": 0, "embers": 9, "hearts": 1, "spit_range": 200, "spit_cd": 4.5, "spit_windup": 0.9, "spit_time": 0.75, "spit_dmg": 16, "spit_splash": 34},
-    "snuffer": {"name": "SNUFFER", "hp": 110, "speed": 40, "dmg": 4, "armor": 0, "embers": 12, "hearts": 1, "snuff_range": 150, "snuff_speed": 95, "snuff_fade": 1.0, "snuff_time": 12.0, "snuff_cd": 6.0, "snuff_pip": 0.65},
+    "snuffer": {"name": "SNUFFER", "hp": 110, "speed": 40, "dmg": 4, "armor": 0, "embers": 12, "hearts": 1, "snuff_range": 150, "snuff_speed": 95, "snuff_fade": 1.0, "snuff_time": 12.0, "snuff_cd": 6.0},
     "boss": {"name": "THE WIDOW", "hp": 1250, "speed": 20, "dmg": 12, "armor": 2, "embers": 60, "hearts": 10, "web_range": 190, "web_cd": 7.0, "brood": 3, "brood_cd": 9.0, "wounded_speed": 1.4}
   },
   "towers": {
@@ -84,7 +84,7 @@
       [{"lane": 1, "type": "runner", "count": 12, "gap": 0.7}, {"lane": 0, "type": "crawler", "count": 14, "gap": 0.8, "delay": 4}, {"lane": 1, "type": "weaver", "count": 2, "gap": 4, "delay": 10}]
     ],
     [
-      [{"lane": 1, "type": "armored", "count": 5, "gap": 2.2}, {"lane": 1, "type": "snuffer", "count": 2, "gap": 5, "delay": 3}],
+      [{"lane": 1, "type": "snuffer", "count": 1, "gap": 1}, {"lane": 1, "type": "armored", "count": 5, "gap": 2.2, "delay": 9}, {"lane": 1, "type": "snuffer", "count": 1, "gap": 1, "delay": 16}],
       [{"lane": 0, "type": "runner", "count": 14, "gap": 0.6}, {"lane": 1, "type": "runner", "count": 7, "gap": 0.7, "delay": 9}, {"lane": 1, "type": "spitter", "count": 2, "gap": 3, "delay": 6}],
       [{"lane": 0, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 3, "gap": 4, "delay": 3}, {"lane": 1, "type": "crawler", "count": 13, "gap": 0.7, "delay": 6}, {"lane": 1, "type": "snuffer", "count": 3, "gap": 4, "delay": 8}]
     ],

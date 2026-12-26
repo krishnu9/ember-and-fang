@@ -57,13 +57,14 @@ Wave 2 of night 1 comes from the north, so the light has to move. Weavers disabl
   - Catapult: slow stones that take armour off for good, and hit Pip's marked spider lit or not
   - Bell: shakes webs and Snuffers off the towers around it
 - [x] Seven spiders: Crawler, Skitterer, Carapace, Weaver, Spitter, Snuffer, and the Widow
+- [x] In the dark each spider shows its own pattern of red eyes and a faint edge; signs over a post say if it is webbed, being smothered or out
 - [x] Snuffers leave the path to smother lamps; Pip bites or barks them off and relights what they put out
 - [x] Five nights of three waves, previewed at the entrance of each path
 - [x] Embers that Pip fetches, and one of three tricks each dawn
 - [x] Saved runs, retry, title, pause and sound
 - [x] The Long Night: an endless second mode with a camp every five waves, one gift per camp, and waves cleared as the score. Based on `design/gdd/endless-run-rules.md`, without gathering, Rowan's work, Fang Marks or the Splitter
 
-Proposed on 2026-12-26 and waiting for Krishnu's choice, so not Features yet: dawn tricks that change how you play, arrival sounds for each path, and red eyes for every spider.
+Proposed on 2026-12-26 and waiting for Krishnu's choice, so not Features yet: dawn tricks that change how you play, and arrival sounds for each path.
 
 ## Keep
 - Empty until Krishnu says what they love. So far: "sort of liked" the mechanics and the art.

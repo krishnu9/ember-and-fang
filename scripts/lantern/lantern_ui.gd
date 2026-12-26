@@ -104,7 +104,8 @@ func _ring(at: Vector2, r: float, col: Color, w := 2.0) -> void:
 func _world_marks() -> void:
 	# Moonlight on the edges of towers in the dark, so they can still be found.
 	for p in game.posts:
-		if game.dark > 0.0 and not game.is_lit(p.pos):
+		# Not through a snuffer that sits on it.
+		if game.dark > 0.0 and not game.is_lit(p.pos) and (p.out or p.smother == 0.0):
 			LanternArt.stamp(self, LanternArt.rim(LanternArt.tower_frame(p, game.time)), p.pos, LanternArt.TOWER_FOOT, p.left,
 				Color(0.55, 0.68, 0.9, 0.5 * game.dark))
 	# A brazier's flame rises out of its own pool of light, so it is lit again here.
@@ -124,20 +125,22 @@ func _world_marks() -> void:
 		if f.watched:
 			LanternArt.stamp(self, LanternArt.tex(LanternArt.foe_frame(f, game.time)), f.body(), LanternArt.foe_foot(f), f.left, Color(0.8, 0.85, 1.0))
 			_ring(f.pos, 34.0 if f.type == "boss" else 18.0, Palette.C["ember"])
-	# A spider in the dark is only a pair of eyes: seen, but not shootable.
+	# A spider in the dark is only eyes and an edge: seen, but not shootable.
 	for f in game.foes:
-		var face: Vector2 = LanternArt.face(f)
-		if f.left:
-			face.x = -face.x
+		if f.clinging and f.prey != null and f.prey.smother > 0.0:
+			# The light it has caught leaks out below the bell until the lamp dies.
+			var left := 1.0 - f.meal / float(game.data["enemies"][f.type]["snuff_time"])
+			var leak := LanternArt.foe_frame(f, game.time).replace("cling", "leak")
+			LanternArt.stamp(self, LanternArt.tex(leak), f.body(), LanternArt.foe_foot(f), f.left,
+				Color(1, 1, 1, f.prey.smother * (0.25 + 0.65 * left)))
 		if not f.lit and game.dark > 0.4:
-			var at := (f.body() + face).round()
-			var s := 5 if f.type == "boss" else 3
-			var col: Color = Palette.C["gold"] if f.type in ["armored", "boss"] else Palette.C["eye"]
-			draw_rect(Rect2(at + Vector2(-s - 1, -1), Vector2(s, s)), col)
-			draw_rect(Rect2(at + Vector2(2, -1), Vector2(s, s)), col)
+			LanternArt.stamp(self, LanternArt.rim(LanternArt.foe_frame(f, game.time)), f.body(), LanternArt.foe_foot(f), f.left,
+				Color(Palette.C["blue3"], 0.6 * game.dark))
+			_eyes(f)
 		if f.hp < f.max_hp and (f.lit or f == game.marked):
 			var boss := f.type == "boss"
-			_bar(f.body() + Vector2(-32 if boss else -14, -88 if boss else -42), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
+			# Under a spider on a lamp, where it hides neither the bell nor the warning.
+			_bar(f.body() + Vector2(-32 if boss else -14, -88 if boss else (16 if f.clinging else -42)), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
 		if f == game.marked or f == hover_foe:
 			var r := 44.0 if f.type == "boss" else 22.0
 			_corners(f.body() + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
@@ -178,10 +181,12 @@ func _world_marks() -> void:
 				draw_circle(at, 7, Palette.C["orange"])
 				draw_circle(at, 4, Palette.C["ember"])
 	for p in game.posts:
-		if p.web > 0.0 and int(game.time * 3.0) % 2 == 0:
-			_text("!", p.pos.x, p.pos.y - 92, Palette.C["eye"], 3, "center")
-		elif p.smother > 0.0 and int(game.time * 3.0) % 2 == 0:
-			_text("!", p.pos.x, p.pos.y - 118, Palette.C["eye"], 3, "center")
+		if p.web > 0.0:
+			_warning("web", p.pos + Vector2(0, -98 - 8 * p.level), p.web / float(game.data["web_time"]))
+		elif p.out:
+			_warning("out", p.pos + Vector2(0, -80 - LanternGame.perch_of(p).y), 0.0)
+		elif p.smother > 0.0:
+			_warning("bell", p.pos + Vector2(0, -80 - LanternGame.perch_of(p).y), _light_left(p))
 	var pip := game.pip
 	if pip.ko > 0.0:
 		_bar(pip.pos + Vector2(-20, -40), 40, 1.0 - pip.ko / float(game.data["dog"]["ko_time"]), Palette.C["cream"])
@@ -191,6 +196,35 @@ func _world_marks() -> void:
 		var p := game.post_at(hover_spot)
 		if p != null:
 			_reach(p.type, p.pos, p.level)
+
+
+func _eyes(f: LanternGame.Foe) -> void:
+	var at := (f.body() + LanternArt.face(f) * Vector2(-1 if f.left else 1, 1)).round()
+	for e: Rect2 in LanternArt.EYES[f.type]:
+		if f.left:
+			e.position.x = -e.end.x
+		draw_rect(Rect2(at + e.position, e.size), Palette.C["eye"])
+
+
+## How much of the spider's meal is left before it puts the lamp out.
+func _light_left(p: LanternGame.Post) -> float:
+	for f in game.foes:
+		if f.prey == p:
+			return 1.0 - f.meal / float(game.data["enemies"][f.type]["snuff_time"])
+	return 1.0
+
+
+## A sign over a post in trouble. The picture says what is wrong, and the line
+## under it how long that lasts.
+func _warning(kind: String, at: Vector2, left: float) -> void:
+	at.y = maxf(at.y, 58.0) + (2.0 if int(game.time * 3.0) % 2 == 0 else 0.0)
+	var r := Rect2(at.round() - Vector2(12, 12), Vector2(24, 24))
+	draw_rect(r.grow(2), INK)
+	draw_rect(r, Palette.C["cream"])
+	draw_rect(r.grow(-1), INK)
+	draw_texture(LanternArt.tex("sign_" + kind), r.position + Vector2(4, 3))
+	if left > 0.0:
+		draw_rect(Rect2(r.position + Vector2(2, 20), Vector2(roundf(20.0 * clampf(left, 0.0, 1.0)), 2)), Palette.C["cream"])
 
 
 func _reach(type: String, at: Vector2, level: int) -> void:

@@ -93,8 +93,6 @@ class Pip:
 	var bark_cd: float = 0.0
 	var bark_time: float = 0.0
 	var hurt: float = 0.0
-	## A snuffer at his side is drinking from the lantern.
-	var sapped: bool = false
 	var moving: bool = false
 	var left: bool = false
 	var clock: float = 0.0
@@ -422,8 +420,7 @@ func pip_light() -> float:
 	var d: Dictionary = data["dog"]
 	if pip.ko > 0.0:
 		return float(d["ko_light"])
-	var r := float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
-	return r * float(data["enemies"]["snuffer"]["snuff_pip"]) if pip.sapped else r
+	return float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
 
 
 func bark_radius() -> float:
@@ -686,7 +683,6 @@ func bite(f: Foe) -> void:
 
 func _update_foes(dt: float) -> void:
 	var blocked := 0
-	pip.sapped = false
 	for f in foes:
 		var d: Dictionary = data["enemies"][f.type]
 		f.lit = f.watched or is_lit(f.pos)
@@ -726,7 +722,6 @@ func _update_foes(dt: float) -> void:
 		f.fighting = pip.ko <= 0.0 and blocked < 2 and not f.clinging and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
 		if f.fighting:
 			blocked += 1
-			pip.sapped = pip.sapped or d.has("snuff_range")
 			if f.attack <= 0.0:
 				f.attack = 1.0
 				_hurt_pip(float(d["dmg"]))
@@ -824,8 +819,8 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 	if f.prey != null and (not posts.has(f.prey) or f.prey.out):
 		_let_go(f)
 	if f.clinging:
-		f.perch = move_toward(f.perch, _perch(f.prey).y, 130.0 * dt)
-		if f.perch < _perch(f.prey).y:
+		f.perch = move_toward(f.perch, perch_of(f.prey).y, 130.0 * dt)
+		if f.perch < perch_of(f.prey).y:
 			return true
 		var before := f.prey.smother
 		f.prey.smother = minf(1.0, before + dt / float(d["snuff_fade"]))
@@ -841,7 +836,7 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 	if not f.astray:
 		return false
 	# A step in front of the post, so it is drawn over it.
-	var goal := f.prey.pos + Vector2(_perch(f.prey).x, 2) if f.prey != null else _path_pos(f)
+	var goal := f.prey.pos + Vector2(perch_of(f.prey).x, 2) if f.prey != null else _path_pos(f)
 	if absf(goal.x - f.pos.x) > 0.6:
 		f.left = goal.x < f.pos.x
 	f.pos = f.pos.move_toward(goal, step)
@@ -853,7 +848,8 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 	return true
 
 
-func _perch(p: Post) -> Vector2:
+## Where a snuffer sits on a post: to the side, and up.
+static func perch_of(p: Post) -> Vector2:
 	return PERCH[p.type][p.level - 1]
 
 
@@ -1151,7 +1147,6 @@ func _rest() -> void:
 		p.web = 0.0
 		p.smother = 0.0
 		p.out = false
-	pip.sapped = false
 	pip.ko = 0.0
 	pip.hp = pip.max_hp
 	marked = null
