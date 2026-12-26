@@ -7,6 +7,11 @@ const SPIDER_FOOT := {"boss": Vector2(58, 81)}
 const CLING_FOOT := Vector2(28, 52)
 const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
 	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "snuffer": Vector2(7, -11), "boss": Vector2(20, -29)}
+const TOWER_FOOT := Vector2(44, 110)
+## The row of each level's picture where the bowl starts and the flame ends.
+const BRAZIER_RIM: Array[int] = [68, 64, 62]
+## Seconds each of the three pictures after a shot is shown.
+const SHOT_FRAME := 0.09
 ## A spitter is half way up until this many seconds of its wind-up are left.
 const REAR_UP := 0.65
 
@@ -83,3 +88,13 @@ static func foe_frame(f: LanternGame.Foe, t: float) -> String:
 		return "spiders/spitter_spit_%d" % (0 if f.windup > REAR_UP else 1)
 	var rate := {"runner": 16.0, "armored": 6.0, "spitter": 8.0, "boss": 5.0}.get(f.type, 10.0) as float
 	return "spiders/%s_%d" % [f.type, 0 if f.stun > 0.0 else int(t * rate + f.seed) % 4]
+
+
+static func tower_frame(p: LanternGame.Post, t: float) -> String:
+	var name := "towers/%s_%d_" % [p.type, p.level]
+	if p.smother >= 0.5:
+		return name + "cold"
+	if p.since_shot < SHOT_FRAME * 3.0:
+		return name + "shoot_%d" % int(p.since_shot / SHOT_FRAME)
+	# Webbed towers hold still.
+	return name + str(0 if p.web > 0.0 else int(t * (4.0 if p.type in ["bramble", "lantern"] else 8.0) + p.pos.x) % 4)

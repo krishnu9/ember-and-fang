@@ -8,6 +8,7 @@ static func run(check: Callable) -> void:
 	var real := LanternSave.path
 	LanternSave.path = TMP
 	_test_light_gates_towers(check)
+	_test_tower_pictures(check)
 	_test_orders(check)
 	_test_webs(check)
 	_test_spit(check)
@@ -48,6 +49,33 @@ static func _test_light_gates_towers(check: Callable) -> void:
 	g.build(0, "lantern")
 	_step(g, 3.0)
 	check.call(f.lit and f.hp < f.max_hp, "a lamp post lets the arrow tower shoot it")
+
+
+static func _test_tower_pictures(check: Callable) -> void:
+	var g := _quiet_night()
+	for type in g.data["towers"]:
+		var p := LanternGame.Post.new()
+		p.type = type
+		var gives_light: bool = g.data["towers"][type].has("light")
+		var shoots: bool = g.data["towers"][type].has("rate")
+		for level in [1, 2, 3]:
+			p.level = level
+			var names := {}
+			for i in 4:
+				names[LanternArt.tower_frame(p, i * 0.26)] = true
+				names[LanternArt.tower_frame(p, i * 0.13)] = true
+			if shoots:
+				for i in 3:
+					p.since_shot = LanternArt.SHOT_FRAME * (i + 0.5)
+					names[LanternArt.tower_frame(p, 0.0)] = true
+				p.since_shot = 9.0
+			if gives_light:
+				p.smother = 1.0
+				check.call(LanternArt.tower_frame(p, 0.0).ends_with("cold"), "a smothered %s looks cold" % type)
+				names[LanternArt.tower_frame(p, 0.0)] = true
+				p.smother = 0.0
+			for name in names:
+				check.call(ResourceLoader.exists(LanternArt.DIR + name + ".png"), "picture exists: " + name)
 
 
 static func _test_orders(check: Callable) -> void:

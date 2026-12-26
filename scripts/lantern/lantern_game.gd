@@ -5,6 +5,9 @@ extends RefCounted
 
 ## Where a snuffer sits on a post that gives light: across from the foot, and up.
 const PERCH := {"lantern": Vector2(12, 40), "brazier": Vector2(0, 40)}
+## Where a shot leaves the tower at each level, from its foot and facing right.
+const MUZZLE := {"arrow": [Vector2(24, -56), Vector2(24, -60), Vector2(24, -60)],
+	"brazier": [Vector2(0, -52), Vector2(0, -58), Vector2(0, -62)]}
 
 
 class Foe:
@@ -61,7 +64,9 @@ class Post:
 	var level: int = 1
 	var spent: int = 0
 	var cooldown: float = 0.3
-	var flash: float = 0.0
+	## Seconds since it last shot, and the side it shot to. Only the picture uses them.
+	var since_shot: float = 9.0
+	var left: bool = false
 	var web: float = 0.0
 	## How much of the light is smothered, from 0 to 1.
 	var smother: float = 0.0
@@ -796,7 +801,7 @@ func _free(p: Post) -> void:
 
 func _update_posts(dt: float) -> void:
 	for p in posts:
-		p.flash = maxf(0.0, p.flash - dt)
+		p.since_shot += dt
 		if p.smother > 0.0 and not p.out and not foes.any(func(o): return o.clinging and o.prey == p):
 			p.smother = maxf(0.0, p.smother - dt * 2.0)
 		if p.web > 0.0:
@@ -818,13 +823,17 @@ func _update_posts(dt: float) -> void:
 					stats["tower_dmg"] += hit(f, d["dmg"][i])
 					hit_any = true
 			p.cooldown = 1.0 / float(d["rate"][i]) if hit_any else 0.1
+			if hit_any:
+				p.since_shot = 0.0
 			continue
 		var target := _pick_target(p, float(d["range"]))
 		if target == null:
 			continue
 		p.cooldown = 1.0 / float(d["rate"][i])
-		p.flash = 0.12
-		shots.append({"kind": p.type, "pos": p.pos + Vector2(0, -52), "from": p.pos + Vector2(0, -52),
+		p.since_shot = 0.0
+		p.left = p.type == "arrow" and target.pos.x < p.pos.x
+		var from := p.pos + (MUZZLE[p.type][i] as Vector2) * Vector2(-1.0 if p.left else 1.0, 1.0)
+		shots.append({"kind": p.type, "pos": from, "from": from,
 			"foe": target, "to": target.pos, "dmg": float(d["dmg"][i]), "t": 0.0,
 			"burn": float(d["burn"][i]) if d.has("burn") else 0.0})
 		Audio.sfx("arrow" if p.type == "arrow" else "fire")
