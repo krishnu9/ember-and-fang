@@ -32,7 +32,7 @@ func _stump(i: int) -> void:
 
 
 func _orders() -> void:
-	if game.state == "title" or game.direct:
+	if game.state == "title":
 		return
 	# Where Pip was told to stand, and the ground he guards from there.
 	if game.marked == null and game.pip.pos.distance_to(game.pip.post) > 8.0:

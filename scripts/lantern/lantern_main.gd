@@ -1,6 +1,6 @@
 extends Node2D
-## Prototype scene: feeds input to `LanternGame` and pushes its state to the views.
-## Run it with `./run.sh res://scenes/lantern.tscn`.
+## The game's main scene: feeds input to `LanternGame`, pushes its state to the
+## views and saves the run each day.
 
 @onready var world: LanternWorld = $World
 @onready var night: ColorRect = $Night
@@ -8,22 +8,25 @@ extends Node2D
 
 var game := LanternGame.new()
 
+var _seen_state := ""
+
 
 func _ready() -> void:
-	DisplayServer.window_set_title("Ember & Fang: Lantern prototype")
-	SaveGame.suspended = true
+	DisplayServer.window_set_title("Ember & Fang")
+	Audio.set_muted(bool(LanternSave.read().get("muted", false)))
 	world.game = game
 	world.ui = ui
 	ui.game = game
+	_seen_state = game.state
 
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
-	game.axis = Vector2.ZERO
-	if game.direct:
-		game.axis = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if not ui.paused:
 		game.update(dt)
+	if game.state != _seen_state:
+		_save_on(_seen_state, game.state)
+		_seen_state = game.state
 	ui.mouse = get_global_mouse_position()
 	ui.refresh_hover()
 	var pointing := ui.hover_spot >= 0 or ui.hover_foe != null
@@ -34,6 +37,21 @@ func _process(delta: float) -> void:
 	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * minf(game.shake, 6.0) * 0.5
 	world.queue_redraw()
 	_push_lights()
+
+
+## A run is kept as it was at dawn, and again as it was when night fell.
+func _save_on(before: String, now: String) -> void:
+	match now:
+		"night":
+			LanternSave.put("run", game.snapshot())
+		"day":
+			if before == "dawn":
+				LanternSave.put("run", game.snapshot())
+		"dawn":
+			LanternSave.record_best(game.night + 1)
+		"won":
+			LanternSave.record_best(game.night + 1)
+			LanternSave.put("run", {})
 
 
 func _push_lights() -> void:
@@ -61,16 +79,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_SPACE:
 				game.bark()
-			KEY_TAB:
-				game.direct = not game.direct
-				game.send(game.pip.pos)
 			KEY_ESCAPE:
 				if ui.open_spot >= 0:
 					ui.close()
 				elif game.state in ["day", "night"]:
 					ui.paused = not ui.paused
 			KEY_M:
-				Audio.toggle_mute()
+				LanternSave.put("muted", Audio.toggle_mute())
+			KEY_F:
+				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _click(at: Vector2) -> void:
@@ -81,9 +99,7 @@ func _click(at: Vector2) -> void:
 		return
 	if game.state not in ["day", "night"]:
 		return
-	if game.direct and game.state == "night" and ui.hover_spot < 0:
-		game.bite_toward(at)
-	elif ui.hover_foe != null:
+	if ui.hover_foe != null:
 		game.sic(ui.hover_foe)
 		Audio.sfx("ui")
 	elif ui.hover_spot >= 0:

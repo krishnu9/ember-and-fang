@@ -1,6 +1,6 @@
 class_name LanternGame
 extends RefCounted
-## Prototype rules: towers shoot only what the light touches, and Sir Pip
+## The rules: towers shoot only what the light touches, and Sir Pip
 ## carries the light. Pure simulation; `LanternWorld` and `LanternUI` draw it.
 
 class Foe:
@@ -27,6 +27,7 @@ class Foe:
 	var fighting: bool = false
 	var left: bool = false
 	var dead: bool = false
+	var wounded: bool = false
 	var seed: float = 0.0
 
 
@@ -77,9 +78,8 @@ var perks: Array[String] = []
 var offer: Array[String] = []
 var marked: Foe = null
 var stats := {"kills": 0, "bites": 0, "fetched": 0, "cold": 0, "leaks": 0, "tower_dmg": 0.0, "pip_dmg": 0.0}
-## True for the old scheme: WASD to move, click to bite. For comparison only.
-var direct: bool = false
-var axis := Vector2.ZERO
+## Seconds the action still holds its breath after a hard hit.
+var freeze: float = 0.0
 var shake: float = 0.0
 ## Shared with `Particles`, which only needs these three fields.
 var particles: Array = []
@@ -116,8 +116,43 @@ func start() -> void:
 	_queue.clear()
 	gap = 0.0
 	marked = null
+	freeze = 0.0
 	for key in stats:
 		stats[key] = 0
+
+
+## The run as it stands by day. `restore` puts it back.
+func snapshot() -> Dictionary:
+	var built: Array = []
+	for p in posts:
+		built.append({"spot": p.spot, "type": p.type, "level": p.level, "spent": p.spent})
+	return {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
+		"posts": built, "stats": stats.duplicate()}
+
+
+func restore(run: Dictionary) -> void:
+	start()
+	night = clampi(int(run.get("night", 0)), 0, data["nights"].size() - 1)
+	embers = maxi(0, int(run.get("embers", embers)))
+	hearts = clampi(int(run.get("hearts", hearts)), 1, int(data["tent_hearts"]))
+	for id in run.get("perks", []):
+		if data["perks"].has(id) and not perks.has(id):
+			perks.append(id)
+	for row in run.get("posts", []):
+		var spot := int(row.get("spot", -1))
+		var type := String(row.get("type", ""))
+		if spot < 0 or spot >= LanternMap.SPOTS.size() or not data["towers"].has(type) or post_at(spot) != null:
+			continue
+		var p := Post.new()
+		p.spot = spot
+		p.type = type
+		p.pos = LanternMap.SPOTS[spot]
+		p.level = clampi(int(row.get("level", 1)), 1, 3)
+		p.spent = int(row.get("spent", 0))
+		posts.append(p)
+	for key in stats:
+		stats[key] = run.get("stats", {}).get(key, 0)
+	_update_lights()
 
 
 # --- Orders ---------------------------------------------------------------
@@ -276,6 +311,9 @@ func update(dt: float) -> void:
 	_heart_flash = maxf(0.0, _heart_flash - dt)
 	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title"] else 0.0, dt * 0.7)
 	Particles.update(self, dt)
+	if freeze > 0.0:
+		freeze -= dt
+		return
 	if state in ["title", "won", "lost"]:
 		pip.clock += dt
 		pip.moving = false
@@ -382,11 +420,6 @@ func _update_pip(dt: float) -> void:
 	for p in posts:
 		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
 			_free(p)
-	if direct:
-		if axis != Vector2.ZERO:
-			_walk(pip.pos + axis * 100.0, speed * dt)
-		pip.post = pip.pos
-		return
 	var prey := marked
 	var travelling := pip.pos.distance_to(pip.post) > float(d["leash"]) and marked == null
 	if prey == null and not travelling:
@@ -423,28 +456,10 @@ func bite(f: Foe) -> void:
 	pip.bite_time = 0.26
 	pip.left = f.pos.x < pip.pos.x
 	stats["bites"] += 1
+	freeze = 0.035
 	stats["pip_dmg"] += hit(f, float(data["dog"]["bite"]) + (8.0 if perks.has("teeth") else 0.0))
 	_burst(f.pos + Vector2(0, -10), [Palette.C["cream"], Palette.C["purple5"]], 5)
 	Audio.sfx("biteHit")
-
-
-## Old-scheme bite: the closest spider within reach of the dog, in the
-## direction of the click.
-func bite_toward(at: Vector2) -> void:
-	var best: Foe = null
-	var near := float(data["dog"]["reach"]) + 8.0
-	for f in foes:
-		var to := f.pos - pip.pos
-		if to.length() < near and to.dot(at - pip.pos) > 0.0:
-			near = to.length()
-			best = f
-	if best != null:
-		bite(best)
-	elif pip.bite_cd <= 0.0 and pip.ko <= 0.0:
-		pip.bite_cd = float(data["dog"]["bite_cd"])
-		pip.bite_time = 0.26
-		pip.left = at.x < pip.pos.x
-		Audio.sfx("bite")
 
 
 func _update_foes(dt: float) -> void:
@@ -491,7 +506,7 @@ func _update_foes(dt: float) -> void:
 				_hurt_pip(float(d["dmg"]))
 			if f.type != "boss":
 				continue
-		f.along += f.speed * (f.slow if f.slow_time > 0.0 else 1.0) * dt
+		f.along += foe_speed(f) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
 		_place(f)
 		if f.along >= LanternMap.curve(f.lane).get_baked_length() - 4.0:
 			f.dead = true
@@ -506,6 +521,11 @@ func _update_foes(dt: float) -> void:
 				Audio.sfx("lose")
 				return
 	foes = foes.filter(func(f): return not f.dead)
+
+
+## The Widow really does speed up once she is half dead.
+func foe_speed(f: Foe) -> float:
+	return f.speed * (float(data["enemies"][f.type].get("wounded_speed", 1.0)) if f.wounded else 1.0)
 
 
 func _hurt_pip(amount: float) -> void:
@@ -647,6 +667,11 @@ func hit(f: Foe, amount: float) -> float:
 	var dealt := maxf(1.0, amount - f.armor)
 	f.hp -= dealt
 	f.flash = 0.1
+	if not f.wounded and f.hp > 0.0 and f.hp <= f.max_hp * 0.5 and data["enemies"][f.type].has("wounded_speed"):
+		f.wounded = true
+		shake = maxf(shake, 7.0)
+		Particles.spawn_text(self, "WOUNDED, AND FASTER!", f.pos.x, f.pos.y - 100, Palette.C["eye"], {"scale": 2, "life": 1.8})
+		Audio.sfx("boss")
 	if f.hp <= 0.0:
 		_kill(f)
 	return dealt
@@ -657,6 +682,8 @@ func _kill(f: Foe) -> void:
 		return
 	f.dead = true
 	stats["kills"] += 1
+	freeze = maxf(freeze, 0.3 if f.type == "boss" else 0.0)
+	Audio.sfx("kill")
 	_burst(f.pos + Vector2(0, -12), [Palette.C["purple4"], Palette.C["purple5"], Palette.C["web"]],
 		40 if f.type == "boss" else 12)
 	var worth := int(data["enemies"][f.type]["embers"])

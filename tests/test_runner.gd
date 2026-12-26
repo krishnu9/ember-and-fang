@@ -47,6 +47,7 @@ func _ready() -> void:
 	_test_hold_gather()
 	_test_berry_heal()
 	_test_waves()
+	_test_lantern()
 	_test_quiet_messages()
 	_test_merchant_detail()
 	_test_battle_drops()
@@ -431,6 +432,11 @@ func _test_berry_heal() -> void:
 func _test_waves() -> void:
 	print("- waves")
 	load("res://tests/unit/waves_test.gd").run(check)
+
+
+func _test_lantern() -> void:
+	print("- lantern")
+	load("res://tests/unit/lantern_test.gd").run(check)
 
 
 func _test_quiet_messages() -> void:

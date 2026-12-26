@@ -4,7 +4,7 @@
   "tent_hearts": 10, "dawn_hearts": 3,
   "wave_gap": 9.0,
   "fire_light": 170.0,
-  "night_hp": [0.75, 0.9, 1.0],
+  "night_hp": [0.75, 0.9, 1.0, 1.4, 1.65],
   "dog": {
     "hp": 80.0, "speed": 190.0, "light": 112.0, "ko_light": 40.0, "ko_time": 6.0,
     "bite": 9.0, "bite_cd": 0.5, "reach": 40.0, "leash": 72.0, "fetch": 34.0, "rest": 8.0,
@@ -16,7 +16,7 @@
     "runner": {"name": "SKITTERER", "hp": 20, "speed": 88, "dmg": 4, "armor": 0, "embers": 5, "hearts": 1},
     "armored": {"name": "CARAPACE", "hp": 78, "speed": 30, "dmg": 7, "armor": 3, "embers": 10, "hearts": 2},
     "weaver": {"name": "WEAVER", "hp": 42, "speed": 38, "dmg": 4, "armor": 0, "embers": 8, "hearts": 1, "web_range": 165, "web_cd": 6.0},
-    "boss": {"name": "THE WIDOW", "hp": 700, "speed": 20, "dmg": 12, "armor": 2, "embers": 60, "hearts": 10, "web_range": 190, "web_cd": 7.0, "brood": 3, "brood_cd": 9.0}
+    "boss": {"name": "THE WIDOW", "hp": 1250, "speed": 20, "dmg": 12, "armor": 2, "embers": 60, "hearts": 10, "web_range": 190, "web_cd": 7.0, "brood": 3, "brood_cd": 9.0, "wounded_speed": 1.4}
   },
   "towers": {
     "arrow": {"name": "ARROW", "desc": "FAST BOLTS AT LIT SPIDERS", "cost": 50, "range": 180, "dmg": [9, 14, 21], "rate": [1.15, 1.35, 1.6]},
@@ -47,6 +47,16 @@
     [
       [{"lane": 0, "type": "armored", "count": 5, "gap": 2.4}, {"lane": 1, "type": "crawler", "count": 12, "gap": 0.9, "delay": 3}],
       [{"lane": 0, "type": "runner", "count": 12, "gap": 0.7}, {"lane": 0, "type": "weaver", "count": 3, "gap": 3, "delay": 2}, {"lane": 1, "type": "armored", "count": 4, "gap": 2.5, "delay": 4}],
+      [{"lane": 1, "type": "runner", "count": 12, "gap": 0.7}, {"lane": 0, "type": "crawler", "count": 14, "gap": 0.8, "delay": 4}, {"lane": 1, "type": "weaver", "count": 2, "gap": 4, "delay": 10}]
+    ],
+    [
+      [{"lane": 1, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 1, "type": "weaver", "count": 2, "gap": 4, "delay": 4}],
+      [{"lane": 0, "type": "runner", "count": 14, "gap": 0.6}, {"lane": 1, "type": "runner", "count": 10, "gap": 0.7, "delay": 9}],
+      [{"lane": 0, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 3, "gap": 4, "delay": 3}, {"lane": 1, "type": "crawler", "count": 16, "gap": 0.7, "delay": 6}]
+    ],
+    [
+      [{"lane": 0, "type": "crawler", "count": 18, "gap": 0.6}, {"lane": 1, "type": "weaver", "count": 3, "gap": 3, "delay": 4}],
+      [{"lane": 1, "type": "armored", "count": 6, "gap": 2.0}, {"lane": 0, "type": "runner", "count": 16, "gap": 0.6, "delay": 5}],
       [{"lane": 0, "type": "boss", "count": 1, "gap": 1}, {"lane": 1, "type": "crawler", "count": 12, "gap": 1.1, "delay": 8}, {"lane": 1, "type": "runner", "count": 9, "gap": 0.8, "delay": 24}]
     ]
   ]

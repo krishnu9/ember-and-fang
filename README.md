@@ -4,7 +4,7 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-This is the **Godot 4.7 port** of the original Canvas2D web game. Gameplay, balance and pacing are kept 1:1. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font, music and sound are still generated in code.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font, music and sound are still generated in code.
 
 ## Sprites
 
@@ -32,55 +32,34 @@ The window opens at 1920×1080; the game renders at a fixed logical resolution o
 
 ## How to play
 
-You survive **5 nights**. Each day you gather and fortify; each night three waves of spiders crawl out of the treeline toward the tent. If the tent falls, the run ends.
-
-The first run opens with a short tutorial: gather, build a Bramble Patch, call nightfall, take a bite. The bottom-right hint keeps the current objective, amber ticks mark the target, and the pause menu (`Backspace`) skips it. It never repeats once finished, and saves with a recorded best skip it.
-
-### Day — gather and build
+Towers shoot only what the light touches, and Sir Pip carries the light. Hold the camp for **5 nights** of three waves each. The Widow comes on the last one.
 
 | Input | Action |
 | --- | --- |
-| `WASD` / arrows | Move |
-| Hold `E` | Gather wood, stone, berries or herbs; hunt by biting rabbits |
-| `E` at a build pad | Open the build menu |
-| `E` at the tent or campfire | Open camp upgrades |
-| Hold `N` | Call nightfall early |
+| Click the ground | Send Pip there. Pip guards that spot and bites what comes close |
+| Click a spider | Send Pip after it. Lit, it becomes the towers' first target too |
+| Click a stump | Build, by day or night |
+| Click a tower | Upgrade or sell it (full refund by day) |
+| `Space` | Bark: shoves spiders back and frees webbed towers |
+| `Esc` / right click | Pause / close a panel |
+| `M` / `F` | Sound / full screen |
 
-Gather from trees, rocks, berry bushes and herb patches. Nodes regrow every morning. Spend materials on defenses and permanent camp upgrades.
+- **Arrow** shoots fast bolts at lit spiders.
+- **Brazier** lobs fire that splashes, burns through armour and gives a little light.
+- **Bramble** slows and cuts, even in the dark.
+- **Lamp post** keeps a stretch of path lit without Pip.
 
-### Night — defend the tent
+Spiders drop embers, the only currency. Pip has to fetch them before they go cold. Each dawn Pip learns one of three tricks. The run is saved by day, so a lost night can be tried again.
 
-Spiders follow four lanes in from the north, south, west and east gates. They will attack the tent, your towers, or Sir Pip if he gets close.
+The rules are in `scripts/lantern/`, every balance number is in `data/lantern.json`, and `tools/lantern/make_art.py` (Python with numpy and Pillow) draws the sprites in `assets/lantern/`.
 
-| Input | Action |
-| --- | --- |
-| `LMB` / `J` / `K` | Bite (can crit) |
-| `Space` / `Shift` | Dash — a burst of speed with a damaging pass |
-| `Q` | Bark — knockback and stun around Sir Pip |
-| `R` | Eat a berry to heal |
-| `E` at a pad | Upgrade, repair or sell a defense |
+### The earlier game
 
-Berries are both a resource and your healing supply, so keep some in reserve.
+The WASD version is still in the project and still covered by the tests. Everything below about its architecture, rendering, save data and debug flags describes that version:
 
-### Defenses
-
-- **Arrow Tower** — cheap, reliable single-target bolts.
-- **Bramble Patch** — slows and shreds everything nearby.
-- **Ember Brazier** — lobs fire for splash damage and a lingering burn. The campfire upgrade increases all defense damage.
-
-### Camp upgrades
-
-Reinforce the tent, sharpen Sir Pip's bite, reinforce his armor, or stoke the campfire for more light and defense damage.
-
-## Other controls
-
-| Key | Action |
-| --- | --- |
-| `Esc` | Pause / close a menu |
-| `Backspace` | Skip the tutorial (pause menu only) |
-| `M` | Mute / unmute |
-| `F` | Toggle fullscreen |
-| `Enter` | Start or restart |
+```bash
+./run.sh res://scenes/main.tscn
+```
 
 ## Tests
 
@@ -97,7 +76,9 @@ The process exits non-zero if any check fails.
 The port keeps the original modules' responsibilities but uses idiomatic Godot features where they reduce code:
 
 ```
-scenes/main.tscn            root scene: Main + three draw layers
+scenes/lantern.tscn         the game: LanternMain, world, night shader, UI
+scripts/lantern/            its rules (LanternGame), map, views and save
+scenes/main.tscn            earlier game: Main + three draw layers
 scripts/main.gd             boot, frame driver, mouse state, screenshots
 scripts/autoload/           Events, ArtLibrary, Audio, SaveGame, UITheme,
                             InputSetup, Debug
@@ -151,7 +132,7 @@ The best night survived is stored in `user://emberfang.cfg` (the web build used 
 
 ```bash
 # start immediately, build a tower, capture a frame, quit
-./run.sh -- --auto-start --resources=999 --build=brazier \
+./run.sh res://scenes/main.tscn -- --auto-start --resources=999 --build=brazier \
   --phase=night --capture=/tmp/shot.png --frames=60
 ```
 

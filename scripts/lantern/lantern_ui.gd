@@ -16,6 +16,9 @@ var paused := false
 var buttons: Array = []
 
 var _hover_type := ""
+var _run := {}
+var _best := 0
+var _run_seen_in := ""
 
 
 func _process(_dt: float) -> void:
@@ -207,6 +210,7 @@ func _button(r: Rect2, label: String, act: Callable, on := true, primary := fals
 
 
 func _hud() -> void:
+	_run_seen_in = "" if game.state not in ["title", "won", "lost"] else _run_seen_in
 	_panel(Rect2(14, 14, 206, 40))
 	draw_texture_rect(LanternArt.tex("ember_0"), Rect2(22, 20, 24, 26), false)
 	_text(str(game.embers), 52, 27, Palette.C["ember"], 2)
@@ -220,15 +224,15 @@ func _hud() -> void:
 		var label := "DAY %d" % (game.night + 1)
 		if game.state == "night":
 			label = "NIGHT %d   WAVE %d OF %d" % [game.night + 1, maxi(1, game.wave + 1), game.wave_count()]
-		_text(label, 944, 22, Palette.C["cream"], 2, "right")
+		_text(label, 900, 22, Palette.C["cream"], 2, "right")
 	if game.state == "day":
 		_button(Rect2(770, 484, 174, 40), "START NIGHT", func(): close(); game.begin_night(), true, true)
 	elif game.state == "night":
 		_bark_button()
 		if game.gap > 0.0 and game.wave >= 0:
 			_button(Rect2(742, 484, 202, 40), "NEXT WAVE  %d" % ceili(game.gap), game.call_wave, true, true)
-	if game.direct:
-		_text("OLD CONTROLS: WASD + CLICK TO BITE. TAB TO SWITCH", 480, 60, Palette.C["orange"], 2, "center")
+	if game.state in ["day", "night"]:
+		_button(Rect2(912, 14, 32, 32), "II", func(): paused = true)
 
 
 func _bark_button() -> void:
@@ -274,7 +278,7 @@ func _waves_badges() -> void:
 
 func _hint() -> void:
 	var s := ""
-	if open_spot >= 0 or game.direct:
+	if open_spot >= 0:
 		return
 	if hover_foe != null and hover_foe != game.marked:
 		s = "%s: CLICK TO SEND PIP AFTER IT" % game.data["enemies"][hover_foe.type]["name"]
@@ -357,6 +361,15 @@ func _tower_icon(type: String, foot: Vector2, on: bool) -> void:
 	draw_texture_rect_region(tex, Rect2(foot - Vector2(src.size.x / 2, src.size.y).round(), src.size), src, tint)
 
 
+## Read once per screen: `_draw` runs every frame, the file does not change.
+func _saved_run() -> Dictionary:
+	if _run_seen_in != game.state:
+		_run_seen_in = game.state
+		_run = LanternSave.run()
+		_best = LanternSave.best()
+	return _run
+
+
 func _veil(alpha: float) -> void:
 	draw_rect(Rect2(0, 0, 960, 540), Color(0.05, 0.04, 0.1, alpha))
 	buttons.append([Rect2(0, 0, 960, 540), func(): pass])
@@ -368,7 +381,14 @@ func _title() -> void:
 	draw_texture_rect(LanternArt.tex("pip/idle_%d" % (int(game.time * 3.0) % 3)), Rect2(366, 196, 228, 144), false)
 	_text("TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES.", 480, 366, Palette.C["cream"], 2, "center")
 	_text("YOUR DOG CARRIES THE LIGHT.", 480, 390, Palette.C["cream"], 2, "center")
-	_button(Rect2(370, 430, 220, 52), "PLAY", game.start, true, true)
+	var run := _saved_run()
+	if run.is_empty():
+		_button(Rect2(370, 430, 220, 52), "PLAY", game.start, true, true)
+	else:
+		_button(Rect2(250, 430, 220, 52), "CONTINUE DAY %d" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
+		_button(Rect2(490, 430, 220, 52), "NEW GAME", game.start)
+	if _best > 0:
+		_text("BEST: %d OF %d NIGHTS" % [_best, game.data["nights"].size()], 480, 498, Palette.C["cream2"], 2, "center")
 
 
 func _dawn() -> void:
@@ -395,12 +415,17 @@ func _ending() -> void:
 	_text("GOOD DOG." if won else "NIGHT %d, WAVE %d" % [game.night + 1, game.wave + 1], 480, 186, Palette.C["cream"], 3, "center")
 	_text("SPIDERS STOPPED  %d" % game.stats["kills"], 480, 246, Palette.C["cream2"], 2, "center")
 	_text("EMBERS FETCHED %d, LEFT TO GO COLD %d" % [game.stats["fetched"], game.stats["cold"]], 480, 274, Palette.C["cream2"], 2, "center")
-	_button(Rect2(370, 330, 220, 52), "PLAY AGAIN", game.start, true, true)
+	var run := _saved_run()
+	if won or run.is_empty():
+		_button(Rect2(370, 330, 220, 52), "PLAY AGAIN", game.start, true, true)
+	else:
+		_button(Rect2(230, 330, 240, 52), "TRY DAY %d AGAIN" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
+		_button(Rect2(490, 330, 240, 52), "START OVER", game.start)
 
 
 func _paused() -> void:
 	_veil(0.6)
 	_text("PAUSED", 480, 190, Palette.C["gold"], 5, "center")
 	_text("CLICK GROUND: SEND PIP      CLICK SPIDER: SIC IT", 480, 256, Palette.C["cream"], 2, "center")
-	_text("SPACE: BARK      M: SOUND      TAB: TRY OLD WASD CONTROLS", 480, 284, Palette.C["cream"], 2, "center")
+	_text("SPACE: BARK      M: SOUND      F: FULL SCREEN", 480, 284, Palette.C["cream"], 2, "center")
 	_button(Rect2(370, 330, 220, 52), "RESUME", func(): paused = false, true, true)

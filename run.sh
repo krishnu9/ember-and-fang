@@ -2,7 +2,7 @@
 # Run Ember & Fang with the Godot 4.7 build vendored in this folder.
 # Extra arguments are passed through to Godot, e.g.:
 #   ./run.sh --headless res://tests/test_runner.tscn
-#   ./run.sh -- --auto-start --capture=/tmp/shot.png
+#   ./run.sh res://scenes/main.tscn -- --auto-start --capture=/tmp/shot.png
 set -euo pipefail
 cd "$(dirname "$0")"
 

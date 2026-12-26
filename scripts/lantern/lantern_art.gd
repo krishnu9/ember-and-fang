@@ -1,6 +1,6 @@
 class_name LanternArt
 extends RefCounted
-## Loads the prototype's sprites and their white hit-flash copies once.
+## Loads the lantern game's sprites and their white hit-flash copies once.
 
 const DIR := "res://assets/lantern/"
 const SPIDER_FOOT := {"boss": Vector2(58, 81)}
