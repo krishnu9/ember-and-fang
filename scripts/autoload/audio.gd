@@ -55,8 +55,6 @@ func _ready() -> void:
 	_build_wind()
 	_build_music()
 	_build_theme()
-	for player: AudioStreamPlayer in [_wind, _music, _theme]:
-		player.bus = &"Music"
 	_next_pluck = Time.get_ticks_msec() / 1000.0 + 2.2
 
 
@@ -172,6 +170,8 @@ func _build_wind() -> void:
 		buf[i] = lp * 0.045
 	var stream := _to_stream(buf, rate, true)
 	_wind = AudioStreamPlayer.new()
+	# Set before it plays: in a browser a playing sound keeps the bus it started on.
+	_wind.bus = &"Music"
 	_wind.stream = stream
 	_wind.volume_db = -6.0
 	add_child(_wind)
@@ -211,6 +211,7 @@ func _build_music() -> void:
 
 	var stream := _to_stream(buf, rate, true)
 	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
 	_music.stream = stream
 	_music.volume_db = -20.0
 	add_child(_music)
@@ -226,6 +227,7 @@ func _build_theme() -> void:
 	_theme_mix.set_sync_stream(0, load(THEME_CALM))
 	_theme_mix.set_sync_stream(1, load(THEME_ATTACK))
 	_theme = AudioStreamPlayer.new()
+	_theme.bus = &"Music"
 	_theme.stream = _theme_mix
 	# The web build plays samples by default, which cannot be layered.
 	_theme.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
