@@ -1,7 +1,8 @@
 extends Node
 ## Procedural audio. The web build synthesised everything with WebAudio; here
 ## the same note tables, noise bursts and envelopes are rendered into
-## AudioStreamWAV buffers in memory, so the game still ships zero audio assets.
+## AudioStreamWAV buffers in memory. The one recorded piece is the lantern
+## game's night theme: a calm loop and an attack loop, played locked together.
 
 const RATE := 22050
 const MUSIC_RATE := 8000
@@ -11,6 +12,16 @@ const CHORDS := [
 	[196.0, 246.94, 293.66],   # G
 	[130.81, 196.0, 261.63],   # C
 ]
+const THEME_CALM := "res://assets/audio/night_calm.ogg"
+const THEME_ATTACK := "res://assets/audio/night_attack.ogg"
+## Loudness of the theme against the synthesised effects, which are quiet.
+const THEME_DB := -10.0
+const ATTACK_DB := -3.0
+const THEME_FADE := 2.0
+const ATTACK_RISE := 1.2
+const ATTACK_FALL := 3.0
+## The attack layer stays this long after the last threat, so it never flickers.
+const ATTACK_HOLD := 4.0
 const SCALE := [440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
 
 var muted: bool = false
@@ -25,6 +36,15 @@ var _wind: AudioStreamPlayer
 var _plucks: Dictionary = {}
 var _next_pluck: float = 2.2
 
+var _theme: AudioStreamPlayer
+var _theme_mix: AudioStreamSynchronized
+var _theme_on: bool = false
+var _threat: bool = false
+var _threat_hold: float = 0.0
+## Both run 0 to 1, as loudness, not decibels.
+var _theme_level: float = 0.0
+var _attack_level: float = 0.0
+
 
 func _ready() -> void:
 	for i in range(16):
@@ -33,11 +53,13 @@ func _ready() -> void:
 		_players.append(player)
 	_build_wind()
 	_build_music()
+	_build_theme()
 	_next_pluck = Time.get_ticks_msec() / 1000.0 + 2.2
 
 
-func _process(_delta: float) -> void:
-	if muted:
+func _process(delta: float) -> void:
+	_update_theme(delta)
+	if muted or _theme_on:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now >= _next_pluck:
@@ -77,6 +99,24 @@ func set_night(value: bool) -> void:
 	if _music != null:
 		var tween := create_tween()
 		tween.tween_property(_music, "volume_db", -22.0 if value else -20.0, 1.5)
+
+
+## The lantern game's night theme. It takes over from the ambient pad while on,
+## and starts from its first bar each time.
+func set_theme(value: bool) -> void:
+	if _theme_on == value:
+		return
+	_theme_on = value
+	if value:
+		_threat = false
+		_threat_hold = 0.0
+		_attack_level = 0.0
+		_theme.play()
+
+
+## While true, the theme's drums and fast strings join the calm layer.
+func set_threat(value: bool) -> void:
+	_threat = value
 
 
 func set_muted(value: bool) -> void:
@@ -167,6 +207,36 @@ func _build_music() -> void:
 
 	for note in SCALE:
 		_plucks[note] = _build_pluck(note)
+
+
+func _build_theme() -> void:
+	_theme_mix = AudioStreamSynchronized.new()
+	_theme_mix.stream_count = 2
+	_theme_mix.set_sync_stream(0, load(THEME_CALM))
+	_theme_mix.set_sync_stream(1, load(THEME_ATTACK))
+	_theme = AudioStreamPlayer.new()
+	_theme.stream = _theme_mix
+	# The web build plays samples by default, which cannot be layered.
+	_theme.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	add_child(_theme)
+	_mix_theme()
+
+
+func _update_theme(delta: float) -> void:
+	_theme_level = move_toward(_theme_level, 1.0 if _theme_on else 0.0, delta / THEME_FADE)
+	_threat_hold = ATTACK_HOLD if _threat else maxf(0.0, _threat_hold - delta)
+	var attacking := _theme_on and _threat_hold > 0.0
+	_attack_level = move_toward(_attack_level, 1.0 if attacking else 0.0,
+		delta / (ATTACK_RISE if attacking else ATTACK_FALL))
+	_mix_theme()
+	if _theme_level <= 0.0 and not _theme_on and _theme.playing:
+		_theme.stop()
+
+
+func _mix_theme() -> void:
+	_theme.volume_db = THEME_DB + linear_to_db(maxf(_theme_level, 0.0001))
+	_theme_mix.set_sync_stream_volume(1, ATTACK_DB + linear_to_db(maxf(_attack_level, 0.0001)))
+	_music.stream_paused = _theme_level >= 1.0
 
 
 func _build_pluck(freq: float) -> AudioStreamWAV:

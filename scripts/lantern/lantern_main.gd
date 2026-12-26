@@ -27,6 +27,8 @@ func _process(delta: float) -> void:
 	if game.state != _seen_state:
 		_save_on(_seen_state, game.state)
 		_seen_state = game.state
+	Audio.set_theme(game.state in ["night", "camp"])
+	Audio.set_threat(_under_attack())
 	ui.mouse = get_global_mouse_position()
 	ui.refresh_hover()
 	var pointing := ui.hover_spot >= 0 or ui.hover_foe != null
@@ -37,6 +39,15 @@ func _process(delta: float) -> void:
 	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * minf(game.shake, 6.0) * 0.5
 	world.queue_redraw()
 	_push_lights()
+
+
+## The music's attack layer comes in once a spider steps into the light, or the
+## Widow is out.
+func _under_attack() -> bool:
+	for f in game.foes:
+		if f.lit or f.type == "boss":
+			return true
+	return false
 
 
 ## A run is kept as it was at dawn, and again as it was when night fell.
