@@ -77,11 +77,20 @@ after it runs `project.yaml` holds the real values.
 **User-driven collaboration, not autonomous execution.**
 Every task follows: **Question -> Options -> Decision -> Draft -> Approval**
 
-- Agents MUST ask "May I write this to [filepath]?" before using Write/Edit tools
-  (exempt: `active.md` appends, agent memory, a subagent's new file at the path
-  its orchestrating skill named; see `.claude/rules/agent-memory.md`)
-- Agents MUST show drafts or summaries before requesting approval
-- Multi-file changes require explicit approval for the full changeset
+- `modes.automation` (`project.local.yaml`, else `project.yaml`, else
+  `collaborative`) decides when to ask before using Write/Edit tools:
+  - `collaborative`: ask "May I write this to [filepath]?" before every write,
+    with a draft or summary first; a multi-file change needs approval for the
+    full changeset
+  - `guided`: ask for major decisions and new files only. Edit existing files
+    after a short summary, without waiting for a yes
+  - `autonomous`: write without asking, except `automation_always_ask`
+    categories, and log each decision
+  - Always `collaborative`, with any agent they spawn: `/hotfix`, `/gate-check`,
+    `/day-one-patch`, `/setup-engine`
+  - Never needs an ask: `active.md` appends, agent memory, a subagent's new file
+    at the path its orchestrating skill named (`.claude/rules/agent-memory.md`)
+  - Major and minor are defined in `.claude/docs/automation-modes.md`
 - No commits without user instruction
 - A skipped or dismissed question is not an answer: act on nothing, re-ask in
   plain text and wait

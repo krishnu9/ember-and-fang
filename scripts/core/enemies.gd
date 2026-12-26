@@ -7,6 +7,15 @@ static func create(game, type: String, lane_index: int, x: float = NAN, y: float
 	return Enemy.new(game, type, lane_index, x, y)
 
 
+## Spiders still standing, for the endless crowd limits.
+static func live_count(game) -> int:
+	var n := 0
+	for e in game.enemies:
+		if not e.dead:
+			n += 1
+	return n
+
+
 static func spawn(game, type: String, gate_index: int) -> Enemy:
 	var gate: Dictionary = game.world.gates[gate_index % game.world.gates.size()]
 	var lane: Array = game.world.lanes[gate["lane"]]
@@ -123,6 +132,8 @@ static func _update_boss(game, e: Enemy, dt: float) -> void:
 		PlayLog.event("boss_summon", {"count": count, "hp": roundi(e.hp)})
 		Audio.sfx("boss")
 		for _i in range(count):
+			if game.mode == "endless" and live_count(game) >= int(GameData.endless().get("summon_cap", 50)):
+				break
 			var minion := create(game, "crawler", e.laneIndex,
 				e.x + (randf() - 0.5) * 20.0, e.y + (randf() - 0.5) * 20.0)
 			minion.spawnGrace = 0.4

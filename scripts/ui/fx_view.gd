@@ -4,6 +4,9 @@ extends Node2D
 ## the whole HUD/menu/title UI layer (game.js render tail + ui.js).
 
 var game: Game
+## Camera shake on the world layer, in render pixels, so night outlines stay on
+## the bodies they belong to.
+var world_offset := Vector2.ZERO
 
 var _art: ArtBuilder
 var _painter: CanvasPainter
@@ -26,6 +29,7 @@ func _ready() -> void:
 func _draw() -> void:
 	if game == null:
 		return
+	_draw_night_threats()
 	_draw_projectiles()
 	_draw_particles()
 	_draw_foreshadow()
@@ -33,13 +37,15 @@ func _draw() -> void:
 		var at: Vector2 = game.tutorial.target(game)
 		if at.is_finite():
 			_draw_tutorial_marker(at)
+	if game.gift_available():
+		_draw_tutorial_marker(game.world.campfire)
 
 	# Buildable ground is drawn above the lighting layer and below the HUD, so
 	# placement stays readable at dusk without covering the interface.
 	if game.placing and game.menu == null:
 		_draw_build_markers()
 
-	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
+	var in_play := game.phase in ["day", "dusk", "night", "dawn", "camp"]
 	if in_play:
 		_draw_hud()
 		_draw_mark_tray()
@@ -49,6 +55,9 @@ func _draw() -> void:
 			_draw_pause()
 	elif game.phase == "title":
 		_draw_title()
+		# Toasts live in the HUD; the title shows only this one.
+		if not game.toasts.is_empty() and String(game.toasts.back()["text"]).begins_with("SAVE UNREADABLE"):
+			_text(game.toasts.back()["text"], 240, 150, game.toasts.back()["color"], 1, "center", Palette.C["black"])
 	elif game.phase == "gameover":
 		_draw_end_screen(false)
 	elif game.phase == "win":
@@ -64,6 +73,46 @@ func _draw() -> void:
 # --------------------------------------------------------------------------
 # Foreshadowing
 # --------------------------------------------------------------------------
+
+## Every spider's lit outline and eyes, above the darkness, so a threat reads by
+## shape even where no light falls. Fades out with the dark.
+func _draw_night_threats() -> void:
+	var strength := clampf(game.darkness() * 1.15, 0.0, 1.0)
+	if strength <= 0.05 or not game.phase in ["dusk", "night"]:
+		return
+	for e in game.enemies:
+		if e.dead:
+			continue
+		if e.type == "boss":
+			_draw_widow_web(e, LightView.widow_entrance(game.time - e.bornAt))
+		var tex := ArtLibrary.spider_rim(e.type, WorldView.enemy_frame(e, game.time))
+		var anchor := ArtLibrary.anchor_of(e.type)
+		var flip := WorldView.enemy_flip(e)
+		var at := (Vector2(e.x, e.y) * WorldLayout.RENDER_SCALE).round() + world_offset
+		var left := at.x + anchor.x if flip else at.x - anchor.x
+		# This node is scaled 2x; undo it so the outline lands at native density.
+		draw_set_transform(Vector2(left, at.y - anchor.y) / WorldLayout.RENDER_SCALE, 0.0,
+			Vector2(-0.5 if flip else 0.5, 0.5))
+		draw_texture(tex, Vector2.ZERO, Color(1, 1, 1, strength * 0.9))
+	draw_set_transform(Vector2.ZERO)
+
+
+## Her threads snap taut across the clearing's edge as she arrives.
+func _draw_widow_web(e: Enemy, entrance: float) -> void:
+	if entrance <= 0.0:
+		return
+	var centre := Vector2(e.x, e.y - 8.0)
+	var thread := Color(Palette.C["web"], 0.42 * entrance)
+	var tips: Array[Vector2] = []
+	for i in range(11):
+		var a := i / 11.0 * Util.TAU + 0.2
+		var reach := (62.0 + 16.0 * sin(i * 2.4)) * entrance
+		tips.append(Vector2(cos(a), sin(a) * 0.72) * reach)
+		draw_line(centre, centre + tips[i], thread, 0.5)
+	for ring in [0.4, 0.68, 0.94]:
+		for i in range(tips.size()):
+			draw_line(centre + tips[i] * ring, centre + tips[(i + 1) % tips.size()] * ring, thread, 0.5)
+
 
 ## A held pair of eyes at the treeline, on nights 2-4. Drawn above the lighting
 ## so it reads at native scale.
@@ -329,7 +378,8 @@ func _draw_hud() -> void:
 	_draw_bar(50, 28, 95, 3, tent.hp / tent.maxHp,
 		Palette.C["gold"] if tent.hp / tent.maxHp > 0.4 else Palette.C["red"])
 
-	var is_night := phase == "night"
+	var endless: bool = game.mode == "endless"
+	var is_night := phase == "night" or phase == "camp"
 	var wr = game.waveRunner
 	var label := "DAY"
 	var sub := _time_string(game.phaseTime)
@@ -339,6 +389,12 @@ func _draw_hud() -> void:
 	elif phase == "night":
 		label = "NIGHT %d" % game.day
 		sub = "WAVE %d/%d" % [wr.wave_number(), wr.total_waves()] if wr != null else "DEFEND"
+		if endless and wr != null:
+			label = "WAVE %d" % (game.wave_offset + wr.wave_number())
+			sub = "BEST %d" % SaveGame.best_wave
+	elif phase == "camp":
+		label = "MAKE CAMP"
+		sub = "CLEARED %d" % game.waves_cleared()
 	elif phase == "dawn":
 		label = "SUNRISE"
 		sub = "YOU SURVIVED"
@@ -350,17 +406,24 @@ func _draw_hud() -> void:
 	_text(sub, 149, 35, Palette.C["cream2"], 1, "right")
 	if phase == "day":
 		_draw_bar(11, 44, 134, 2, game.phaseTime / game.dayLength, Palette.C["gold"])
+	elif phase == "night" and endless and wr != null:
+		# One segment per wave of the watch: how far until camp.
+		var step: float = 136.0 / wr.total_waves()
+		for i in range(wr.total_waves()):
+			draw_rect(Rect2(11 + i * step, 44, step - 2.0, 2),
+				Palette.C["purple4"] if i < wr.wave_number() else Palette.C["ink3"])
 	elif phase == "night":
 		_draw_bar(11, 44, 134, 2, game.night_progress(), Palette.C["purple4"])
 	elif phase == "dusk":
 		_draw_bar(11, 44, 134, 2, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
-	else:
+	elif phase != "camp":
 		_draw_bar(11, 44, 134, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
 
 	# The cycle number and the free build slots each get their own line: the
 	# slot label is long enough to collide with the cycle when they share one.
 	var slots_free: int = maxi(0, game.slots_total - game.slots_used())
-	_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
+	if not endless:
+		_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
 	_text("SLOTS AVAILABLE — %d" % slots_free, 11, 58,
 		Palette.C["red"] if slots_free == 0 else Palette.C["cream2"])
 
@@ -405,7 +468,12 @@ func _draw_hud() -> void:
 
 	# ---- Bottom-right hint ----
 	var hint := ""
-	if game.tutorial != null:
+	if phase == "camp":
+		hint = "HOLD N TO END CAMP"
+		# Its own line: on the hint's row it would run into the ability bar.
+		if game.gift_available():
+			_text("A GIFT WAITS BY THE FIRE", 470, 242, Palette.C["gold"], 1, "right")
+	elif game.tutorial != null:
 		hint = game.tutorial.hint()
 	elif phase == "day":
 		hint = _day_hint()
@@ -450,13 +518,16 @@ func _draw_hud() -> void:
 		var sh := Color(0, 0, 0, a)
 		var gold_line := Color(240.0 / 255.0, 182.0 / 255.0, 74.0 / 255.0, 0.6 * a)
 		# Compact banner: no band, title at glyph scale 1, framed by two rules.
-		draw_rect(Rect2(150, 104, 180, 1), gold_line)
-		draw_rect(Rect2(150, 131, 180, 1), gold_line)
-		_text(b["title"], 240, 108, title_col, 1, "center", sh)
-		_text(b["sub"], 240, 120, sub_col, 1, "center", sh)
+		# It sits above the tent, so a wave call never hides what it warns about.
+		var rule := maxf(156.0, BitmapFont.text_width(b["sub"], 1) + 8.0)
+		# The upper rule stays inside the gap between the two HUD panels.
+		draw_rect(Rect2(162, 55, 156, 1), gold_line)
+		draw_rect(Rect2(roundf(240.0 - rule / 2.0), 79, rule, 1), gold_line)
+		_text(b["title"], 240, 59, title_col, 1, "center", sh)
+		_text(b["sub"], 240, 70, sub_col, 1, "center", sh)
 
 	# ---- Night wave pips ----
-	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
+	if not endless and game.waveRunner != null and (phase == "night" or phase == "dusk"):
 		var total_waves: int = wr.total_waves()
 		for i in range(total_waves):
 			var active: bool = i < wr.wave_number()
@@ -466,7 +537,7 @@ func _draw_hud() -> void:
 	# ---- Scout report: how many waves, and what the first one feels like ----
 	# y=78 sits below the top panels (which end at 68) so a long mood line never
 	# runs through the slot count.
-	if game.next_wave_preview != "":
+	if game.next_wave_preview != "" and game.banner == null:
 		_text(game.next_wave_preview, 240, 78, Color(158.0 / 255.0, 240.0 / 255.0, 226.0 / 255.0, 0.8),
 			1, "center")
 
@@ -592,7 +663,7 @@ func _draw_cost(cost: Dictionary, x_right: float, y: float, affordable: bool) ->
 func _draw_title() -> void:
 	var t := game.time
 	draw_texture_rect(ArtLibrary.vignette(), Rect2(0, 0, 480, 270), false)
-	draw_rect(Rect2(0, 0, 480, 270), Color(8.0 / 255.0, 6.0 / 255.0, 14.0 / 255.0, 0.35))
+	draw_rect(Rect2(0, 0, 480, 270), Color(8.0 / 255.0, 6.0 / 255.0, 14.0 / 255.0, 0.12))
 
 	draw_set_transform(Vector2(120, 110), 0.0, Vector2(1, 1))
 	draw_texture(ArtLibrary.dog_idle, Vector2(-20, -48))
@@ -601,21 +672,21 @@ func _draw_title() -> void:
 		Color(1, 1, 1, 0.9))
 	draw_set_transform(Vector2.ZERO)
 
-	_text("EMBER", 240, 36, Palette.C["gold"], 5, "center", Color("3a1f2e"))
-	_text("& FANG", 240, 74, Palette.C["gold"], 5, "center", Color("3a1f2e"))
-	_text("A KNIGHT'S BEST FRIEND", 240, 124, Palette.C["cream2"], 1, "center", Palette.C["black"])
+	# The logo clears the tent's peak, so the camp is the picture under it.
+	_text("EMBER & FANG", 240, 22, Palette.C["gold"], 5, "center", Color("3a1f2e"))
+	_text("A KNIGHT'S BEST FRIEND", 240, 64, Palette.C["cream2"], 1, "center", Palette.C["black"])
 
 	if sin(t * 4.0) > -0.3:
-		_text("CLICK OR PRESS ENTER", 240, 143, Palette.C["cream"], 2, "center", Palette.C["black"])
-	_text("SIR ROWAN SLEEPS. SIR PIP MUST HOLD THE CAMP TILL DAWN.", 240, 166,
+		_text("CLICK OR PRESS ENTER", 240, 166, Palette.C["cream"], 2, "center", Palette.C["black"])
+	_text("SIR ROWAN SLEEPS. SIR PIP MUST HOLD THE CAMP TILL DAWN.", 240, 185,
 		Palette.C["cream3"], 1, "center", Palette.C["black"])
 
-	_panel(62, 184, 356, 68, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.8)})
-	_text("DAY - GATHER & BUILD", 78, 193, Palette.C["gold"])
-	_text("WASD MOVE · TAP OR HOLD E GATHER / INTERACT", 60, 204, Palette.C["cream2"])
-	_text("B MARK GROUND · E BUILD · E AT TENT UPGRADE", 78, 215, Palette.C["cream2"])
-	_text("NIGHT - DEFEND THE TENT", 78, 228, Palette.C["eye"])
-	_text("LMB BITE · SPACE DASH · Q BARK · R BERRY", 78, 239, Palette.C["cream2"])
+	_panel(62, 196, 356, 60, {"fill": Color(12.0 / 255.0, 9.0 / 255.0, 18.0 / 255.0, 0.8)})
+	_text("DAY - GATHER & BUILD", 78, 201, Palette.C["gold"])
+	_text("WASD MOVE · TAP OR HOLD E GATHER / INTERACT", 78, 211, Palette.C["cream2"])
+	_text("B MARK GROUND · E BUILD · E AT TENT UPGRADE", 78, 221, Palette.C["cream2"])
+	_text("NIGHT - DEFEND THE TENT", 78, 233, Palette.C["cream"])
+	_text("LMB BITE · SPACE DASH · Q BARK · R BERRY", 78, 243, Palette.C["cream2"])
 
 	_text("SURVIVE 5 NIGHTS", 240, 262, Palette.C["gold2"], 1, "center")
 
@@ -635,10 +706,11 @@ func _draw_end_screen(victory: bool) -> void:
 		_text("THE SPIDERS TOOK THE TENT AT NIGHTFALL", 240, 78, Palette.C["cream3"], 1, "center", Palette.C["black"])
 
 	_panel(130, 100, 220, 92, {"fill": Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.85)})
-	_text("NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
-	_text(str(game.total_nights), 334, 112, Palette.C["gold"], 1, "right")
-	_text("CYCLE REACHED", 146, 128, Palette.C["cream3"])
-	_text(str(game.cycle), 334, 128, Palette.C["cream"], 1, "right")
+	var endless: bool = game.mode == "endless"
+	_text("WAVES CLEARED" if endless else "NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
+	_text(str(game.waves_cleared() if endless else game.total_nights), 334, 112, Palette.C["gold"], 1, "right")
+	_text("BEST WAVE" if endless else "CYCLE REACHED", 146, 128, Palette.C["cream3"])
+	_text(str(SaveGame.best_wave if endless else game.cycle), 334, 128, Palette.C["cream"], 1, "right")
 	_text("SPIDERS SLAIN", 146, 144, Palette.C["cream3"])
 	_text(str(game.stats["kills"]), 334, 144, Palette.C["cream"], 1, "right")
 	_text("RESOURCES GATHERED", 146, 160, Palette.C["cream3"])

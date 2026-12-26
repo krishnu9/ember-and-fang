@@ -118,7 +118,13 @@ func start_wave(game) -> void:
 	PlayLog.event("wave_start", {"wave": waveIndex, "of": waves.size(),
 		"bodies": queue.size(), "gates": wave["gates"]})
 	var final := waveIndex == waves.size()
-	game.show_banner("THE FINAL WAVE" if final else "WAVE %d" % waveIndex,
+	var number := waveIndex
+	if game.mode == "endless":
+		# Set before the first spawn; summons and splitter children read it too.
+		number = game.wave_offset + waveIndex
+		game.enemy_scale = Endless.scale(number)
+		final = false
+	game.show_banner("THE FINAL WAVE" if final else "WAVE %d" % number,
 		wave_flavor(wave), 2.0)
 	Audio.sfx("wave")
 	for gate_idx in wave["gates"]:
@@ -155,7 +161,10 @@ func update(game, dt: float) -> void:
 
 	if state == "spawning":
 		spawnTimer -= dt
-		if spawnTimer <= 0.0 and not queue.is_empty():
+		# The Long Night holds a due spawn while the field is full; nothing is dropped.
+		var crowded: bool = game.mode == "endless" \
+			and Enemies.live_count(game) >= int(GameData.endless().get("live_cap", 40))
+		if spawnTimer <= 0.0 and not queue.is_empty() and not crowded:
 			var type: String = queue.pop_front()
 			var gates: Array = waveGates
 			var gate_idx: int = gates[gateCursor % gates.size()]
@@ -188,3 +197,6 @@ func update(game, dt: float) -> void:
 			state = "intermission"
 			timer = 7.0
 			PlayLog.event("wave_clear", {"wave": waveIndex, "of": waves.size()})
+			# The watch's last wave is recorded by `make_camp`.
+			if game.mode == "endless":
+				SaveGame.save_best_wave(game.waves_cleared())

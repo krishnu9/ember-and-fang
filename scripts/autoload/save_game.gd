@@ -3,6 +3,8 @@ extends Node
 
 const PATH := "user://emberfang.cfg"
 const RUN_PATH := "user://emberfang_run.json"
+## The Long Night has its own file, so neither mode can touch the other's run.
+const ENDLESS_RUN_PATH := "user://emberfang_endless.json"
 ## v3 added the cycle model: cycle, total nights, build slots, the cycle-start
 ## checkpoint and Rowan's working state. v4 adds the Fang Mark build and the
 ## dawn draft. v5 replaces pad indices with tower coordinates and adds the
@@ -16,6 +18,10 @@ var best: int = 0
 var tutorial_done: bool = false
 ## Tests set this so a simulated run never overwrites a real save.
 var suspended: bool = false
+## Most waves cleared in any Long Night.
+var best_wave: int = 0
+## The mode last played, "campaign" or "endless".
+var last_mode: String = "campaign"
 
 
 func _ready() -> void:
@@ -23,6 +29,8 @@ func _ready() -> void:
 	if cfg.load(PATH) == OK:
 		best = int(cfg.get_value("progress", "best", 0))
 		tutorial_done = bool(cfg.get_value("progress", "tutorial_done", best > 0))
+		best_wave = int(cfg.get_value("progress", "best_wave", 0))
+		last_mode = String(cfg.get_value("progress", "last_mode", "campaign"))
 
 
 func save_best(day: int) -> void:
@@ -45,21 +53,48 @@ func save_tutorial_done() -> void:
 	cfg.save(PATH)
 
 
-func has_run() -> bool:
-	return FileAccess.file_exists(RUN_PATH)
+## Record waves cleared; the stored best never goes down.
+func save_best_wave(n: int) -> void:
+	if suspended:
+		return
+	best_wave = maxi(best_wave, n)
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("progress", "best_wave", best_wave)
+	cfg.save(PATH)
 
 
-func clear_run() -> void:
-	if has_run():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_PATH))
+func save_last_mode(m: String) -> void:
+	if suspended:
+		return
+	last_mode = m
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("progress", "last_mode", m)
+	cfg.save(PATH)
+
+
+func _run_path(p_mode: String) -> String:
+	return ENDLESS_RUN_PATH if p_mode == "endless" else RUN_PATH
+
+
+func has_run(p_mode := "campaign") -> bool:
+	return FileAccess.file_exists(_run_path(p_mode))
+
+
+func clear_run(p_mode := "campaign") -> void:
+	if has_run(p_mode):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_run_path(p_mode)))
 
 
 ## Save at a safe boundary. Night state (wave queue, mid-wave enemies) is not
-## serialized, so saving is refused outside day/dawn.
+## serialized, so saving is refused outside day/dawn. A Long Night saves only at
+## camp: it has no dawn, and its one day is not kept.
 func save_run(game) -> bool:
 	if suspended:
 		return false
-	if not (game.phase in ["day", "dawn"]):
+	var endless: bool = game.mode == "endless"
+	if not (game.phase in (["camp"] if endless else ["day", "dawn"])):
 		return false
 	var towers: Array = Towers.snapshot(game)
 	var data := {
@@ -106,7 +141,17 @@ func save_run(game) -> bool:
 		},
 		"towers": towers,
 	}
-	var tmp := RUN_PATH + ".tmp"
+	if endless:
+		data["mode"] = game.mode
+		# Bank the unpaid berry share; the pool itself is not persisted.
+		data["dog"]["hp"] = minf(game.dog.hp + game.dog.heal_remaining, game.dog.effective_max_hp(game))
+		data["wave_offset"] = game.wave_offset
+		data["widow_kills"] = game.widow_kills
+		data["camp"] = game.camp_state
+		data["dead_critters"] = range(game.world.critters.size()).filter(
+			func(i): return not game.world.critters[i].alive)
+	var path := _run_path(game.mode)
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("could not open save temp file")
@@ -115,7 +160,7 @@ func save_run(game) -> bool:
 	f.close()
 	var err := DirAccess.rename_absolute(
 		ProjectSettings.globalize_path(tmp),
-		ProjectSettings.globalize_path(RUN_PATH))
+		ProjectSettings.globalize_path(path))
 	if err != OK:
 		push_error("could not commit save file: %d" % err)
 		return false
@@ -124,13 +169,16 @@ func save_run(game) -> bool:
 
 ## Returns {} when there is no usable save. Unknown versions are refused rather
 ## than loaded into a mismatched state.
-func load_run() -> Dictionary:
-	if not has_run():
+func load_run(p_mode := "campaign") -> Dictionary:
+	if not has_run(p_mode):
 		return {}
-	var text := FileAccess.get_file_as_string(RUN_PATH)
+	var text := FileAccess.get_file_as_string(_run_path(p_mode))
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY:
 		push_error("save file is not valid JSON")
+		return {}
+	if String(data.get("mode", "campaign")) != p_mode:
+		push_error("save file belongs to the other mode")
 		return {}
 	var version := int(data.get("version", 0))
 	if version < 1 or version > VERSION:

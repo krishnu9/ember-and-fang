@@ -55,10 +55,11 @@ The rules are in `scripts/lantern/`, every balance number is in `data/lantern.js
 
 ### The earlier game
 
-The WASD version is still in the project and still covered by the tests. Everything below about its architecture, rendering, save data and debug flags describes that version:
+The WASD version, with its campaign and the Long Night endless mode, is still in the project and still covered by the tests. Everything below about its architecture, rendering, save data and debug flags describes that version:
 
 ```bash
 ./run.sh res://scenes/main.tscn
+./run.sh res://scenes/main.tscn -- --auto-start --mode=endless
 ```
 
 ## Tests
@@ -78,16 +79,18 @@ The port keeps the original modules' responsibilities but uses idiomatic Godot f
 ```
 scenes/lantern.tscn         the game: LanternMain, world, night shader, UI
 scripts/lantern/            its rules (LanternGame), map, views and save
-scenes/main.tscn            earlier game: Main + three draw layers
+scenes/main.tscn            earlier game: Main + the draw layers
 scripts/main.gd             boot, frame driver, mouse state, screenshots
 scripts/autoload/           Events, ArtLibrary, Audio, SaveGame, UITheme,
                             InputSetup, Debug
 scripts/art/                PixelSurface (CPU RGBA rasterizer), CanvasPainter,
+                            WorldArt (native-density ground, trees, rocks),
                             ArtBuilder (all procedural art), BitmapFont
 scripts/core/               Game (state machine), GameWorld, Dog, Enemy,
                             Enemies, Tower, Towers, WaveRunner, Particles,
                             WorldLayout, EnemyData, TowerData, Tutorial
-scripts/ui/                 WorldView, LightView, FxView (HUD/menus/screens)
+scripts/ui/                 WorldView, LightView, AtmosphereView,
+                            FxView (HUD/menus/screens)
 scripts/fx/light_map.gd     darkness mask with radial light holes
 tests/                      headless test scene
 ```
@@ -96,14 +99,16 @@ tests/                      headless test scene
 
 The original drew straight to a Canvas2D context. Two equivalents replace it:
 
-- **`PixelSurface`** — an RGBA8 byte-buffer rasterizer with the same primitives, transform stack and alpha blending. Used for one-time bakes (world background, sprites, icons).
-- **`CanvasPainter`** — the same API, but commands go to a `CanvasItem` during `_draw()`. Used for animated props (fire, tent, pads, towers, nodes), so they keep their exact frame-by-frame animation without baking hundreds of textures.
+- **`PixelSurface`** — an RGBA8 byte-buffer rasterizer with the same primitives, transform stack and alpha blending. Used for one-time bakes (world background, standing trees, bushes and rocks, icons).
+- **`CanvasPainter`** — the same API, but commands go to a `CanvasItem` during `_draw()`. Used for animated props (fire, tent, pads, herbs), so they keep their exact frame-by-frame animation without baking hundreds of textures.
 
-The screen is split into three draw layers to keep ordering and texture filtering correct:
+The screen is split into five draw layers to keep ordering and texture filtering correct:
 
 1. **WorldView** — shaken world layer: background, pads, y-sorted actors.
 2. **LightView** — darkness mask, warm fire glows and watching eyes.
-3. **FxView** — projectiles, particles, floaters, HUD, menus and screens.
+3. **AtmosphereView** — low sun, mist, dew and fireflies at dusk and dawn. It also defines each phase's colour grade and cast shadows.
+4. **HealthBars** — tower and enemy health, above the darkness.
+5. **FxView** — night outlines on spiders, projectiles, particles, floaters, HUD, menus and screens.
 
 ### Lighting
 
@@ -143,7 +148,7 @@ Supported flags: `--auto-start`, `--phase=title|night|dawn|win|gameover`, `--day
 The game logic is a direct port: same constants, stat tables, wave composition, costs, timings and steering. Intentional deviations are limited to engine-level details:
 
 - lighting uses a CPU alpha mask instead of Canvas2D compositing (visually equivalent),
-- the background's subpixel grass speckles are snapped to whole pixels; prop and tree placement is identical,
+- the ground, treeline, trees, bushes and rocks are redrawn at native 960×540 density; gathering nodes keep their positions, the decorative treeline does not,
 - the clickable title/end screens use Godot's input loop rather than DOM events,
 - the OS pointer is hidden and a pixel crosshair is drawn, matching `cursor: none`,
 - debug hooks live on an autoload instead of `window.__game`.

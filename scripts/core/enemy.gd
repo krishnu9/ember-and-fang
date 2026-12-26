@@ -6,6 +6,8 @@ static var _next_uid: int = 1
 
 var uid: int
 var type: String
+## `Game.time` when it appeared; the Widow's entrance is timed from this.
+var bornAt: float = 0.0
 var x: float
 var y: float
 var r: float
@@ -62,10 +64,19 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 		1.0 + (night - 1) * float(rules.get("speed_per_night", 0.02)))
 	var dmg_mul: float = (1.0 + (night - 1) * float(rules.get("dmg_per_night", 0.05))) \
 		* pow(float(rules.get("dmg_per_cycle", 1.15)), cycle - 1)
+	# The Long Night brings its own curve (ADR-0005); day and cycle are ignored.
+	var endless_scale: Dictionary = game.enemy_scale
+	if not endless_scale.is_empty():
+		hp_mul = endless_scale["hp"]
+		speed_mul = endless_scale["speed"]
+		dmg_mul = endless_scale["dmg"]
+		if p_type == "boss":
+			hp_mul *= endless_scale["boss_hp"]
 
 	uid = _next_uid
 	_next_uid += 1
 	type = p_type
+	bornAt = game.time
 	laneIndex = p_lane_index
 	var lane: Array = game.world.lanes[p_lane_index] if p_lane_index < game.world.lanes.size() else game.world.lanes[0]
 	var start: Vector2 = lane[0]

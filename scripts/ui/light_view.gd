@@ -30,8 +30,21 @@ func _draw() -> void:
 	var fire: Vector2 = game.world.campfire
 	holes.append([fire.x, fire.y - 4.0, 92.0 + game.upgrades["fire"] * 16.0, 0.98])
 	holes.append([game.world.tent.x, game.world.tent.y - 14.0, 42.0, 0.8])
-	if game.dog != null:
-		holes.append([game.dog.x, game.dog.y - 6.0, 18.0 if game.dog.ko > 0.0 else 44.0, 0.72])
+	# At the title he is drawn above the mask; in defeat nothing warm survives.
+	var dog_lit: bool = game.dog != null and not game.phase in ["title", "gameover"]
+	if dog_lit:
+		# Art bible D1: standing, he is revealed as strongly as the fire is. Downed,
+		# his light goes small and dim, and that darkness is the signal.
+		var down: bool = game.dog.ko > 0.0
+		holes.append([game.dog.x, game.dog.y - 6.0, 18.0 if down else 54.0, 0.72 if down else 0.98])
+	for e in game.enemies:
+		if e.dead:
+			continue
+		if e.type == "boss":
+			var entrance := widow_entrance(t - e.bornAt)
+			holes.append([e.x, e.y - 10.0, 34.0 + 44.0 * entrance, 0.55 + 0.4 * entrance])
+		else:
+			holes.append([e.x, e.y - 5.0, 17.0, 0.42])
 	for pad in game.world.pads:
 		if pad.tower == null:
 			continue
@@ -53,6 +66,8 @@ func _draw() -> void:
 		Color(1.0, 0.549, 0.235, 0.16))
 	_draw_glow(game.world.tent.x + 24.0, game.world.tent.y - 15.0, 26.0,
 		Color(1.0, 0.667, 0.314, 0.12))
+	if dog_lit and game.dog.ko <= 0.0:
+		_draw_glow(game.dog.x, game.dog.y - 8.0, 34.0, Color(Palette.C["ember"], 0.12))
 	for pad in game.world.pads:
 		if pad.tower != null and pad.tower.type == "brazier":
 			_draw_glow(pad.tower.x, pad.tower.y - 16.0, 34.0 * flicker,
@@ -71,6 +86,14 @@ func _draw() -> void:
 			_painter.px(x, y, 2, 1, Palette.C["eye"])
 			_painter.px(x + 4.0, y, 2, 1, Palette.C["eye"])
 			_painter.alpha = 1.0
+
+
+## How strongly the Widow's arrival is staged, 0 to 1, from seconds since she
+## appeared: the dark lifts off her, holds, then closes back in.
+static func widow_entrance(age: float) -> float:
+	if age < 0.0 or age > 3.4:
+		return 0.0
+	return minf(1.0, minf(age / 0.5, (3.4 - age) / 0.9))
 
 
 func _draw_glow(cx: float, cy: float, radius: float, color: Color) -> void:
