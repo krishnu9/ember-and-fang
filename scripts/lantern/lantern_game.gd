@@ -3,8 +3,12 @@ extends RefCounted
 ## The rules: towers shoot only what the light touches, and Sir Pip
 ## carries the light. Pure simulation; `LanternWorld` and `LanternUI` draw it.
 
-## Where a snuffer sits on a post that gives light: across from the foot, and up.
-const PERCH := {"lantern": Vector2(12, 40), "brazier": Vector2(0, 40)}
+## Where a snuffer sits on a post that gives light, by level: across from the foot, and up.
+const PERCH := {"lantern": [Vector2(9, 40), Vector2(0, 50), Vector2(0, 62)],
+	"brazier": [Vector2(0, 40), Vector2(0, 44), Vector2(0, 46)]}
+## Where a shot leaves the tower at each level, from its foot and facing right.
+const MUZZLE := {"arrow": [Vector2(24, -56), Vector2(24, -60), Vector2(24, -60)],
+	"brazier": [Vector2(0, -52), Vector2(0, -58), Vector2(0, -62)]}
 
 
 class Foe:
@@ -61,7 +65,9 @@ class Post:
 	var level: int = 1
 	var spent: int = 0
 	var cooldown: float = 0.3
-	var flash: float = 0.0
+	## Seconds since it last shot, and the side it shot to. Only the picture uses them.
+	var since_shot: float = 9.0
+	var left: bool = false
 	var web: float = 0.0
 	## How much of the light is smothered, from 0 to 1.
 	var smother: float = 0.0
@@ -731,8 +737,8 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 	if f.prey != null and (not posts.has(f.prey) or f.prey.out):
 		_let_go(f)
 	if f.clinging:
-		f.perch = move_toward(f.perch, PERCH[f.prey.type].y, 130.0 * dt)
-		if f.perch < PERCH[f.prey.type].y:
+		f.perch = move_toward(f.perch, _perch(f.prey).y, 130.0 * dt)
+		if f.perch < _perch(f.prey).y:
 			return true
 		var before := f.prey.smother
 		f.prey.smother = minf(1.0, before + dt / float(d["snuff_fade"]))
@@ -748,7 +754,7 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 	if not f.astray:
 		return false
 	# A step in front of the post, so it is drawn over it.
-	var goal := f.prey.pos + Vector2(PERCH[f.prey.type].x, 2) if f.prey != null else _path_pos(f)
+	var goal := f.prey.pos + Vector2(_perch(f.prey).x, 2) if f.prey != null else _path_pos(f)
 	if absf(goal.x - f.pos.x) > 0.6:
 		f.left = goal.x < f.pos.x
 	f.pos = f.pos.move_toward(goal, step)
@@ -758,6 +764,10 @@ func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
 		else:
 			f.astray = false
 	return true
+
+
+func _perch(p: Post) -> Vector2:
+	return PERCH[p.type][p.level - 1]
 
 
 ## The nearest burning post in reach that no other snuffer has picked.
@@ -796,7 +806,7 @@ func _free(p: Post) -> void:
 
 func _update_posts(dt: float) -> void:
 	for p in posts:
-		p.flash = maxf(0.0, p.flash - dt)
+		p.since_shot += dt
 		if p.smother > 0.0 and not p.out and not foes.any(func(o): return o.clinging and o.prey == p):
 			p.smother = maxf(0.0, p.smother - dt * 2.0)
 		if p.web > 0.0:
@@ -818,13 +828,17 @@ func _update_posts(dt: float) -> void:
 					stats["tower_dmg"] += hit(f, d["dmg"][i])
 					hit_any = true
 			p.cooldown = 1.0 / float(d["rate"][i]) if hit_any else 0.1
+			if hit_any:
+				p.since_shot = 0.0
 			continue
 		var target := _pick_target(p, float(d["range"]))
 		if target == null:
 			continue
 		p.cooldown = 1.0 / float(d["rate"][i])
-		p.flash = 0.12
-		shots.append({"kind": p.type, "pos": p.pos + Vector2(0, -52), "from": p.pos + Vector2(0, -52),
+		p.since_shot = 0.0
+		p.left = p.type == "arrow" and target.pos.x < p.pos.x
+		var from := p.pos + (MUZZLE[p.type][i] as Vector2) * Vector2(-1.0 if p.left else 1.0, 1.0)
+		shots.append({"kind": p.type, "pos": from, "from": from,
 			"foe": target, "to": target.pos, "dmg": float(d["dmg"][i]), "t": 0.0,
 			"burn": float(d["burn"][i]) if d.has("burn") else 0.0})
 		Audio.sfx("arrow" if p.type == "arrow" else "fire")

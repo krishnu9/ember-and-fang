@@ -102,6 +102,17 @@ func _ring(at: Vector2, r: float, col: Color, w := 2.0) -> void:
 
 
 func _world_marks() -> void:
+	# Moonlight on the edges of towers in the dark, so they can still be found.
+	for p in game.posts:
+		if game.dark > 0.0 and not game.is_lit(p.pos):
+			LanternArt.stamp(self, LanternArt.rim(LanternArt.tower_frame(p, game.time)), p.pos, LanternArt.TOWER_FOOT, p.left,
+				Color(0.55, 0.68, 0.9, 0.5 * game.dark))
+	# A brazier's flame rises out of its own pool of light, so it is lit again here.
+	for p in game.posts:
+		if p.type == "brazier" and p.smother == 0.0 and game.dark > 0.0:
+			var fire := Rect2(0, 0, 88, LanternArt.BRAZIER_RIM[p.level - 1])
+			draw_texture_rect_region(LanternArt.tex(LanternArt.tower_frame(p, game.time)),
+				Rect2(p.pos.round() - LanternArt.TOWER_FOOT, fire.size), fire)
 	# A spider in the dark is only a pair of eyes: seen, but not shootable.
 	for f in game.foes:
 		var face: Vector2 = LanternArt.face(f)
@@ -139,6 +150,7 @@ func _world_marks() -> void:
 				var dir := ((s["to"] as Vector2) - at).normalized() * 9.0
 				draw_line(at - dir, at + dir, INK, 4.0)
 				draw_line(at - dir, at + dir, Palette.C["cream"], 2.0)
+				draw_line(at - dir, at - dir * 0.6, Palette.C["red"], 4.0)
 			"venom":
 				# The ring is where it lands: Pip only has to be outside it.
 				_ring(s["to"], float(s["splash"]), Color(Palette.C["tealGlow"], 0.9))
@@ -387,14 +399,9 @@ func _build_panel() -> void:
 
 func _tower_icon(type: String, foot: Vector2, on: bool) -> void:
 	var tint := Color.WHITE if on else Color(0.5, 0.45, 0.55)
-	var tex: Texture2D
-	var src: Rect2
-	if type == "lantern":
-		tex = LanternArt.tex("lantern_1")
-		src = Rect2(8, 14, 36, 52)
-	else:
-		tex = ArtLibrary.tower_frames(type, 1)[0]
-		src = {"arrow": Rect2(38, 78, 52, 52), "brazier": Rect2(38, 72, 52, 60), "bramble": Rect2(38, 60, 58, 44)}[type]
+	var tex := LanternArt.tex("towers/%s_1_0" % type)
+	var src: Rect2 = {"arrow": Rect2(18, 38, 52, 52), "brazier": Rect2(18, 44, 52, 52), "bramble": Rect2(14, 68, 60, 48),
+		"lantern": Rect2(16, 34, 52, 52)}[type]
 	draw_texture_rect_region(tex, Rect2(foot - Vector2(src.size.x / 2, src.size.y).round(), src.size), src, tint)
 
 

@@ -7,6 +7,11 @@ const SPIDER_FOOT := {"boss": Vector2(58, 81)}
 const CLING_FOOT := Vector2(28, 52)
 const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
 	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "snuffer": Vector2(7, -11), "boss": Vector2(20, -29)}
+const TOWER_FOOT := Vector2(44, 110)
+## The row of each level's picture where the bowl starts and the flame ends.
+const BRAZIER_RIM: Array[int] = [68, 64, 62]
+## Seconds each of the three pictures after a shot is shown.
+const SHOT_FRAME := 0.09
 ## A spitter is half way up until this many seconds of its wind-up are left.
 const REAR_UP := 0.65
 
@@ -28,6 +33,21 @@ static func white(name: String) -> Texture2D:
 			for x in img.get_width():
 				img.set_pixel(x, y, Color(1, 1, 1, 1.0 if img.get_pixel(x, y).a > 0.0 else 0.0))
 		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
+
+
+## The upper edges of a picture in white, for a thin line of moonlight on it.
+static func rim(name: String) -> Texture2D:
+	var key := name + "^"
+	if not _cache.has(key):
+		var img: Image = tex(name).get_image().duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+		var edge := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.0 and (y == 0 or img.get_pixel(x, y - 1).a == 0.0 or x == 0 or img.get_pixel(x - 1, y).a == 0.0):
+					edge.set_pixel(x, y, Color.WHITE)
+		_cache[key] = ImageTexture.create_from_image(edge)
 	return _cache[key]
 
 
@@ -83,3 +103,13 @@ static func foe_frame(f: LanternGame.Foe, t: float) -> String:
 		return "spiders/spitter_spit_%d" % (0 if f.windup > REAR_UP else 1)
 	var rate := {"runner": 16.0, "armored": 6.0, "spitter": 8.0, "boss": 5.0}.get(f.type, 10.0) as float
 	return "spiders/%s_%d" % [f.type, 0 if f.stun > 0.0 else int(t * rate + f.seed) % 4]
+
+
+static func tower_frame(p: LanternGame.Post, t: float) -> String:
+	var name := "towers/%s_%d_" % [p.type, p.level]
+	if p.smother >= 0.5:
+		return name + "cold"
+	if p.since_shot < SHOT_FRAME * 3.0:
+		return name + "shoot_%d" % int(p.since_shot / SHOT_FRAME)
+	# Webbed towers hold still.
+	return name + str(0 if p.web > 0.0 else int(t * (4.0 if p.type in ["bramble", "lantern"] else 8.0) + p.pos.x) % 4)

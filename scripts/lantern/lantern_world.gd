@@ -52,14 +52,10 @@ func _fire() -> void:
 
 
 func _post(p: LanternGame.Post) -> void:
-	LanternArt.shadow(self, p.pos + Vector2(0, 2), 22, 8)
-	if p.type == "lantern":
-		LanternArt.stamp(self, LanternArt.tex("lantern_%d" % p.level), p.pos, Vector2(22, 86), false,
-			Color.WHITE.lerp(Color(0.42, 0.42, 0.58), p.smother))
-	else:
-		var frames := ArtLibrary.tower_frames(p.type, p.level)
-		var foot: Vector2i = ArtLibrary.anchor_of("tower_" + p.type)
-		LanternArt.stamp(self, frames[int(game.time * 8.0 + p.pos.x) % frames.size()], p.pos, Vector2(foot))
+	LanternArt.shadow(self, p.pos + Vector2(0, 2), 24, 8)
+	# A smothered light darkens as it goes, then shows its cold picture.
+	LanternArt.stamp(self, LanternArt.tex(LanternArt.tower_frame(p, game.time)), p.pos, LanternArt.TOWER_FOOT, p.left,
+		Color.WHITE.lerp(Color(0.6, 0.6, 0.75), p.smother))
 	if p.web > 0.0:
 		LanternArt.stamp(self, LanternArt.tex("web"), p.pos + Vector2(0, -30), Vector2(36, 32))
 

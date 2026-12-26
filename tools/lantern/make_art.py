@@ -3,6 +3,8 @@
 
     python3 tools/lantern/make_art.py        (needs numpy and Pillow)
 
+The defenses are made by make_towers.py next to it.
+
 Every sprite is drawn at one density: 1 art pixel = 1 render pixel at 960x540.
 Shapes are lit from the upper left in three flat tones, then outlined in ink.
 """
@@ -439,19 +441,6 @@ def fire(f):
     return a
 
 
-def lantern_post(lv):
-    a = Art(44, 92)
-    a.rect(19, 22, 5, 62, c("7e5735")); a.rect(19, 22, 2, 62, c("a8794a")); a.rect(14, 82, 15, 4, c("5d6678"))
-    a.line(21, 26, 34, 20, c("7e5735"), 3)
-    w = 11 + lv * 2
-    x = 34 - w // 2
-    a.rect(33, 20, 2, 5, c("808b9e")); a.rect(x, 25, w, 3, c("808b9e")); a.rect(x, 28, w, 10 + lv, GOLD)
-    a.rect(x + 3, 30, w - 6, 6 + lv, c("fff6e0")); a.rect(x, 38 + lv, w, 3, c("5d6678"))
-    for i in range(lv):
-        a.rect(19, 50 + i * 7, 5, 3, GOLD)
-    return a.outline()
-
-
 def stump():
     a = Art(56, 32)
     a.blob(28, 19, 22, 9, (c("4a3626"), c("6e5138"), c("86653f")))
@@ -600,8 +589,6 @@ if __name__ == "__main__":
         snuffer_cling(f).save(f"spiders/snuffer_cling_{f}")
     for f in range(4):
         fire(f).save(f"fire_{f}")
-    for lv in (1, 2, 3):
-        lantern_post(lv).save(f"lantern_{lv}")
     for f in range(3):
         ember(f).save(f"ember_{f}")
     stump().save("stump"); web().save("web")
