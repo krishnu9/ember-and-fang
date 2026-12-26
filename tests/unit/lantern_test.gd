@@ -15,6 +15,9 @@ static func run(check: Callable) -> void:
 	_test_snapshot(check)
 	_test_bad_save(check)
 	_test_data(check)
+	_test_long_night(check)
+	_test_long_save(check)
+	_test_long_waves(check)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
 	LanternSave.path = real
 
@@ -158,3 +161,102 @@ static func _test_data(check: Callable) -> void:
 			for group in wave:
 				known = known and g.data["enemies"].has(group["type"]) and int(group["lane"]) in [0, 1]
 	check.call(known, "every wave uses known spiders and lanes")
+
+
+## Clears the wave being fought by killing everything as soon as it appears.
+static func _clear_wave(g: LanternGame) -> void:
+	var target := g.cleared + 1
+	for i in 4000:
+		g.gap = 0.0
+		g.update(0.05)
+		for f in g.foes:
+			g.hit(f, 1e9)
+		if g.cleared >= target or g.state != "night":
+			return
+
+
+static func _at_camp(seed_value: int, hearts: int) -> LanternGame:
+	var g := LanternGame.new()
+	g.start(true)
+	g.run_seed = seed_value
+	g.hearts = hearts
+	g.begin_night()
+	for i in g.wave_count():
+		_clear_wave(g)
+	return g
+
+
+static func _test_long_night(check: Callable) -> void:
+	var g := _at_camp(7, 6)
+	check.call(g.state == "camp" and g.cleared == 5 and g.watch == 1, "camp comes after the fifth wave")
+	check.call(g.hearts == 6 and g.drops.is_empty(), "camp picks up the embers but does not mend the tent")
+	check.call(g.dark > 0.9, "camp stays dark")
+	var before := [g.embers, g.hearts]
+	_step(g, 30.0)
+	check.call(g.state == "camp" and [g.embers, g.hearts] == before, "waiting at camp gives nothing")
+	check.call(g.build(1, "lantern"), "towers can be built at camp")
+	check.call(g.offer.size() == 3 and g.offer.has("mend"), "a hurt tent can be offered mending")
+	g.pick_gift("mend")
+	check.call(g.hearts == 10 and g.offer.is_empty(), "one gift is taken and the rest are gone")
+	g.pick_gift("supplies")
+	check.call(g.offer.is_empty() and g.embers == before[0] - 35, "a second gift is refused")
+	g.begin_night()
+	_clear_wave(g)
+	check.call(g.state == "night" and g.cleared == 6 and g.long_wave() == 6, "the count goes on after camp")
+	g.hearts = 1
+	g.gap = 0.0
+	_step(g, 1.0)
+	g.spawn("crawler", 0, 1e5)
+	_step(g, 0.1)
+	check.call(g.state == "lost" and g.cleared == 6, "a lost wave is not counted")
+
+
+static func _test_long_save(check: Callable) -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+	var g := _at_camp(11, 8)
+	var campaign := LanternGame.new()
+	campaign.start()
+	LanternSave.put("run", campaign.snapshot())
+	LanternSave.put("long_run", g.snapshot())
+	var back := LanternGame.new()
+	back.restore(LanternSave.run(true))
+	check.call(back.state == "camp" and back.long_night and back.cleared == 5 and back.embers == g.embers,
+		"a Long Night comes back at its camp")
+	check.call(back.offer == g.offer and back.next_wave() == g.next_wave(), "a reload cannot re-roll gifts or waves")
+	back.pick_gift(back.offer[0])
+	back.restore(back.snapshot())
+	check.call(back.offer.is_empty(), "a gift already taken stays taken")
+	LanternSave.put("long_run", {})
+	check.call(LanternSave.run(true).is_empty() and not LanternSave.run().is_empty(), "each mode has its own run")
+	LanternSave.record_best(12, true)
+	check.call(LanternSave.best(true) == 12 and LanternSave.best() == 0, "each mode has its own record")
+	g.restore({"night": 1})
+	check.call(not g.long_night and g.state == "day" and g.wave_count() == 3, "five nights play as before after a Long Night")
+
+
+static func _test_long_waves(check: Callable) -> void:
+	var g := LanternGame.new()
+	g.start(true)
+	g.run_seed = 3
+	var cfg: Dictionary = g.data["long_night"]
+	var good := true
+	var lanes := {}
+	for n in range(1, 61):
+		var boss := false
+		for group in g._compose(n):
+			good = good and g.data["enemies"].has(group["type"]) and int(group["lane"]) in [0, 1] and int(group["count"]) >= 1
+			boss = boss or group["type"] == "boss"
+			lanes[int(group["lane"])] = true
+		good = good and boss == (n % 10 == 0)
+	check.call(good, "sixty waves use known spiders, with the Widow on every tenth")
+	check.call(lanes.size() == 2, "both paths are used")
+	var last := 0.0
+	var rises := true
+	for n in range(1, 101):
+		rises = rises and Endless.hp_mul(n, cfg) > last
+		last = Endless.hp_mul(n, cfg)
+	check.call(rises, "spiders get tougher every wave")
+	g._make_camp()
+	g.hearts = 10
+	g.perks.assign(g.data["perks"].keys())
+	check.call(g._gifts() == (["supplies"] as Array[String]), "there is always a gift when Pip knows every trick")

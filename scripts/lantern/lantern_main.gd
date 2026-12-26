@@ -9,6 +9,7 @@ extends Node2D
 var game := LanternGame.new()
 
 var _seen_state := ""
+var _seen_cleared := 0
 
 
 func _ready() -> void:
@@ -27,6 +28,10 @@ func _process(delta: float) -> void:
 	if game.state != _seen_state:
 		_save_on(_seen_state, game.state)
 		_seen_state = game.state
+	if game.cleared != _seen_cleared:
+		_seen_cleared = game.cleared
+		if game.long_night:
+			LanternSave.record_best(game.cleared, true)
 	ui.mouse = get_global_mouse_position()
 	ui.refresh_hover()
 	var pointing := ui.hover_spot >= 0 or ui.hover_foe != null
@@ -39,8 +44,14 @@ func _process(delta: float) -> void:
 	_push_lights()
 
 
-## A run is kept as it was at dawn, and again as it was when night fell.
+## A run is kept as it was at dawn or camp, and again as it was when that ended.
 func _save_on(before: String, now: String) -> void:
+	if game.long_night:
+		if now in ["camp", "night"]:
+			LanternSave.put("long_run", game.snapshot())
+		elif now == "lost":
+			LanternSave.put("long_run", {})
+		return
 	match now:
 		"night":
 			LanternSave.put("run", game.snapshot())
@@ -80,9 +91,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				game.bark()
 			KEY_ESCAPE:
-				if ui.open_spot >= 0:
+				if ui.open_spot >= 0 or ui.gift_open:
 					ui.close()
-				elif game.state in ["day", "night"]:
+				elif game.state in ["day", "night", "camp"]:
 					ui.paused = not ui.paused
 			KEY_M:
 				LanternSave.put("muted", Audio.toggle_mute())
@@ -97,7 +108,7 @@ func _click(at: Vector2) -> void:
 	if ui.open_spot >= 0:
 		ui.close()
 		return
-	if game.state not in ["day", "night"]:
+	if game.state not in ["day", "night", "camp"]:
 		return
 	if ui.hover_foe != null:
 		game.sic(ui.hover_foe)

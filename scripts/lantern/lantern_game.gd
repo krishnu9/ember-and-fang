@@ -66,7 +66,15 @@ class Pip:
 var data: Dictionary
 var state: String = "title"
 var night: int = 0
+## Which wave of this night, or of this watch in the Long Night. -1 before the first.
 var wave: int = -1
+## The Long Night: one day, then a night that never ends, in watches of a few
+## waves with a camp after each. The score is the number of waves cleared.
+var long_night: bool = false
+var watch: int = 0
+var cleared: int = 0
+## Fixes the waves and the gifts of a Long Night, so a reload cannot re-roll them.
+var run_seed: int = 0
 var gap: float = 0.0
 var time: float = 0.0
 ## 0 in daylight, 1 at full night. The view and the rules share it.
@@ -103,10 +111,14 @@ func _init() -> void:
 	_update_lights()
 
 
-func start() -> void:
+func start(p_long := false) -> void:
 	state = "day"
+	long_night = p_long
 	night = 0
 	wave = -1
+	watch = 0
+	cleared = 0
+	run_seed = randi() & 0x7fffffff
 	embers = int(data["start_embers"])
 	hearts = int(data["tent_hearts"])
 	pip = Pip.new()
@@ -124,6 +136,7 @@ func start() -> void:
 	freeze = 0.0
 	for key in stats:
 		stats[key] = 0
+	_update_lights()
 
 
 ## The run as it stands by day. `restore` puts it back.
@@ -131,12 +144,22 @@ func snapshot() -> Dictionary:
 	var built: Array = []
 	for p in posts:
 		built.append({"spot": p.spot, "type": p.type, "level": p.level, "spent": p.spent})
-	return {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
+	var run := {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
 		"posts": built, "stats": stats.duplicate()}
+	if long_night:
+		run.merge({"long_night": true, "watch": watch, "cleared": cleared, "seed": run_seed, "offer": offer.duplicate()})
+	return run
+
+
+## Back to the title. The run stays as it was last saved.
+func to_title() -> void:
+	start()
+	state = "title"
+	Audio.set_night(false)
 
 
 func restore(run: Dictionary) -> void:
-	start()
+	start(bool(run.get("long_night", false)))
 	night = clampi(int(run.get("night", 0)), 0, data["nights"].size() - 1)
 	embers = maxi(0, int(run.get("embers", embers)))
 	hearts = clampi(int(run.get("hearts", hearts)), 1, int(data["tent_hearts"]))
@@ -157,6 +180,15 @@ func restore(run: Dictionary) -> void:
 		posts.append(p)
 	for key in stats:
 		stats[key] = run.get("stats", {}).get(key, 0)
+	if long_night:
+		watch = maxi(0, int(run.get("watch", 0)))
+		cleared = watch * wave_count()
+		run_seed = int(run.get("seed", run_seed))
+		for id in run.get("offer", []):
+			if data["perks"].has(id) or data["long_night"]["gifts"].has(id):
+				offer.append(id)
+		if watch > 0:
+			state = "camp"
 	_update_lights()
 
 
@@ -249,8 +281,9 @@ func sell_value(p: Post) -> int:
 
 
 func begin_night() -> void:
-	if state != "day":
+	if state not in ["day", "camp"]:
 		return
+	offer.clear()
 	state = "night"
 	wave = -1
 	gap = 2.5
@@ -274,13 +307,54 @@ func pick_perk(id: String) -> void:
 	Audio.sfx("upgrade")
 
 
+## The one free gift at camp: a trick for Pip, or something for the tent or purse.
+func pick_gift(id: String) -> void:
+	if state != "camp" or not offer.has(id):
+		return
+	offer.clear()
+	if data["perks"].has(id):
+		perks.append(id)
+	else:
+		var gift: Dictionary = data["long_night"]["gifts"][id]
+		embers += int(gift.get("embers", 0))
+		hearts = mini(int(data["tent_hearts"]), hearts + int(gift.get("hearts", 0)))
+	Audio.sfx("upgrade")
+
+
+## The number of the wave being fought, or of the next one, counted from 1.
+func long_wave() -> int:
+	return watch * wave_count() + maxi(0, wave) + 1
+
+
+## The line that names the mood of the coming wave.
+func omen() -> String:
+	return String(Endless.pick(data["long_night"], watch * wave_count() + wave + 2, run_seed)["line"])
+
+
+## Wave `n` of this Long Night, in the form `data["nights"]` uses. Half the waves
+## are mirrored, so no path is ever the safe one.
+func _compose(n: int) -> Array:
+	var cfg: Dictionary = data["long_night"]
+	var swap := hash([run_seed, n]) % 2
+	var scaled := Endless.count_scale(n, cfg)
+	return Endless.pick(cfg, n, run_seed)["groups"].map(func(g: Dictionary) -> Dictionary:
+		var out := g.duplicate()
+		out["lane"] = int(g["lane"]) ^ swap
+		out["count"] = clampi(roundi(float(g["count"]) * scaled), 1, int(g["max_count"]))
+		return out)
+
+
 ## The wave that comes next, for the scouting badges. Empty when none is left.
 func next_wave() -> Array:
+	if long_night:
+		return _compose(watch * wave_count() + wave + 2) if wave + 1 < wave_count() else []
 	var waves: Array = data["nights"][night]
 	return waves[wave + 1] if wave + 1 < waves.size() else []
 
 
 func wave_count() -> int:
+	if long_night:
+		return int(data["long_night"]["waves_per_watch"])
 	return data["nights"][night].size()
 
 
@@ -315,7 +389,7 @@ func update(dt: float) -> void:
 	time += dt
 	shake = maxf(0.0, shake - dt * 16.0)
 	_heart_flash = maxf(0.0, _heart_flash - dt)
-	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title"] else 0.0, dt * 0.7)
+	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title", "camp"] else 0.0, dt * 0.7)
 	Particles.update(self, dt)
 	if freeze > 0.0:
 		freeze -= dt
@@ -334,8 +408,12 @@ func update(dt: float) -> void:
 	_update_posts(dt)
 	_update_shots(dt)
 	if state == "night" and foes.is_empty() and _queue.is_empty() and gap <= 0.0:
+		cleared += 1
 		if wave + 1 >= wave_count():
-			_night_won()
+			if long_night:
+				_make_camp()
+			else:
+				_night_won()
 		else:
 			gap = float(data["wave_gap"])
 
@@ -356,9 +434,10 @@ func _update_waves(dt: float) -> void:
 		if gap > 0.0:
 			return
 	if gap <= 0.0 and _queue.is_empty() and foes.is_empty() and wave + 1 < wave_count():
+		var groups := next_wave()
 		wave += 1
 		_wave_clock = 0.0
-		for g in data["nights"][night][wave]:
+		for g in groups:
 			for i in int(g["count"]):
 				_queue.append({"at": float(g.get("delay", 0.0)) + i * float(g["gap"]),
 					"type": g["type"], "lane": int(g["lane"])})
@@ -377,7 +456,7 @@ func spawn(type: String, lane: int, along: float) -> Foe:
 	f.lane = lane
 	f.along = along
 	f.side = 0.0 if type == "boss" else randf_range(-9.0, 9.0)
-	f.max_hp = float(d["hp"]) * (1.0 if type == "boss" else float(data["night_hp"][night]))
+	f.max_hp = float(d["hp"]) * _hp_scale(type)
 	f.hp = f.max_hp
 	f.speed = d["speed"]
 	f.armor = d["armor"]
@@ -388,6 +467,14 @@ func spawn(type: String, lane: int, along: float) -> Foe:
 		Audio.sfx("boss")
 		shake = 8.0
 	return f
+
+
+func _hp_scale(type: String) -> float:
+	if long_night:
+		var cfg: Dictionary = data["long_night"]
+		return Endless.boss_hp(long_wave(), cfg) if type == "boss" \
+			else float(cfg["hp_base"]) * Endless.hp_mul(long_wave(), cfg)
+	return 1.0 if type == "boss" else float(data["night_hp"][night])
 
 
 func _place(f: Foe) -> void:
@@ -773,15 +860,51 @@ func _update_drops(dt: float) -> void:
 	drops = drops.filter(func(e): return e["life"] > 0.0)
 
 
-func _night_won() -> void:
-	Audio.set_night(false)
-	Audio.sfx("dawn")
+func _rest() -> void:
 	shots.clear()
 	for p in posts:
 		p.web = 0.0
 	pip.ko = 0.0
 	pip.hp = pip.max_hp
 	marked = null
+
+
+## A pause in the dark after each watch. The tent does not mend by itself.
+func _make_camp() -> void:
+	_rest()
+	Audio.sfx("dawn")
+	# Everything is picked up at once, because the run is saved right now.
+	var found := 0
+	for e in drops:
+		found += int(e["value"])
+	drops.clear()
+	stats["fetched"] += found
+	watch += 1
+	wave = -1
+	embers += found + int(data["long_night"]["camp_embers"])
+	state = "camp"
+	offer.assign(_gifts())
+
+
+## Two tricks Pip does not know yet, then whatever fills the third card.
+func _gifts() -> Array[String]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([run_seed, "gift", watch])
+	var tricks: Array[String] = []
+	for id in data["perks"]:
+		if not perks.has(id):
+			tricks.insert(rng.randi_range(0, tricks.size()), id)
+	var out: Array[String] = tricks.slice(0, 2)
+	if hearts < int(data["tent_hearts"]):
+		out.append("mend")
+	out.append("supplies")
+	return out.slice(0, 3)
+
+
+func _night_won() -> void:
+	_rest()
+	Audio.set_night(false)
+	Audio.sfx("dawn")
 	if night + 1 >= data["nights"].size():
 		state = "won"
 		return

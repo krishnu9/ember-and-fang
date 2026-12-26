@@ -51,6 +51,12 @@ Towers shoot only what the light touches, and Sir Pip carries the light. Hold th
 
 Spiders drop embers, the only currency. Pip has to fetch them before they go cold. Each dawn Pip learns one of three tricks. The run is saved by day, so a lost night can be tried again.
 
+### The Long Night
+
+The second mode on the title screen. You get one day to build, then a night that never ends. Every fifth wave you make camp: build, upgrade, and take one of three gifts waiting at the fire. The Widow comes every tenth wave, spiders keep getting tougher, and the tent only mends if you choose that gift. Your score is the number of waves cleared. The run is saved at each camp and ends for good when the tent falls.
+
+`./run.sh --headless res://tests/lantern_long_sim.tscn -- 30` plays 30 runs with a simple bot, for tuning `long_night` in `data/lantern.json`.
+
 The rules are in `scripts/lantern/`, every balance number is in `data/lantern.json`, and `tools/lantern/make_art.py` (Python with numpy and Pillow) draws the sprites in `assets/lantern/`.
 
 ### The earlier game

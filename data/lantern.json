@@ -34,6 +34,33 @@
     "fetch": {"name": "GOOD FETCH", "desc": "EMBERS FLY IN\nFROM FARTHER OFF"},
     "strings": {"name": "TIGHT STRINGS", "desc": "ALL TOWERS\nSHOOT FASTER"}
   },
+  "long_night": {
+    "waves_per_watch": 5,
+    "boss_interval": 10,
+    "camp_embers": 60,
+    "hp_base": 0.75,
+    "curve": {"hp_ceil": 3.0, "hp_half": 24, "tail_start": 10, "tail_rate": 0.25, "count_ceil": 2.0, "count_half": 20, "boss_first": 0.35, "boss_step": 0.15},
+    "gifts": {
+      "mend": {"name": "MEND THE TENT", "desc": "ROWAN SLEEPS\nFOUR HEARTS BACK", "hearts": 4},
+      "supplies": {"name": "OLD EMBERS", "desc": "FOUND IN THE ASH\n120 EMBERS", "embers": 120}
+    },
+    "shapes": [
+      {"id": "first_feelers", "line": "SOMETHING STIRS IN THE TREELINE", "min_wave": 1, "max_wave": 5, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 12, "gap": 1.4}]},
+      {"id": "both_hands", "line": "THE CANOPY CLOSES IN", "min_wave": 2, "max_wave": 9, "groups": [{"lane": 0, "type": "crawler", "count": 6, "max_count": 11, "gap": 1.2}, {"lane": 1, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.2, "delay": 6}]},
+      {"id": "quick_feet", "line": "LIGHT FEET ON DRY LEAVES", "min_wave": 3, "max_wave": 14, "groups": [{"lane": 0, "type": "runner", "count": 6, "max_count": 12, "gap": 0.9}, {"lane": 0, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.1, "delay": 4}]},
+      {"id": "green_thread", "line": "THREADS ACROSS THE PATH", "min_wave": 4, "max_wave": 18, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 1.0}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 3}]},
+      {"id": "iron_lead", "line": "SOMETHING HEAVY COMES FIRST", "min_wave": 6, "max_wave": 22, "groups": [{"lane": 0, "type": "armored", "count": 3, "max_count": 6, "gap": 2.4}, {"lane": 1, "type": "runner", "count": 6, "max_count": 12, "gap": 0.9, "delay": 7}]},
+      {"id": "one_road", "line": "THEY HAVE CHOSEN A PATH", "min_wave": 7, "groups": [{"lane": 0, "type": "crawler", "count": 11, "max_count": 22, "gap": 0.7}, {"lane": 0, "type": "runner", "count": 4, "max_count": 8, "gap": 0.8, "delay": 5}]},
+      {"id": "spit_line", "line": "THE LEAVES HISS", "min_wave": 8, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 0.9}, {"lane": 1, "type": "spitter", "count": 2, "max_count": 5, "gap": 3, "delay": 3}]},
+      {"id": "shell_wall", "line": "THE GROUND KNOCKS BACK", "min_wave": 12, "groups": [{"lane": 0, "type": "armored", "count": 4, "max_count": 9, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 4}]},
+      {"id": "four_hands", "line": "EVERY PATH AT ONCE", "min_wave": 14, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 0.8}, {"lane": 1, "type": "runner", "count": 7, "max_count": 14, "gap": 0.7, "delay": 3}, {"lane": 1, "type": "armored", "count": 2, "max_count": 4, "gap": 2.5, "delay": 6}]},
+      {"id": "stampede", "line": "THE FERNS ARE SHAKING", "min_wave": 18, "groups": [{"lane": 0, "type": "runner", "count": 9, "max_count": 18, "gap": 0.6}, {"lane": 1, "type": "runner", "count": 7, "max_count": 14, "gap": 0.7, "delay": 8}]},
+      {"id": "siege", "line": "THEY ARE IN NO HURRY", "min_wave": 22, "groups": [{"lane": 0, "type": "armored", "count": 4, "max_count": 8, "gap": 2.2}, {"lane": 1, "type": "spitter", "count": 3, "max_count": 6, "gap": 3, "delay": 2}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 5}]},
+      {"id": "whole_wood", "line": "THE TREES ARE EMPTY NOW", "min_wave": 28, "groups": [{"lane": 0, "type": "crawler", "count": 8, "max_count": 16, "gap": 0.7}, {"lane": 1, "type": "runner", "count": 6, "max_count": 12, "gap": 0.7, "delay": 4}, {"lane": 1, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 6}, {"lane": 0, "type": "spitter", "count": 2, "max_count": 4, "gap": 4, "delay": 8}]},
+      {"id": "widow_walks", "line": "SHE COMES DOWN FROM THE BRANCHES", "min_wave": 10, "max_wave": 29, "boss": true, "groups": [{"lane": 0, "type": "boss", "count": 1, "max_count": 1, "gap": 1}, {"lane": 1, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.2, "delay": 8}]},
+      {"id": "widows_court", "line": "SHE DID NOT COME ALONE", "min_wave": 30, "boss": true, "groups": [{"lane": 0, "type": "boss", "count": 1, "max_count": 1, "gap": 1}, {"lane": 1, "type": "spitter", "count": 2, "max_count": 4, "gap": 4, "delay": 6}, {"lane": 1, "type": "runner", "count": 5, "max_count": 10, "gap": 0.8, "delay": 16}]}
+    ]
+  },
   "nights": [
     [
       [{"lane": 0, "type": "crawler", "count": 7, "gap": 1.5}],

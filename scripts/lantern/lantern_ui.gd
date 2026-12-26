@@ -11,13 +11,16 @@ var mouse := Vector2(-100, -100)
 var hover_spot := -1
 var hover_foe: LanternGame.Foe = null
 var open_spot := -1
+## The gift at the camp fire opens only when it is clicked.
+var gift_open := false
 var paused := false
 ## Click targets drawn this frame: [Rect2, Callable], topmost last.
 var buttons: Array = []
 
 var _hover_type := ""
-var _run := {}
-var _best := 0
+## The saved run and the record of each mode: the five nights, then the Long Night.
+var _runs := [{}, {}]
+var _bests := [0, 0]
 var _run_seen_in := ""
 
 
@@ -27,6 +30,7 @@ func _process(_dt: float) -> void:
 
 func close() -> void:
 	open_spot = -1
+	gift_open = false
 
 
 ## Runs the button under `at`. False means the click is for the world.
@@ -72,11 +76,15 @@ func _draw() -> void:
 		_title()
 		return
 	_hud()
-	if game.state in ["day", "night"]:
+	if game.state in ["day", "night", "camp"]:
 		_waves_badges()
+		if game.state == "camp" and not game.offer.is_empty():
+			_gift_marker()
 		if open_spot >= 0:
 			_build_panel()
 		_hint()
+	if game.state == "camp" and gift_open and not game.offer.is_empty():
+		_gifts()
 	if game.state == "dawn":
 		_dawn()
 	elif game.state in ["won", "lost"]:
@@ -234,16 +242,21 @@ func _hud() -> void:
 		draw_rect(Rect2(113 + i * 10, 27, 6, 14), (Palette.C["white"] if hurt else Palette.C["red"]) if on else Color("33263d"))
 	if game.state != "won" and game.state != "lost":
 		var label := "DAY %d" % (game.night + 1)
-		if game.state == "night":
+		if game.long_night:
+			label = {"day": "THE LAST DAYLIGHT", "camp": "CAMP   %d WAVES CLEARED" % game.cleared}.get(game.state,
+				"WAVE %d   CAMP AFTER %d" % [game.long_wave(), (game.watch + 1) * game.wave_count()])
+		elif game.state == "night":
 			label = "NIGHT %d   WAVE %d OF %d" % [game.night + 1, maxi(1, game.wave + 1), game.wave_count()]
 		_text(label, 900, 22, Palette.C["cream"], 2, "right")
 	if game.state == "day":
 		_button(Rect2(770, 484, 174, 40), "START NIGHT", func(): close(); game.begin_night(), true, true)
+	elif game.state == "camp":
+		_button(Rect2(770, 484, 174, 40), "BREAK CAMP", func(): close(); game.begin_night(), true, true)
 	elif game.state == "night":
 		_bark_button()
 		if game.gap > 0.0 and game.wave >= 0:
 			_button(Rect2(742, 484, 202, 40), "NEXT WAVE  %d" % ceili(game.gap), game.call_wave, true, true)
-	if game.state in ["day", "night"]:
+	if game.state in ["day", "night", "camp"]:
 		_button(Rect2(912, 14, 32, 32), "II", func(): paused = true)
 
 
@@ -290,13 +303,19 @@ func _waves_badges() -> void:
 
 func _hint() -> void:
 	var s := ""
-	if open_spot >= 0:
+	if open_spot >= 0 or gift_open:
 		return
 	if hover_foe != null and hover_foe != game.marked:
 		s = "%s: CLICK TO SEND PIP AFTER IT" % game.data["enemies"][hover_foe.type]["name"]
+	elif game.state == "camp" or game.long_night and game.state == "night" and game.gap > 0.0:
+		s = game.omen()
+		if game.state == "camp" and not game.offer.is_empty():
+			s = "A GIFT WAITS AT THE FIRE. TAKE IT NOW."
 	elif game.state == "day" and game.night == 0:
 		if game.posts.is_empty():
 			s = "CLICK A TREE STUMP TO BUILD ON IT"
+		elif game.long_night:
+			s = "AFTER THIS THE SUN DOES NOT COME BACK"
 		elif game.stats["fetched"] == 0 and game.embers >= 35:
 			s = "TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES"
 	elif game.state == "night" and game.night == 0:
@@ -304,7 +323,7 @@ func _hint() -> void:
 			s = "CLICK THE GROUND TO SEND PIP AND HIS LANTERN THERE"
 		elif game.stats["fetched"] < 12 and not game.drops.is_empty():
 			s = "SEND PIP TO FETCH EMBERS BEFORE THEY GO COLD"
-		elif game.wave == 1 and game.gap <= 0.0 and game.foes.size() > 0 and game.foes[0].along < 150:
+		elif not game.long_night and game.wave == 1 and game.gap <= 0.0 and game.foes.size() > 0 and game.foes[0].along < 150:
 			s = "NORTH THIS TIME. PIP CANNOT LIGHT BOTH LANES."
 	elif game.state == "day" and game.night == 1 and game.posts.size() > 0:
 		s = "GREEN WEAVERS WEB YOUR TOWERS. PIP CAN TEAR THEM FREE."
@@ -376,12 +395,12 @@ func _tower_icon(type: String, foot: Vector2, on: bool) -> void:
 
 
 ## Read once per screen: `_draw` runs every frame, the file does not change.
-func _saved_run() -> Dictionary:
+func _saved_run(long_night: bool) -> Dictionary:
 	if _run_seen_in != game.state:
 		_run_seen_in = game.state
-		_run = LanternSave.run()
-		_best = LanternSave.best()
-	return _run
+		_runs = [LanternSave.run(), LanternSave.run(true)]
+		_bests = [LanternSave.best(), LanternSave.best(true)]
+	return _runs[int(long_night)]
 
 
 func _veil(alpha: float) -> void:
@@ -395,42 +414,82 @@ func _title() -> void:
 	draw_texture_rect(LanternArt.tex("pip/idle_%d" % (int(game.time * 3.0) % 3)), Rect2(366, 196, 228, 144), false)
 	_text("TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES.", 480, 366, Palette.C["cream"], 2, "center")
 	_text("YOUR DOG CARRIES THE LIGHT.", 480, 390, Palette.C["cream"], 2, "center")
-	var run := _saved_run()
+	var run := _saved_run(false)
 	if run.is_empty():
-		_button(Rect2(370, 430, 220, 52), "PLAY", game.start, true, true)
+		_button(Rect2(250, 420, 460, 42), "FIVE NIGHTS", game.start, true, true)
 	else:
-		_button(Rect2(250, 430, 220, 52), "CONTINUE DAY %d" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
-		_button(Rect2(490, 430, 220, 52), "NEW GAME", game.start)
-	if _best > 0:
-		_text("BEST: %d OF %d NIGHTS" % [_best, game.data["nights"].size()], 480, 498, Palette.C["cream2"], 2, "center")
+		_button(Rect2(250, 420, 300, 42), "CONTINUE DAY %d" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
+		_button(Rect2(560, 420, 150, 42), "NEW GAME", game.start)
+	var vigil := _saved_run(true)
+	if vigil.is_empty():
+		_button(Rect2(250, 472, 460, 42), "THE LONG NIGHT", game.start.bind(true))
+	else:
+		_button(Rect2(250, 472, 300, 42), "LONG NIGHT, WAVE %d" % (int(vigil["cleared"]) + 1), func(): game.restore(vigil))
+		_button(Rect2(560, 472, 150, 42), "NEW NIGHT", game.start.bind(true))
+	if _bests[0] > 0:
+		_text("BEST", 730, 424, Palette.C["cream2"])
+		_text("%d OF %d NIGHTS" % [_bests[0], game.data["nights"].size()], 730, 444, Palette.C["cream2"])
+	if _bests[1] > 0:
+		_text("BEST", 730, 476, Palette.C["cream2"])
+		_text("%d WAVES" % _bests[1], 730, 496, Palette.C["cream2"])
 
 
 func _dawn() -> void:
 	_veil(0.5)
 	_text("DAWN. ROWAN SLEPT THROUGH IT.", 480, 122, Palette.C["gold"], 3, "center")
 	_text("TEACH PIP ONE THING", 480, 164, Palette.C["cream"], 2, "center")
+	_cards(game.pick_perk)
+
+
+## A gift over the fire. It waits there: nothing opens until it is clicked.
+func _gift_marker() -> void:
+	var at := (LanternMap.FIRE + Vector2(0, -74 + sin(game.time * 4.0) * 4.0)).round()
+	var r := Rect2(at - Vector2(20, 18), Vector2(40, 36))
+	_panel(r, Palette.C["cream"] if r.has_point(mouse) else Palette.C["gold"])
+	draw_rect(Rect2(at + Vector2(-10, -4), Vector2(20, 13)), Palette.C["red"])
+	draw_rect(Rect2(at + Vector2(-12, -8), Vector2(24, 5)), Palette.C["red"].lightened(0.15))
+	draw_rect(Rect2(at + Vector2(-2, -12), Vector2(4, 21)), Palette.C["gold"])
+	buttons.append([r.grow(6), func(): open_spot = -1; gift_open = true; Audio.sfx("ui")])
+
+
+func _gifts() -> void:
+	_veil(0.5)
+	_text("CAMP. THE NIGHT IS STILL OUT THERE.", 480, 122, Palette.C["gold"], 3, "center")
+	_text("TAKE ONE", 480, 164, Palette.C["cream"], 2, "center")
+	_cards(func(id: String): game.pick_gift(id); gift_open = false)
+	_button(Rect2(370, 372, 220, 44), "NOT YET", close)
+
+
+func _cards(pick: Callable) -> void:
 	for i in game.offer.size():
 		var id: String = game.offer[i]
-		var d: Dictionary = game.data["perks"][id]
-		var r := Rect2(150 + i * 226, 206, 208, 134)
+		var d: Dictionary = game.data["perks"].get(id, game.data["long_night"]["gifts"].get(id))
+		var r := Rect2(480 - game.offer.size() * 113 + 9 + i * 226, 206, 208, 134)
 		var hot := r.has_point(mouse)
 		_panel(r, Palette.C["gold"] if hot else Color("6b4d6e"))
 		_text(d["name"], r.get_center().x, r.position.y + 28, Palette.C["gold"], 2, "center")
 		var lines: PackedStringArray = String(d["desc"]).split("\n")
 		for n in lines.size():
 			BitmapFont.draw_text(self, lines[n], r.get_center().x, r.position.y + 66 + n * 22, Palette.C["cream"], {"scale": 2 if lines[n].length() < 17 else 1, "align": "center"})
-		buttons.append([r, func(): game.pick_perk(id)])
+		buttons.append([r, pick.bind(id)])
 
 
 func _ending() -> void:
 	_veil(0.62)
 	var won := game.state == "won"
 	_text("THE WIDOW IS DEAD" if won else "THEY WOKE ROWAN", 480, 128, Palette.C["gold"] if won else Palette.C["eye"], 5, "center")
-	_text("GOOD DOG." if won else "NIGHT %d, WAVE %d" % [game.night + 1, game.wave + 1], 480, 186, Palette.C["cream"], 3, "center")
+	var line := "GOOD DOG." if won else "NIGHT %d, WAVE %d" % [game.night + 1, game.wave + 1]
+	if game.long_night:
+		line = "%d WAVES CLEARED" % game.cleared
+	_text(line, 480, 186, Palette.C["cream"], 3, "center")
 	_text("SPIDERS STOPPED  %d" % game.stats["kills"], 480, 246, Palette.C["cream2"], 2, "center")
 	_text("EMBERS FETCHED %d, LEFT TO GO COLD %d" % [game.stats["fetched"], game.stats["cold"]], 480, 274, Palette.C["cream2"], 2, "center")
-	var run := _saved_run()
-	if won or run.is_empty():
+	var run := _saved_run(game.long_night)
+	_button(Rect2(370, 396, 220, 44), "TITLE", game.to_title)
+	if game.long_night:
+		_text("YOUR BEST  %d" % _bests[1], 480, 302, Palette.C["gold"], 2, "center")
+		_button(Rect2(370, 330, 220, 52), "TRY AGAIN", game.start.bind(true), true, true)
+	elif won or run.is_empty():
 		_button(Rect2(370, 330, 220, 52), "PLAY AGAIN", game.start, true, true)
 	else:
 		_button(Rect2(230, 330, 240, 52), "TRY DAY %d AGAIN" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
@@ -443,3 +502,6 @@ func _paused() -> void:
 	_text("CLICK GROUND: SEND PIP      CLICK SPIDER: SIC IT", 480, 256, Palette.C["cream"], 2, "center")
 	_text("SPACE: BARK      M: SOUND      F: FULL SCREEN", 480, 284, Palette.C["cream"], 2, "center")
 	_button(Rect2(370, 330, 220, 52), "RESUME", func(): paused = false, true, true)
+	_button(Rect2(370, 396, 220, 44), "TITLE", func(): paused = false; close(); game.to_title())
+	var kept := "THE NIGHT YOU ARE IN" if not game.long_night else "ANYTHING SINCE THE LAST CAMP"
+	_text("LEAVING LOSES %s." % kept, 480, 456, Palette.C["cream2"], 2, "center")
