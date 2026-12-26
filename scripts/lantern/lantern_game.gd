@@ -1,0 +1,724 @@
+class_name LanternGame
+extends RefCounted
+## Prototype rules: towers shoot only what the light touches, and Sir Pip
+## carries the light. Pure simulation; `LanternWorld` and `LanternUI` draw it.
+
+class Foe:
+	var type: String
+	var lane: int
+	var along: float = 0.0
+	var side: float = 0.0
+	var pos: Vector2
+	var hp: float
+	var max_hp: float
+	var speed: float
+	var armor: float
+	var stun: float = 0.0
+	var slow: float = 1.0
+	var slow_time: float = 0.0
+	var burn: float = 0.0
+	var burn_time: float = 0.0
+	var push: float = 0.0
+	var flash: float = 0.0
+	var attack: float = 0.6
+	var web_cd: float = 2.5
+	var brood_cd: float = 6.0
+	var lit: bool = false
+	var fighting: bool = false
+	var left: bool = false
+	var dead: bool = false
+	var seed: float = 0.0
+
+
+class Post:
+	var spot: int
+	var type: String
+	var pos: Vector2
+	var level: int = 1
+	var spent: int = 0
+	var cooldown: float = 0.3
+	var flash: float = 0.0
+	var web: float = 0.0
+
+
+class Pip:
+	var pos: Vector2 = LanternMap.HOME
+	var post: Vector2 = LanternMap.HOME
+	var hp: float
+	var max_hp: float
+	var ko: float = 0.0
+	var bite_cd: float = 0.0
+	var bite_time: float = 0.0
+	var bark_cd: float = 0.0
+	var bark_time: float = 0.0
+	var hurt: float = 0.0
+	var moving: bool = false
+	var left: bool = false
+	var clock: float = 0.0
+
+
+var data: Dictionary
+var state: String = "title"
+var night: int = 0
+var wave: int = -1
+var gap: float = 0.0
+var time: float = 0.0
+## 0 in daylight, 1 at full night. The view and the rules share it.
+var dark: float = 0.0
+var embers: int = 0
+var hearts: int = 10
+var pip := Pip.new()
+var foes: Array[Foe] = []
+var posts: Array[Post] = []
+var shots: Array[Dictionary] = []
+var drops: Array[Dictionary] = []
+var lights: Array[Vector3] = []
+var perks: Array[String] = []
+var offer: Array[String] = []
+var marked: Foe = null
+var stats := {"kills": 0, "bites": 0, "fetched": 0, "cold": 0, "leaks": 0, "tower_dmg": 0.0, "pip_dmg": 0.0}
+## True for the old scheme: WASD to move, click to bite. For comparison only.
+var direct: bool = false
+var axis := Vector2.ZERO
+var shake: float = 0.0
+## Shared with `Particles`, which only needs these three fields.
+var particles: Array = []
+var floaters: Array = []
+var ambientTimer: float = 0.0
+
+var _queue: Array[Dictionary] = []
+var _wave_clock: float = 0.0
+var _heart_flash: float = 0.0
+
+
+func _init() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/lantern.json"))
+	pip.max_hp = data["dog"]["hp"]
+	pip.hp = pip.max_hp
+	_update_lights()
+
+
+func start() -> void:
+	state = "day"
+	night = 0
+	wave = -1
+	embers = int(data["start_embers"])
+	hearts = int(data["tent_hearts"])
+	pip = Pip.new()
+	pip.max_hp = data["dog"]["hp"]
+	pip.hp = pip.max_hp
+	foes.clear()
+	posts.clear()
+	shots.clear()
+	drops.clear()
+	perks.clear()
+	offer.clear()
+	_queue.clear()
+	gap = 0.0
+	marked = null
+	for key in stats:
+		stats[key] = 0
+
+
+# --- Orders ---------------------------------------------------------------
+
+func send(to: Vector2) -> void:
+	marked = null
+	pip.post = to.clamp(LanternMap.WALK.position, LanternMap.WALK.end)
+
+
+func sic(foe: Foe) -> void:
+	marked = foe
+
+
+func bark() -> bool:
+	var d: Dictionary = data["dog"]
+	if pip.bark_cd > 0.0 or pip.ko > 0.0 or state != "night":
+		return false
+	pip.bark_cd = float(d["bark_cd"]) - (4.0 if perks.has("bark") else 0.0)
+	pip.bark_time = 0.45
+	var radius := bark_radius()
+	for f in foes:
+		if LanternMap.ground_dist(f.pos, pip.pos) <= radius:
+			f.push += float(d["bark_push"]) * (0.3 if f.type == "boss" else 1.0)
+			f.stun = maxf(f.stun, float(d["bark_stun"]))
+	for p in posts:
+		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= radius:
+			_free(p)
+	shake = maxf(shake, 5.0)
+	Particles.spawn_ring(self, pip.pos.x, pip.pos.y - 12, Palette.C["gold"], radius, 340, 0.4)
+	Particles.spawn_ring(self, pip.pos.x, pip.pos.y - 12, Palette.C["cream"], radius, 260, 0.35)
+	Particles.spawn_text(self, "WOOF!", pip.pos.x, pip.pos.y - 62, Palette.C["gold"], {"scale": 2})
+	Audio.sfx("bark")
+	return true
+
+
+func post_at(spot: int) -> Post:
+	for p in posts:
+		if p.spot == spot:
+			return p
+	return null
+
+
+func build(spot: int, type: String) -> bool:
+	var cost := int(data["towers"][type]["cost"])
+	if post_at(spot) != null or embers < cost:
+		Audio.sfx("error")
+		return false
+	embers -= cost
+	var p := Post.new()
+	p.spot = spot
+	p.type = type
+	p.pos = LanternMap.SPOTS[spot]
+	p.spent = cost
+	posts.append(p)
+	_burst(p.pos, [Palette.C["dirt5"], Palette.C["gold"]], 14)
+	Audio.sfx("build")
+	return true
+
+
+func upgrade_cost(p: Post) -> int:
+	if p.level >= 3:
+		return -1
+	return int(round(float(data["towers"][p.type]["cost"]) * float(data["upgrade_ratio"][p.level - 1])))
+
+
+func upgrade(p: Post) -> bool:
+	var cost := upgrade_cost(p)
+	if cost < 0 or embers < cost:
+		Audio.sfx("error")
+		return false
+	embers -= cost
+	p.spent += cost
+	p.level += 1
+	_burst(p.pos + Vector2(0, -20), [Palette.C["gold"], Palette.C["cream"]], 16)
+	Audio.sfx("upgrade")
+	return true
+
+
+func sell(p: Post) -> void:
+	embers += sell_value(p)
+	posts.erase(p)
+	Audio.sfx("build")
+
+
+## Full refund by day, so planning can be undone; two thirds at night.
+func sell_value(p: Post) -> int:
+	return p.spent if state == "day" else int(p.spent * 0.66)
+
+
+func begin_night() -> void:
+	if state != "day":
+		return
+	state = "night"
+	wave = -1
+	gap = 2.5
+	Audio.set_night(true)
+	Audio.sfx("wave")
+
+
+func call_wave() -> void:
+	if state == "night" and gap > 0.0:
+		gap = 0.0
+
+
+func pick_perk(id: String) -> void:
+	if state != "dawn" or not offer.has(id):
+		return
+	perks.append(id)
+	offer.clear()
+	night += 1
+	wave = -1
+	state = "day"
+	Audio.sfx("upgrade")
+
+
+## The wave that comes next, for the scouting badges. Empty when none is left.
+func next_wave() -> Array:
+	var waves: Array = data["nights"][night]
+	return waves[wave + 1] if wave + 1 < waves.size() else []
+
+
+func wave_count() -> int:
+	return data["nights"][night].size()
+
+
+# --- Numbers perks can change --------------------------------------------
+
+func pip_light() -> float:
+	var d: Dictionary = data["dog"]
+	return float(d["ko_light"]) if pip.ko > 0.0 else float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
+
+
+func bark_radius() -> float:
+	return float(data["dog"]["bark_radius"]) + (35.0 if perks.has("bark") else 0.0)
+
+
+func post_light(p: Post) -> float:
+	var lit = data["towers"][p.type].get("light", null)
+	if lit == null:
+		return 0.0
+	return float(lit[p.level - 1]) * (0.35 if p.web > 0.0 else 1.0)
+
+
+func is_lit(at: Vector2) -> bool:
+	for l in lights:
+		if LanternMap.ground_dist(at, Vector2(l.x, l.y)) <= l.z:
+			return true
+	return false
+
+
+# --- Update ---------------------------------------------------------------
+
+func update(dt: float) -> void:
+	time += dt
+	shake = maxf(0.0, shake - dt * 16.0)
+	_heart_flash = maxf(0.0, _heart_flash - dt)
+	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title"] else 0.0, dt * 0.7)
+	Particles.update(self, dt)
+	if state in ["title", "won", "lost"]:
+		pip.clock += dt
+		pip.moving = false
+		return
+	_update_pip(dt)
+	_update_lights()
+	_update_drops(dt)
+	if state != "night":
+		return
+	_update_waves(dt)
+	_update_foes(dt)
+	_update_posts(dt)
+	_update_shots(dt)
+	if state == "night" and foes.is_empty() and _queue.is_empty() and gap <= 0.0:
+		if wave + 1 >= wave_count():
+			_night_won()
+		else:
+			gap = float(data["wave_gap"])
+
+
+func _update_lights() -> void:
+	lights.clear()
+	lights.append(Vector3(LanternMap.FIRE.x, LanternMap.FIRE.y, float(data["fire_light"])))
+	lights.append(Vector3(pip.pos.x, pip.pos.y, pip_light()))
+	for p in posts:
+		var r := post_light(p)
+		if r > 0.0:
+			lights.append(Vector3(p.pos.x, p.pos.y, r))
+
+
+func _update_waves(dt: float) -> void:
+	if gap > 0.0:
+		gap -= dt
+		if gap > 0.0:
+			return
+	if gap <= 0.0 and _queue.is_empty() and foes.is_empty() and wave + 1 < wave_count():
+		wave += 1
+		_wave_clock = 0.0
+		for g in data["nights"][night][wave]:
+			for i in int(g["count"]):
+				_queue.append({"at": float(g.get("delay", 0.0)) + i * float(g["gap"]),
+					"type": g["type"], "lane": int(g["lane"])})
+		_queue.sort_custom(func(a, b): return a["at"] < b["at"])
+		Audio.sfx("wave")
+	_wave_clock += dt
+	while not _queue.is_empty() and _queue[0]["at"] <= _wave_clock:
+		var q: Dictionary = _queue.pop_front()
+		spawn(q["type"], q["lane"], 0.0)
+
+
+func spawn(type: String, lane: int, along: float) -> Foe:
+	var d: Dictionary = data["enemies"][type]
+	var f := Foe.new()
+	f.type = type
+	f.lane = lane
+	f.along = along
+	f.side = 0.0 if type == "boss" else randf_range(-9.0, 9.0)
+	f.max_hp = float(d["hp"]) * (1.0 if type == "boss" else float(data["night_hp"][night]))
+	f.hp = f.max_hp
+	f.speed = d["speed"]
+	f.armor = d["armor"]
+	f.seed = randf() * 10.0
+	_place(f)
+	foes.append(f)
+	if type == "boss":
+		Audio.sfx("boss")
+		shake = 8.0
+	return f
+
+
+func _place(f: Foe) -> void:
+	var c := LanternMap.curve(f.lane)
+	var at := c.sample_baked(f.along)
+	var ahead := c.sample_baked(f.along + 6.0) - at
+	var next := at + ahead.orthogonal().normalized() * f.side
+	if absf(ahead.x) > 0.6:
+		f.left = ahead.x < 0.0
+	f.pos = next
+
+
+func _update_pip(dt: float) -> void:
+	var d: Dictionary = data["dog"]
+	pip.clock += dt
+	pip.bite_cd = maxf(0.0, pip.bite_cd - dt)
+	pip.bite_time = maxf(0.0, pip.bite_time - dt)
+	pip.bark_cd = maxf(0.0, pip.bark_cd - dt)
+	pip.bark_time = maxf(0.0, pip.bark_time - dt)
+	pip.hurt = maxf(0.0, pip.hurt - dt)
+	pip.moving = false
+	if pip.ko > 0.0:
+		pip.ko -= dt
+		if pip.ko <= 0.0:
+			pip.hp = pip.max_hp * 0.6
+			Particles.spawn_text(self, "PIP IS UP!", pip.pos.x, pip.pos.y - 50, Palette.C["gold"], {"scale": 2})
+		return
+	if state == "day":
+		pip.hp = pip.max_hp
+	elif LanternMap.ground_dist(pip.pos, LanternMap.FIRE) < 90.0:
+		pip.hp = minf(pip.max_hp, pip.hp + float(d["rest"]) * dt)
+	var speed := float(d["speed"]) * (1.25 if perks.has("paws") else 1.0)
+	if marked != null and marked.dead:
+		pip.post = pip.pos
+		marked = null
+	for p in posts:
+		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
+			_free(p)
+	if direct:
+		if axis != Vector2.ZERO:
+			_walk(pip.pos + axis * 100.0, speed * dt)
+		pip.post = pip.pos
+		return
+	var prey := marked
+	var travelling := pip.pos.distance_to(pip.post) > float(d["leash"]) and marked == null
+	if prey == null and not travelling:
+		var best := float(d["leash"])
+		for f in foes:
+			var far := LanternMap.ground_dist(f.pos, pip.post)
+			if far < best:
+				best = far
+				prey = f
+	if prey != null:
+		var near := pip.pos.distance_to(prey.pos)
+		if near > float(d["reach"]) * 0.8:
+			_walk(prey.pos, speed * dt)
+		else:
+			pip.left = prey.pos.x < pip.pos.x
+		if near <= float(d["reach"]) + (26.0 if prey.type == "boss" else 0.0):
+			bite(prey)
+	elif pip.pos.distance_to(pip.post) > 3.0:
+		_walk(pip.post, speed * dt)
+
+
+func _walk(to: Vector2, step: float) -> void:
+	var before := pip.pos
+	pip.pos = pip.pos.move_toward(to, step).clamp(LanternMap.WALK.position, LanternMap.WALK.end)
+	pip.moving = true
+	if absf(pip.pos.x - before.x) > 0.05:
+		pip.left = pip.pos.x < before.x
+
+
+func bite(f: Foe) -> void:
+	if pip.bite_cd > 0.0 or pip.ko > 0.0:
+		return
+	pip.bite_cd = float(data["dog"]["bite_cd"])
+	pip.bite_time = 0.26
+	pip.left = f.pos.x < pip.pos.x
+	stats["bites"] += 1
+	stats["pip_dmg"] += hit(f, float(data["dog"]["bite"]) + (8.0 if perks.has("teeth") else 0.0))
+	_burst(f.pos + Vector2(0, -10), [Palette.C["cream"], Palette.C["purple5"]], 5)
+	Audio.sfx("biteHit")
+
+
+## Old-scheme bite: the closest spider within reach of the dog, in the
+## direction of the click.
+func bite_toward(at: Vector2) -> void:
+	var best: Foe = null
+	var near := float(data["dog"]["reach"]) + 8.0
+	for f in foes:
+		var to := f.pos - pip.pos
+		if to.length() < near and to.dot(at - pip.pos) > 0.0:
+			near = to.length()
+			best = f
+	if best != null:
+		bite(best)
+	elif pip.bite_cd <= 0.0 and pip.ko <= 0.0:
+		pip.bite_cd = float(data["dog"]["bite_cd"])
+		pip.bite_time = 0.26
+		pip.left = at.x < pip.pos.x
+		Audio.sfx("bite")
+
+
+func _update_foes(dt: float) -> void:
+	var blocked := 0
+	for f in foes:
+		var d: Dictionary = data["enemies"][f.type]
+		f.lit = is_lit(f.pos)
+		f.flash = maxf(0.0, f.flash - dt)
+		f.stun = maxf(0.0, f.stun - dt)
+		f.slow_time = maxf(0.0, f.slow_time - dt)
+		f.attack = maxf(0.0, f.attack - dt)
+		if f.burn_time > 0.0:
+			f.burn_time -= dt
+			f.hp -= f.burn * dt
+			stats["tower_dmg"] += f.burn * dt
+			if randf() < dt * 8.0:
+				_burst(f.pos + Vector2(0, -14), [Palette.C["orange"], Palette.C["ember"]], 1)
+			if f.hp <= 0.0:
+				_kill(f)
+				continue
+		if f.push > 0.0:
+			var step := minf(f.push, 420.0 * dt)
+			f.push -= step
+			f.along = maxf(0.0, f.along - step)
+			_place(f)
+		if f.stun > 0.0:
+			continue
+		if d.has("web_range"):
+			_web_attack(f, d, dt)
+		if d.has("brood"):
+			f.brood_cd -= dt
+			if f.brood_cd <= 0.0:
+				f.brood_cd = d["brood_cd"]
+				for i in int(d["brood"]):
+					var baby := spawn("crawler", f.lane, maxf(0.0, f.along + randf_range(-30, 40)))
+					baby.hp *= 0.6
+				Audio.sfx("boss")
+		# Pip can hold two spiders at a time; the rest stream past him.
+		f.fighting = pip.ko <= 0.0 and blocked < 2 and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
+		if f.fighting:
+			blocked += 1
+			if f.attack <= 0.0:
+				f.attack = 1.0
+				_hurt_pip(float(d["dmg"]))
+			if f.type != "boss":
+				continue
+		f.along += f.speed * (f.slow if f.slow_time > 0.0 else 1.0) * dt
+		_place(f)
+		if f.along >= LanternMap.curve(f.lane).get_baked_length() - 4.0:
+			f.dead = true
+			hearts = maxi(0, hearts - int(d["hearts"]))
+			stats["leaks"] += 1
+			_heart_flash = 0.5
+			shake = 7.0
+			Audio.sfx("hurt")
+			if hearts == 0:
+				state = "lost"
+				Audio.set_night(false)
+				Audio.sfx("lose")
+				return
+	foes = foes.filter(func(f): return not f.dead)
+
+
+func _hurt_pip(amount: float) -> void:
+	pip.hp -= amount
+	pip.hurt = 0.25
+	Audio.sfx("hurt")
+	if pip.hp <= 0.0:
+		pip.hp = 0.0
+		pip.ko = data["dog"]["ko_time"]
+		pip.post = pip.pos
+		marked = null
+		shake = 7.0
+		Particles.spawn_text(self, "PIP IS DOWN!", pip.pos.x, pip.pos.y - 50, Palette.C["eye"], {"scale": 2, "life": 1.6})
+
+
+func _web_attack(f: Foe, d: Dictionary, dt: float) -> void:
+	f.web_cd -= dt
+	if f.web_cd > 0.0:
+		return
+	var best: Post = null
+	var near := float(d["web_range"])
+	for p in posts:
+		var far := LanternMap.ground_dist(p.pos, f.pos)
+		if p.web <= 0.0 and far < near:
+			near = far
+			best = p
+	if best == null:
+		return
+	f.web_cd = d["web_cd"]
+	shots.append({"kind": "web", "pos": f.pos + Vector2(0, -20), "post": best})
+
+
+func _free(p: Post) -> void:
+	p.web = 0.0
+	Particles.spawn_text(self, "FREED!", p.pos.x, p.pos.y - 70, Palette.C["cream"], {"scale": 2})
+	_burst(p.pos + Vector2(0, -30), [Palette.C["web"], Palette.C["white"]], 14)
+	Audio.sfx("pickup")
+
+
+func _update_posts(dt: float) -> void:
+	for p in posts:
+		p.flash = maxf(0.0, p.flash - dt)
+		if p.web > 0.0:
+			p.web -= dt
+			continue
+		var d: Dictionary = data["towers"][p.type]
+		if p.type == "lantern":
+			continue
+		p.cooldown -= dt * (1.2 if perks.has("strings") else 1.0)
+		if p.cooldown > 0.0:
+			continue
+		var i := p.level - 1
+		if p.type == "bramble":
+			var hit_any := false
+			for f in foes:
+				if LanternMap.ground_dist(f.pos, p.pos) <= float(d["range"]):
+					f.slow = d["slow"][i]
+					f.slow_time = 1.0
+					stats["tower_dmg"] += hit(f, d["dmg"][i])
+					hit_any = true
+			p.cooldown = 1.0 / float(d["rate"][i]) if hit_any else 0.1
+			continue
+		var target := _pick_target(p, float(d["range"]))
+		if target == null:
+			continue
+		p.cooldown = 1.0 / float(d["rate"][i])
+		p.flash = 0.12
+		shots.append({"kind": p.type, "pos": p.pos + Vector2(0, -52), "from": p.pos + Vector2(0, -52),
+			"foe": target, "to": target.pos, "dmg": float(d["dmg"][i]), "t": 0.0,
+			"burn": float(d["burn"][i]) if d.has("burn") else 0.0})
+		Audio.sfx("arrow" if p.type == "arrow" else "fire")
+
+
+## The lit spider furthest along its lane; the one Pip was sent after wins.
+func _pick_target(p: Post, reach: float) -> Foe:
+	var best: Foe = null
+	var left := INF
+	for f in foes:
+		if not f.lit or LanternMap.ground_dist(f.pos, p.pos) > reach:
+			continue
+		if f == marked:
+			return f
+		var to_go := LanternMap.curve(f.lane).get_baked_length() - f.along
+		if to_go < left:
+			left = to_go
+			best = f
+	return best
+
+
+func _update_shots(dt: float) -> void:
+	for s in shots:
+		match s["kind"]:
+			"web":
+				var post: Post = s["post"]
+				s["pos"] = (s["pos"] as Vector2).move_toward(post.pos + Vector2(0, -30), 190.0 * dt)
+				if (s["pos"] as Vector2).distance_to(post.pos + Vector2(0, -30)) < 3.0:
+					post.web = data["web_time"]
+					s["done"] = true
+					Particles.spawn_text(self, "WEBBED!", post.pos.x, post.pos.y - 70, Palette.C["web"], {"scale": 2, "life": 1.2})
+					Audio.sfx("error")
+			"arrow":
+				var f: Foe = s["foe"]
+				var goal := (f.pos if not f.dead else s["to"] as Vector2) + Vector2(0, -10)
+				s["to"] = goal
+				s["pos"] = (s["pos"] as Vector2).move_toward(goal, 620.0 * dt)
+				if (s["pos"] as Vector2).distance_to(goal) < 4.0:
+					s["done"] = true
+					if not f.dead:
+						stats["tower_dmg"] += hit(f, s["dmg"])
+			"brazier":
+				var f: Foe = s["foe"]
+				if not f.dead:
+					s["to"] = f.pos
+				s["t"] += dt / 0.6
+				var t: float = minf(1.0, s["t"])
+				s["pos"] = (s["from"] as Vector2).lerp(s["to"], t) + Vector2(0, -sin(t * PI) * 46.0)
+				if t >= 1.0:
+					s["done"] = true
+					_explode(s["to"], s["dmg"], s["burn"])
+	shots = shots.filter(func(s): return not s.has("done"))
+
+
+func _explode(at: Vector2, dmg: float, burn: float) -> void:
+	var d: Dictionary = data["towers"]["brazier"]
+	for f in foes:
+		if LanternMap.ground_dist(f.pos, at) <= float(d["splash"]):
+			f.burn = maxf(f.burn, burn)
+			f.burn_time = d["burn_time"]
+			stats["tower_dmg"] += hit(f, dmg)
+	_burst(at + Vector2(0, -6), [Palette.C["orange"], Palette.C["gold"], Palette.C["red"]], 16)
+	Particles.spawn_ring(self, at.x, at.y, Palette.C["orange"], d["splash"], 170, 0.28)
+	Audio.sfx("explode")
+
+
+## Returns the damage that landed.
+func hit(f: Foe, amount: float) -> float:
+	if f.dead:
+		return 0.0
+	var dealt := maxf(1.0, amount - f.armor)
+	f.hp -= dealt
+	f.flash = 0.1
+	if f.hp <= 0.0:
+		_kill(f)
+	return dealt
+
+
+func _kill(f: Foe) -> void:
+	if f.dead:
+		return
+	f.dead = true
+	stats["kills"] += 1
+	_burst(f.pos + Vector2(0, -12), [Palette.C["purple4"], Palette.C["purple5"], Palette.C["web"]],
+		40 if f.type == "boss" else 12)
+	var worth := int(data["enemies"][f.type]["embers"])
+	while worth > 0:
+		var value := mini(worth, 10)
+		worth -= value
+		drops.append({"pos": f.pos + Vector2(randf_range(-12, 12), randf_range(-6, 6)) * (4.0 if f.type == "boss" else 1.0),
+			"value": value, "life": 14.0})
+	if f.type == "boss":
+		shake = 12.0
+		for other in foes:
+			if not other.dead:
+				_kill(other)
+
+
+func _update_drops(dt: float) -> void:
+	var reach := float(data["dog"]["fetch"])
+	var pull := 150.0 if perks.has("fetch") else 62.0
+	for e in drops:
+		# Dawn sweeps up what is left, so the last wave never punishes winning.
+		if state == "night":
+			e["life"] -= dt
+			if e["life"] <= 0.0:
+				stats["cold"] += int(e["value"])
+				continue
+		if pip.ko > 0.0:
+			continue
+		var at: Vector2 = e["pos"]
+		var far := at.distance_to(pip.pos)
+		if state != "night" or far < pull:
+			e["pos"] = at.move_toward(pip.pos, (420.0 if state != "night" else 210.0) * dt)
+		if (e["pos"] as Vector2).distance_to(pip.pos) < reach * 0.6:
+			e["life"] = 0.0
+			embers += int(e["value"])
+			stats["fetched"] += int(e["value"])
+			Particles.spawn_text(self, "+%d" % int(e["value"]), at.x, at.y - 24, Palette.C["ember"], {"scale": 2})
+			Audio.sfx("pickup")
+	drops = drops.filter(func(e): return e["life"] > 0.0)
+
+
+func _night_won() -> void:
+	Audio.set_night(false)
+	Audio.sfx("dawn")
+	shots.clear()
+	for p in posts:
+		p.web = 0.0
+	pip.ko = 0.0
+	pip.hp = pip.max_hp
+	marked = null
+	if night + 1 >= data["nights"].size():
+		state = "won"
+		return
+	embers += int(data["dawn_embers"])
+	hearts = mini(int(data["tent_hearts"]), hearts + int(data["dawn_hearts"]))
+	state = "dawn"
+	var pool: Array[String] = []
+	for id in data["perks"]:
+		if not perks.has(id):
+			pool.append(id)
+	pool.shuffle()
+	offer.assign(pool.slice(0, 3))
+
+
+func _burst(at: Vector2, colors: Array, count: int) -> void:
+	Particles.spawn_particles(self, at.x, at.y, count, {"colors": colors, "speed": 90, "gravity": 190, "life": 0.4, "size": 2})
