@@ -4,7 +4,7 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-This is the **Godot 4.7 port** of the original Canvas2D web game. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font, music and sound are still generated in code.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font and sound are still generated in code. The lantern game's night theme is recorded: `assets/audio/`, with its source in `tools/music/night-theme/`.
 
 ## Sprites
 
