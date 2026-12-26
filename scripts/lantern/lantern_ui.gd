@@ -96,7 +96,7 @@ func _ring(at: Vector2, r: float, col: Color, w := 2.0) -> void:
 func _world_marks() -> void:
 	# A spider in the dark is only a pair of eyes: seen, but not shootable.
 	for f in game.foes:
-		var face: Vector2 = LanternArt.FACES[f.type]
+		var face: Vector2 = LanternArt.face(f)
 		if f.left:
 			face.x = -face.x
 		if not f.lit and game.dark > 0.4:
@@ -111,6 +111,11 @@ func _world_marks() -> void:
 		if f == game.marked or f == hover_foe:
 			var r := 44.0 if f.type == "boss" else 22.0
 			_corners(f.pos + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
+		# A sac about to burst glows, so an aimed shot can be seen in the dark too.
+		if f.windup > 0.0 and not f.lit:
+			var sac := (f.pos + Vector2(12 if f.left else -12, -20)).round()
+			draw_circle(sac, 9, Color(Palette.C["tealGlow"], 0.35))
+			draw_circle(sac, 6, Palette.C["tealGlow"])
 	for e in game.drops:
 		if e["life"] < 4.0 and int(e["life"] * 8.0) % 2 == 0:
 			continue
@@ -126,6 +131,13 @@ func _world_marks() -> void:
 				var dir := ((s["to"] as Vector2) - at).normalized() * 9.0
 				draw_line(at - dir, at + dir, INK, 4.0)
 				draw_line(at - dir, at + dir, Palette.C["cream"], 2.0)
+			"venom":
+				# The ring is where it lands: Pip only has to be outside it.
+				_ring(s["to"], float(s["splash"]), Color(Palette.C["tealGlow"], 0.9))
+				_ring(s["to"], float(s["splash"]) * float(s["t"]), Color(Palette.C["tealGlow"], 0.5))
+				draw_circle(at, 7, INK)
+				draw_circle(at, 6, Palette.C["green6"])
+				draw_circle(at, 4, Palette.C["tealGlow"])
 			_:
 				draw_circle(at, 7, Palette.C["orange"])
 				draw_circle(at, 4, Palette.C["ember"])
@@ -296,6 +308,8 @@ func _hint() -> void:
 			s = "NORTH THIS TIME. PIP CANNOT LIGHT BOTH LANES."
 	elif game.state == "day" and game.night == 1 and game.posts.size() > 0:
 		s = "GREEN WEAVERS WEB YOUR TOWERS. PIP CAN TEAR THEM FREE."
+	elif game.state == "day" and game.night == 2:
+		s = "SPITTERS AIM AT PIP. MOVE HIM OUT OF THE RING, OR BARK."
 	if s != "":
 		_text(s, 480, 500, Palette.C["cream"], 2, "center")
 

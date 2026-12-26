@@ -10,6 +10,7 @@ static func run(check: Callable) -> void:
 	_test_light_gates_towers(check)
 	_test_orders(check)
 	_test_webs(check)
+	_test_spit(check)
 	_test_widow_wound(check)
 	_test_snapshot(check)
 	_test_bad_save(check)
@@ -72,6 +73,36 @@ static func _test_webs(check: Callable) -> void:
 	g.send(g.posts[0].pos)
 	_step(g, 4.0)
 	check.call(g.posts[0].web == 0.0, "Pip tears a webbed tower free")
+
+
+## A spitter in range of Pip, both far from the camp fire that would heal him.
+static func _spitter_aiming(g: LanternGame) -> LanternGame.Foe:
+	var f := g.spawn("spitter", 0, 600.0)
+	g.pip.pos = f.pos + Vector2(120, 0)
+	g.send(g.pip.pos)
+	f.spit_cd = 0.0
+	_step(g, 0.1)
+	return f
+
+
+static func _test_spit(check: Callable) -> void:
+	var g := _quiet_night()
+	var f := _spitter_aiming(g)
+	check.call(f.windup > 0.0 and g.shots.is_empty(), "a spitter rears back before it spits")
+	_step(g, 2.0)
+	check.call(g.pip.hp < g.pip.max_hp, "venom hurts Pip if he stays put")
+	g = _quiet_night()
+	f = _spitter_aiming(g)
+	_step(g, 1.0)
+	check.call(g.shots.size() == 1, "the venom is in the air after the wind-up")
+	g.send(g.pip.pos + Vector2(80, 0))
+	_step(g, 1.0)
+	check.call(g.shots.is_empty() and g.pip.hp == g.pip.max_hp, "Pip dodges by leaving the ring")
+	g = _quiet_night()
+	f = _spitter_aiming(g)
+	g.bark()
+	_step(g, 0.5)
+	check.call(f.windup == 0.0 and g.shots.is_empty(), "a bark breaks a spitter's aim")
 
 
 static func _test_widow_wound(check: Callable) -> void:

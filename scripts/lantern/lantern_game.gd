@@ -23,6 +23,11 @@ class Foe:
 	var attack: float = 0.6
 	var web_cd: float = 2.5
 	var brood_cd: float = 6.0
+	var spit_cd: float = 2.0
+	## Seconds left of rearing back before the venom flies; 0 when not aiming.
+	var windup: float = 0.0
+	## Seconds left of the lunge that follows the shot.
+	var lunge: float = 0.0
 	var lit: bool = false
 	var fighting: bool = false
 	var left: bool = false
@@ -177,6 +182,7 @@ func bark() -> bool:
 		if LanternMap.ground_dist(f.pos, pip.pos) <= radius:
 			f.push += float(d["bark_push"]) * (0.3 if f.type == "boss" else 1.0)
 			f.stun = maxf(f.stun, float(d["bark_stun"]))
+			f.windup = 0.0
 	for p in posts:
 		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= radius:
 			_free(p)
@@ -471,6 +477,7 @@ func _update_foes(dt: float) -> void:
 		f.stun = maxf(0.0, f.stun - dt)
 		f.slow_time = maxf(0.0, f.slow_time - dt)
 		f.attack = maxf(0.0, f.attack - dt)
+		f.lunge = maxf(0.0, f.lunge - dt)
 		if f.burn_time > 0.0:
 			f.burn_time -= dt
 			f.hp -= f.burn * dt
@@ -505,7 +512,10 @@ func _update_foes(dt: float) -> void:
 				f.attack = 1.0
 				_hurt_pip(float(d["dmg"]))
 			if f.type != "boss":
+				f.windup = 0.0
 				continue
+		if d.has("spit_range") and _spit_attack(f, d, dt):
+			continue
 		f.along += foe_speed(f) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
 		_place(f)
 		if f.along >= LanternMap.curve(f.lane).get_baked_length() - 4.0:
@@ -556,6 +566,30 @@ func _web_attack(f: Foe, d: Dictionary, dt: float) -> void:
 		return
 	f.web_cd = d["web_cd"]
 	shots.append({"kind": "web", "pos": f.pos + Vector2(0, -20), "post": best})
+
+
+## True while the spider stands still to aim or recover. It aims at where Pip is
+## when the venom leaves, so moving him is always enough to dodge.
+func _spit_attack(f: Foe, d: Dictionary, dt: float) -> bool:
+	if f.windup > 0.0:
+		f.windup -= dt
+		if f.windup <= 0.0:
+			f.windup = 0.0
+			f.spit_cd = d["spit_cd"]
+			f.lunge = 0.3
+			var from := f.pos + Vector2(-26 if f.left else 26, -14)
+			shots.append({"kind": "venom", "pos": from, "from": from, "to": pip.pos, "t": 0.0,
+				"time": float(d["spit_time"]), "dmg": float(d["spit_dmg"]), "splash": float(d["spit_splash"])})
+			Audio.sfx("fire")
+		return true
+	if f.lunge > 0.0:
+		return true
+	f.spit_cd -= dt
+	if f.spit_cd > 0.0 or pip.ko > 0.0 or LanternMap.ground_dist(f.pos, pip.pos) > float(d["spit_range"]):
+		return false
+	f.windup = d["spit_windup"]
+	f.left = pip.pos.x < f.pos.x
+	return true
 
 
 func _free(p: Post) -> void:
@@ -645,6 +679,13 @@ func _update_shots(dt: float) -> void:
 				if t >= 1.0:
 					s["done"] = true
 					_explode(s["to"], s["dmg"], s["burn"])
+			"venom":
+				s["t"] += dt / float(s["time"])
+				var t: float = minf(1.0, s["t"])
+				s["pos"] = (s["from"] as Vector2).lerp(s["to"], t) + Vector2(0, -sin(t * PI) * 54.0)
+				if t >= 1.0:
+					s["done"] = true
+					_splat(s["to"], s["dmg"], s["splash"])
 	shots = shots.filter(func(s): return not s.has("done"))
 
 
@@ -658,6 +699,14 @@ func _explode(at: Vector2, dmg: float, burn: float) -> void:
 	_burst(at + Vector2(0, -6), [Palette.C["orange"], Palette.C["gold"], Palette.C["red"]], 16)
 	Particles.spawn_ring(self, at.x, at.y, Palette.C["orange"], d["splash"], 170, 0.28)
 	Audio.sfx("explode")
+
+
+func _splat(at: Vector2, dmg: float, splash: float) -> void:
+	_burst(at + Vector2(0, -4), [Palette.C["tealGlow"], Palette.C["green6"], Palette.C["green5"]], 18)
+	Particles.spawn_ring(self, at.x, at.y, Palette.C["tealGlow"], splash, 150, 0.28)
+	Audio.sfx("explode")
+	if pip.ko <= 0.0 and LanternMap.ground_dist(pip.pos, at) <= splash:
+		_hurt_pip(dmg)
 
 
 ## Returns the damage that landed.

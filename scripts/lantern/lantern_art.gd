@@ -5,7 +5,9 @@ extends RefCounted
 const DIR := "res://assets/lantern/"
 const SPIDER_FOOT := {"boss": Vector2(58, 81)}
 const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
-	"weaver": Vector2(5, -13), "boss": Vector2(20, -29)}
+	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "boss": Vector2(20, -29)}
+## A spitter is half way up until this many seconds of its wind-up are left.
+const REAR_UP := 0.65
 
 static var _cache: Dictionary = {}
 
@@ -57,6 +59,17 @@ static func pip_frame(p: LanternGame.Pip) -> String:
 	return "pip/idle_%d" % [0, 0, 1, 2, 2, 1, 0, 3][int(p.clock * 4.0) % 8]
 
 
+## Where the eyes are, from the feet. They rise with a spitter that rears back.
+static func face(f: LanternGame.Foe) -> Vector2:
+	if f.windup > 0.0:
+		return Vector2(8, -20) if f.windup > REAR_UP else Vector2(8, -27)
+	return FACES[f.type]
+
+
 static func foe_frame(f: LanternGame.Foe, t: float) -> String:
-	var rate := {"runner": 16.0, "armored": 6.0, "boss": 5.0}.get(f.type, 10.0) as float
+	if f.lunge > 0.0:
+		return "spiders/spitter_spit_2"
+	if f.windup > 0.0:
+		return "spiders/spitter_spit_%d" % (0 if f.windup > REAR_UP else 1)
+	var rate := {"runner": 16.0, "armored": 6.0, "spitter": 8.0, "boss": 5.0}.get(f.type, 10.0) as float
 	return "spiders/%s_%d" % [f.type, 0 if f.stun > 0.0 else int(t * rate + f.seed) % 4]
