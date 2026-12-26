@@ -39,6 +39,7 @@ var focus := ""
 var only_types: Array = []
 ## Set by whoever owns the first night; adds "play it again" to the settings.
 var replay_first_night := Callable()
+var menu := LanternMenu.new(self)
 var settings := {"music": 8, "sound": 8, "shake": true}
 
 var _screen := ""
@@ -63,6 +64,8 @@ func _process(dt: float) -> void:
 	_open_for += dt
 	_ask_left -= dt
 	_notice_left -= dt
+	if game != null and game.state == "title":
+		menu.update(dt)
 	if _ask_left <= 0.0:
 		_asking = ""
 	if mouse != _last_mouse:
@@ -227,6 +230,9 @@ func refresh_hover() -> void:
 	for i in LanternMap.SPOTS.size():
 		var at: Vector2 = LanternMap.SPOTS[i]
 		var p := game.post_at(i)
+		# During the lesson a tower is not a menu: the click is for the ground by it.
+		if p != null and game.lesson != null:
+			continue
 		var box := Rect2(at + Vector2(-26, -18), Vector2(52, 34)) if p == null else Rect2(at + Vector2(-22, -76), Vector2(44, 88))
 		if box.has_point(mouse):
 			hover_spot = i
@@ -238,10 +244,16 @@ func _draw() -> void:
 	buttons.clear()
 	_tip = ""
 	if screen() != _screen:
+		var from := _screen
 		_screen = screen()
 		_open_for = 0.0
 		_asking = ""
 		focus = ""
+		if _screen == "title":
+			if from == "settings":
+				focus = "settings"
+			else:
+				menu.open()
 	_live = not is_menu()
 	_world_marks()
 	_particles()
@@ -258,7 +270,7 @@ func _draw() -> void:
 	_live = true
 	match _screen:
 		"title":
-			_title()
+			menu.draw()
 		"gifts":
 			_gifts()
 		"dawn":
@@ -363,8 +375,11 @@ func _world_marks() -> void:
 			_warning("web", p.pos + Vector2(0, -98 - 8 * p.level), p.web / float(game.data["web_time"]))
 		elif p.out:
 			_warning("out", p.pos + Vector2(0, -80 - LanternGame.perch_of(p).y), 0.0)
+		elif game.lesson != null and game.lesson.blind(p):
+			_warning("blind", p.pos + Vector2(0, -92), 0.0)
 		elif p.smother > 0.0:
 			_warning("bell", p.pos + Vector2(0, -80 - LanternGame.perch_of(p).y), _light_left(p))
+	_lesson_cues()
 	var pip := game.pip
 	if pip.ko > 0.0:
 		_bar(pip.pos + Vector2(-20, -40), 40, 1.0 - pip.ko / float(game.data["dog"]["ko_time"]), Palette.C["cream"])
@@ -378,6 +393,20 @@ func _world_marks() -> void:
 			_reach(p.type, p.pos, mini(3, p.level + int(open_spot >= 0 and focus == "upgrade")))
 		elif open_spot >= 0 and game.data["towers"].has(focus):
 			_reach(focus, LanternMap.SPOTS[spot], 1)
+
+
+## The first night points at the ground or at a stump before it uses words.
+func _lesson_cues() -> void:
+	if game.lesson == null or open_spot >= 0:
+		return
+	var at := game.lesson.ground_cue()
+	if at.is_finite():
+		_ring(at, 15.0 + 2.0 * sin(game.time * 6.0), Palette.C["cream"], 3.0)
+	var i := game.lesson.stump_cue()
+	if i >= 0:
+		at = LanternMap.SPOTS[i]
+		LanternArt.stamp(self, LanternArt.tex("stump"), at, Vector2(28, 16), false, Color(1, 1, 1, 0.75 + 0.25 * sin(game.time * 5.0)))
+		_ring(at, 36.0 + 2.0 * sin(game.time * 5.0), Palette.C["gold"], 2.0)
 
 
 func _eyes(f: LanternGame.Foe) -> void:
@@ -477,6 +506,21 @@ func _asking_button(r: Rect2, label: String, ask: String, act: Callable) -> void
 		_button(r, label, func(): _asking = label; _ask_left = ASK_TIME; Audio.sfx("ui"), true, false, label)
 
 
+func is_asking(id: String) -> bool:
+	return _asking == id
+
+
+## For a target that draws its own question: the first press asks, a later one acts.
+func ask_first(id: String, act: Callable) -> void:
+	if _asking != id:
+		_asking = id
+		_ask_left = ASK_TIME
+		Audio.sfx("ui")
+	elif ASK_TIME - _ask_left >= ASK_WAIT:
+		_asking = ""
+		act.call()
+
+
 ## Text on its own dark plate, for words that sit on the world.
 func _plate(r: Rect2, tip := "") -> void:
 	LanternStyle.panel(self, r)
@@ -495,6 +539,9 @@ func _window(r: Rect2) -> void:
 
 func _hud() -> void:
 	_run_seen_in = ""
+	if game.lesson != null:
+		_lesson_hud()
+		return
 	_plate(Rect2(14, 14, 248, 40), "ROWAN'S SLEEP. EVERY SPIDER THAT REACHES HIM TAKES SOME, AND BIG ONES TAKE MORE.")
 	draw_texture_rect(LanternArt.tex("ember_0"), Rect2(22, 20, 24, 26), false)
 	_text(str(game.embers), 50, 27, Palette.C["ember"])
@@ -520,8 +567,22 @@ func _hud() -> void:
 		_button(Rect2(762, 484, 184, 42), "BREAK CAMP", _break_camp, true, true)
 	elif game.state == "night":
 		_bark_button()
-		if game.gap > 0.0 and game.wave >= 0:
+		if game.hold:
+			_button(Rect2(752, 484, 194, 42), "CALL WAVE %d" % (game.wave + 2), game.call_wave, true, true, "next")
+		elif game.gap > 0.0 and game.wave >= 0:
 			_button(Rect2(752, 484, 194, 42), "NEXT WAVE  %d" % ceili(game.gap), game.call_wave, true, false, "next")
+
+
+## The first night brings the display in piece by piece, as each part starts to matter.
+func _lesson_hud() -> void:
+	if game.stats["fetched"] > 0 or game.lesson.step != "light":
+		_plate(Rect2(14, 14, 90, 40))
+		draw_texture_rect(LanternArt.tex("ember_0"), Rect2(22, 20, 24, 26), false)
+		_text(str(game.embers), 50, 27, Palette.C["ember"])
+	if game.lesson.shows_bark:
+		_bark_button()
+	_button(Rect2(776, 14, 122, 40), "SKIP", func(): close(); game.skip_lesson())
+	_button(Rect2(908, 14, 38, 40), "II", func(): paused = true)
 
 
 ## A gift left at the fire is lost for good, so it is offered once more.
@@ -562,7 +623,7 @@ func _bark_button() -> void:
 ## What comes next and from where, at the mouth of each lane. No secrets: a
 ## defense can only be planned against a threat that has been shown.
 func _waves_badges() -> void:
-	if game.state == "night" and game.gap <= 0.0:
+	if game.lesson != null or game.state == "night" and game.gap <= 0.0:
 		return
 	var by_lane := [{}, {}]
 	for g in game.next_wave():
@@ -617,12 +678,16 @@ func _hint() -> void:
 ## The one thing worth saying now, or "".
 func _advice() -> String:
 	var s := ""
+	if game.lesson != null:
+		return game.lesson.hint()
 	if hover_foe != null and hover_foe != game.marked:
 		s = "%s: CLICK TO SEND PIP AFTER IT" % game.data["enemies"][hover_foe.type]["name"]
 	elif game.state == "camp" or game.long_night and game.state == "night" and game.gap > 0.0:
 		s = game.omen()
 		if game.state == "camp" and not game.offer.is_empty():
 			s = "TAKE THE GIFT AT THE FIRE BEFORE YOU GO."
+	elif game.hold:
+		s = "ROWAN STIRRED. TRY THAT WAVE AGAIN." if game.retries > 0 else "BUILD WHAT YOU LIKE, THEN CALL THE WAVE."
 	elif game.state == "day" and game.night == 0:
 		if game.posts.is_empty():
 			s = "CLICK A TREE STUMP TO BUILD ON IT"
@@ -672,17 +737,21 @@ func _build_panel() -> void:
 
 func _offer_defenses(at: Vector2) -> void:
 	var types: Array = game.data["towers"].keys()
-	if not only_types.is_empty():
-		types = types.filter(func(t): return only_types.has(t))
+	var offered: Array = game.lesson.cards if game.lesson != null else only_types
+	if not offered.is_empty():
+		types = types.filter(func(t): return offered.has(t))
 	var rows := ceili(types.size() / 4.0)
-	var r := panel_rect(at, Vector2(452, 56 + rows * 76), 24)
+	# The lesson's few cards get a small panel that hides less of the night.
+	var small := game.lesson != null
+	var r := panel_rect(at, Vector2(244 if small else 452, 56 + rows * 76), 24)
+	var left := (244.0 - types.size() * 110.0 + 4.0) / 2.0 if small else 8.0
 	var chosen: String = focus if types.has(focus) else ""
 	_plate(r)
 	for i in types.size():
 		var type: String = types[i]
 		var open := game.unlocked(type)
 		var can := open and game.embers >= int(game.data["towers"][type]["cost"])
-		var card := Rect2(r.position + Vector2(8 + i % 4 * 110, 8 + i / 4 * 76), Vector2(106, 72))
+		var card := Rect2(r.position + Vector2(left + i % 4 * 110, 8 + i / 4 * 76), Vector2(106, 72))
 		draw_rect(card, LanternStyle.FACE if chosen == type else (Color("33263d") if open else LanternStyle.OFF))
 		_tower_icon(type, Vector2(card.get_center().x, card.position.y + 53), can, not open)
 		if open:
@@ -698,6 +767,10 @@ func _offer_defenses(at: Vector2) -> void:
 		return
 	var d: Dictionary = game.data["towers"][chosen]
 	var short := int(d["cost"]) - game.embers
+	if small:
+		_text(d["name"] if short <= 0 else "NEED %d MORE" % short, r.get_center().x, y, Palette.C["gold"], 2, "center")
+		_text(game.data["lesson"]["cards"][chosen], r.get_center().x, y + 20, Palette.C["cream"], 2, "center")
+		return
 	_text(d["name"], r.position.x + 12, y, Palette.C["gold"])
 	if not game.unlocked(chosen):
 		_text("OPENS %s" % _opens(chosen), r.end.x - 12, y, Palette.C["cream"], 2, "right")
@@ -724,8 +797,8 @@ func _tend(p: LanternGame.Post) -> void:
 		func(): game.upgrade(p), cost > 0 and short <= 0, true, "upgrade")
 	var sell := func(): game.sell(p); close()
 	var at := Rect2(r.position + Vector2(292, 76), Vector2(146, 42))
-	# Selling is free to undo by day, but costs a third at night.
-	if game.state == "day":
+	# Selling is free to undo while planning, but costs a third at night.
+	if game.planning():
 		_button(at, "SELL %d" % game.sell_value(p), sell)
 	else:
 		_asking_button(at, "SELL %d" % game.sell_value(p), "SURE? %d" % game.sell_value(p), sell)
@@ -847,32 +920,6 @@ func _saved_run(long_night: bool) -> Dictionary:
 	return _runs[int(long_night)]
 
 
-func _title() -> void:
-	draw_rect(VOID, Color(0.04, 0.04, 0.1, 0.45))
-	_text("EMBER & FANG", 480, 112, Palette.C["gold"], 8, "center")
-	draw_texture_rect(LanternArt.tex("pip/idle_%d" % (int(game.time * 3.0) % 3)), Rect2(366, 196, 228, 144), false)
-	_text("TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES.", 480, 366, Palette.C["cream"], 2, "center")
-	_text("YOUR DOG CARRIES THE LIGHT.", 480, 390, Palette.C["cream"], 2, "center")
-	var run := _saved_run(false)
-	if run.is_empty():
-		_button(Rect2(250, 420, 460, 42), "FIVE NIGHTS", game.start, true, true, "five")
-	else:
-		_button(Rect2(250, 420, 300, 42), "CONTINUE DAY %d" % (int(run["night"]) + 1), func(): game.restore(run), true, true, "five")
-		_button(Rect2(560, 420, 150, 42), "NEW GAME", game.start)
-	var vigil := _saved_run(true)
-	if vigil.is_empty():
-		_button(Rect2(250, 472, 460, 42), "THE LONG NIGHT", game.start.bind(true))
-	else:
-		_button(Rect2(250, 472, 300, 42), "LONG NIGHT, WAVE %d" % (int(vigil["cleared"]) + 1), func(): game.restore(vigil))
-		_button(Rect2(560, 472, 150, 42), "NEW NIGHT", game.start.bind(true))
-	if _bests[0] > 0:
-		_text("BEST", 730, 424, Palette.C["cream2"])
-		_text("%d OF %d NIGHTS" % [_bests[0], game.data["nights"].size()], 730, 444, Palette.C["cream2"])
-	if _bests[1] > 0:
-		_text("BEST", 730, 476, Palette.C["cream2"])
-		_text("%d WAVES" % _bests[1], 730, 496, Palette.C["cream2"])
-
-
 func _leave() -> void:
 	leaving.emit()
 	menus.clear()
@@ -915,12 +962,13 @@ func _paused() -> void:
 	_text("PAUSED", 480, 74, Palette.C["gold"], 5, "center")
 	_button(Rect2(330, 128, 300, 46), "RESUME", func(): paused = false, true, true)
 	_button(Rect2(330, 186, 300, LanternStyle.BUTTON_H), "SETTINGS", open_settings)
-	var keeps := game.state != "night"
+	var keeps := game.state != "night" or game.hold and game.wave < 0
 	if keeps:
 		_button(Rect2(330, 240, 300, LanternStyle.BUTTON_H), "SAVE AND LEAVE", _leave)
 	else:
 		_asking_button(Rect2(330, 240, 300, LanternStyle.BUTTON_H), "LEAVE", "LOSE THIS NIGHT?", _leave)
-		_text("LEAVING GOES BACK TO %s." % ("THE LAST CAMP" if game.long_night and game.watch > 0 else "NIGHTFALL"), 480, 294, Palette.C["cream"], 2, "center")
+		var kept := "THE LAST CAMP" if game.long_night and game.watch > 0 else ("THE TITLE" if game.lesson != null else "NIGHTFALL")
+		_text("LEAVING GOES BACK TO %s." % kept, 480, 294, Palette.C["cream"], 2, "center")
 	var rows := [["CLICK THE GROUND", "SEND PIP"], ["CLICK A SPIDER", "PIP HUNTS IT"], ["CLICK A STUMP", "BUILD"], ["SPACE", "BARK"]]
 	for i in rows.size():
 		_text(rows[i][0], 250, 326 + i * LanternStyle.LINE, Palette.C["cream2"])
@@ -935,7 +983,9 @@ func _paused() -> void:
 
 ## Opened from the pause menu, and from the title with `open_settings()`.
 func _settings() -> void:
-	var rows := 5 + int(replay_first_night.is_valid())
+	# Only from the title: in a run it would throw the run away.
+	var replay := replay_first_night.is_valid() and game.state == "title"
+	var rows := 5 + int(replay)
 	var top := 270.0 - (rows * 42 + 134) / 2.0
 	_window(Rect2(220, top, 520, rows * 42 + 134))
 	_text("SETTINGS", 480, top + 20, Palette.C["gold"], 3, "center")
@@ -955,7 +1005,7 @@ func _settings() -> void:
 	y = _switch(y, "mute", "ALL SOUND (M)", not Audio.muted, func(): LanternSave.put("muted", Audio.toggle_mute()))
 	y = _switch(y, "shake", "SCREEN SHAKE", settings["shake"], func(): _change("shake", not settings["shake"]))
 	y = _switch(y, "full", "FULL SCREEN (F)", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, toggle_full_screen)
-	if replay_first_night.is_valid():
+	if replay:
 		var r := Rect2(240, y, 480, 36)
 		_target(r, func(): menus.clear(); replay_first_night.call(), "replay")
 		LanternStyle.row(self, r, "PLAY THE FIRST NIGHT AGAIN", "", focus == "replay")

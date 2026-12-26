@@ -12,7 +12,7 @@ func _draw() -> void:
 	draw_texture(LanternArt.tex("clearing"), Vector2.ZERO)
 	var things: Array[Dictionary] = [{"y": LanternMap.FIRE.y, "draw": _fire}]
 	for i in LanternMap.SPOTS.size():
-		if game.post_at(i) == null:
+		if game.post_at(i) == null and not (game.state == "title" and i in LanternMap.UNDER_MENU):
 			_stump(i)
 	for p in game.posts:
 		things.append({"y": p.pos.y, "draw": _post.bind(p)})

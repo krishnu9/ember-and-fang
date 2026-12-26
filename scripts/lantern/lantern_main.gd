@@ -10,6 +10,7 @@ var game := LanternGame.new()
 
 var _seen_state := ""
 var _seen_cleared := 0
+var _in_lesson := false
 
 
 func _ready() -> void:
@@ -21,6 +22,7 @@ func _ready() -> void:
 	_seen_state = game.state
 	ui.load_settings()
 	ui.leaving.connect(_keep_run)
+	ui.replay_first_night = func(): game.start_lesson(not LanternSave.run().is_empty())
 
 
 func _notification(what: int) -> void:
@@ -29,9 +31,9 @@ func _notification(what: int) -> void:
 		_keep_run()
 
 
-## Leaving by day, at dawn or at camp loses nothing.
+## Leaving by day, at dawn, at camp or before the first wave is called loses nothing.
 func _keep_run() -> void:
-	if game.state in ["day", "dawn", "camp"]:
+	if game.state in ["day", "dawn", "camp"] or game.hold and game.wave < 0:
 		LanternSave.put(LanternSave.run_key(game.long_night), game.snapshot())
 
 
@@ -43,6 +45,12 @@ func _process(delta: float) -> void:
 		ui.close()
 		_save_on(_seen_state, game.state)
 		_seen_state = game.state
+	if (game.lesson != null) != _in_lesson:
+		_in_lesson = game.lesson != null
+		# Finished or skipped, and not just left for the title.
+		if not _in_lesson and game.gentle:
+			LanternSave.put("taught", true)
+			_keep_run()
 	if game.cleared != _seen_cleared:
 		_seen_cleared = game.cleared
 		if game.long_night:
@@ -80,7 +88,9 @@ func _save_on(before: String, now: String) -> void:
 		return
 	match now:
 		"night":
-			LanternSave.put("run", game.snapshot())
+			# The lesson is only kept once it is over.
+			if game.lesson == null:
+				LanternSave.put("run", game.snapshot())
 		"day":
 			if before == "dawn":
 				LanternSave.put("run", game.snapshot())
@@ -141,6 +151,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _click(at: Vector2) -> void:
+	if game.state == "title" and not ui.menu.going.is_null():
+		ui.menu.arrive()
+		return
 	if ui.press(at):
 		return
 	if ui.open_spot >= 0:

@@ -32,6 +32,8 @@ The window opens at 1920×1080; the game renders at a fixed logical resolution o
 
 ## How to play
 
+A new game opens with a short first night that teaches light, building, lamps and barking, and can be skipped.
+
 Towers shoot only what the light touches, and Sir Pip carries the light. Hold the camp for **5 nights** of three waves each. The Widow comes on the last one.
 
 | Input | Action |
