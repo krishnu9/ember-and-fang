@@ -113,6 +113,17 @@ func _world_marks() -> void:
 			var fire := Rect2(0, 0, 88, LanternArt.BRAZIER_RIM[p.level - 1])
 			draw_texture_rect_region(LanternArt.tex(LanternArt.tower_frame(p, game.time)),
 				Rect2(p.pos.round() - LanternArt.TOWER_FOOT, fire.size), fire)
+	# An owl's eyes shine, and what it watches is seen in full.
+	for p in game.posts:
+		if p.type == "owl" and p.web <= 0.0 and game.dark > 0.4 and not game.is_lit(p.pos):
+			for at: Vector2 in LanternArt.OWL_EYES[p.level - 1]:
+				var mid := (p.pos + at * Vector2(-1 if p.left else 1, 1)).round()
+				draw_rect(Rect2(mid + Vector2(-6, -2), Vector2(4, 4)), Palette.C["ember"])
+				draw_rect(Rect2(mid + Vector2(2, -2), Vector2(4, 4)), Palette.C["ember"])
+	for f in game.foes:
+		if f.watched:
+			LanternArt.stamp(self, LanternArt.tex(LanternArt.foe_frame(f, game.time)), f.body(), LanternArt.foe_foot(f), f.left, Color(0.8, 0.85, 1.0))
+			_ring(f.pos, 34.0 if f.type == "boss" else 18.0, Palette.C["ember"])
 	# A spider in the dark is only a pair of eyes: seen, but not shootable.
 	for f in game.foes:
 		var face: Vector2 = LanternArt.face(f)
@@ -151,6 +162,11 @@ func _world_marks() -> void:
 				draw_line(at - dir, at + dir, INK, 4.0)
 				draw_line(at - dir, at + dir, Palette.C["cream"], 2.0)
 				draw_line(at - dir, at - dir * 0.6, Palette.C["red"], 4.0)
+			"catapult":
+				LanternArt.shadow(self, (s["from"] as Vector2).lerp(s["to"], s["t"]), 7, 4)
+				draw_circle(at, 7, INK)
+				draw_circle(at, 6, Palette.C["stone4"])
+				draw_circle(at + Vector2(-2, -2), 3, Palette.C["white"])
 			"venom":
 				# The ring is where it lands: Pip only has to be outside it.
 				_ring(s["to"], float(s["splash"]), Color(Palette.C["tealGlow"], 0.9))
@@ -181,6 +197,8 @@ func _reach(type: String, at: Vector2, level: int) -> void:
 	var d: Dictionary = game.data["towers"][type]
 	if d.has("light"):
 		_ring(at, d["light"][level - 1], Color(Palette.C["gold"], 0.9))
+	if d.has("beam"):
+		_ring(at, d["beam"][level - 1], Color(Palette.C["ember"], 0.9))
 	if float(d["range"]) > 0.0:
 		_ring(at, d["range"], Color(Palette.C["cream"], 0.9))
 
@@ -345,6 +363,9 @@ func _hint() -> void:
 		s = "SPITTERS AIM AT PIP. MOVE HIM OUT OF THE RING, OR BARK."
 	elif game.state == "day" and game.night == 3:
 		s = "SNUFFERS SMOTHER YOUR LAMPS. BITE OR BARK TO SHAKE THEM OFF."
+	var gift := game.arrival(game.progress())
+	if gift != "" and game.state in ["day", "camp"] and not game.posts.any(func(p): return p.type == gift):
+		_text("NEW DEFENSE: %s" % game.data["towers"][gift]["name"], 480, 474, Palette.C["gold"], 2, "center")
 	if s != "":
 		_text(s, 480, 500, Palette.C["cream"], 2, "center")
 
@@ -354,16 +375,16 @@ func _hint() -> void:
 func _build_panel() -> void:
 	var at: Vector2 = LanternMap.SPOTS[open_spot]
 	var p := game.post_at(open_spot)
-	var types := ["arrow", "brazier", "bramble", "lantern"]
+	var types: Array = game.data["towers"].keys()
 	var w := 372.0 if p == null else 344.0
 	var x := clampf(at.x - w / 2, 10, 950 - w)
-	var h := 118.0
-	var y := at.y + 26 if at.y < 330 else at.y - h - (24 if p == null else 96)
+	var h := 202.0 if p == null else 118.0
+	var y := at.y + 26 if at.y < 300 else at.y - h - (24 if p == null else 96)
 	var r := Rect2(x, y, w, h)
 	_hover_type = ""
 	if p == null:
 		for i in types.size():
-			var card := Rect2(x + 8 + i * 90, y + 8, 86, 78)
+			var card := Rect2(x + 8 + i % 4 * 90, y + 8 + i / 4 * 84, 86, 78)
 			if card.has_point(mouse):
 				_hover_type = types[i]
 		if _hover_type != "":
@@ -376,7 +397,14 @@ func _build_panel() -> void:
 		for i in types.size():
 			var type: String = types[i]
 			var d: Dictionary = game.data["towers"][type]
-			var card := Rect2(x + 8 + i * 90, y + 8, 86, 78)
+			var card := Rect2(x + 8 + i % 4 * 90, y + 8 + i / 4 * 84, 86, 78)
+			if not game.unlocked(type):
+				draw_rect(card, Color("281d30"))
+				_tower_icon(type, Vector2(card.get_center().x, card.position.y + 56), false, true)
+				BitmapFont.draw_text(self, "%s %d" % ["CAMP" if game.long_night else "DAY", int(d["unlock"]) + (0 if game.long_night else 1)],
+					card.get_center().x, card.end.y - 17, Color("8a7a90"), {"scale": 2, "align": "center"})
+				buttons.append([card, func(): Audio.sfx("error")])
+				continue
 			var can := game.embers >= int(d["cost"])
 			draw_rect(card, Color("5a4260") if _hover_type == type else Color("33263d"))
 			_tower_icon(type, Vector2(card.get_center().x, card.position.y + 56), can)
@@ -385,8 +413,8 @@ func _build_panel() -> void:
 		var line := "PICK A DEFENSE"
 		if _hover_type != "":
 			var d: Dictionary = game.data["towers"][_hover_type]
-			line = d["desc"]
-		BitmapFont.draw_text(self, line, x + w / 2, y + 98, Palette.C["cream2"], {"scale": 1 if line.length() > 30 else 2, "align": "center"})
+			line = d["desc"] if game.unlocked(_hover_type) else "%s: NOT YET" % d["name"]
+		BitmapFont.draw_text(self, line, x + w / 2, y + 182, Palette.C["cream2"], {"scale": 1 if line.length() > 30 else 2, "align": "center"})
 	else:
 		var d: Dictionary = game.data["towers"][p.type]
 		_text("%s  LEVEL %d" % [d["name"], p.level], x + 14, y + 14, Palette.C["cream"])
@@ -397,11 +425,12 @@ func _build_panel() -> void:
 		_button(Rect2(x + 214, y + 64, 118, 40), "SELL %d" % game.sell_value(p), func(): game.sell(p); close())
 
 
-func _tower_icon(type: String, foot: Vector2, on: bool) -> void:
-	var tint := Color.WHITE if on else Color(0.5, 0.45, 0.55)
+func _tower_icon(type: String, foot: Vector2, on: bool, hidden := false) -> void:
+	var tint := Color.WHITE if on else (Color(0.2, 0.16, 0.24) if hidden else Color(0.5, 0.45, 0.55))
 	var tex := LanternArt.tex("towers/%s_1_0" % type)
 	var src: Rect2 = {"arrow": Rect2(18, 38, 52, 52), "brazier": Rect2(18, 44, 52, 52), "bramble": Rect2(14, 68, 60, 48),
-		"lantern": Rect2(16, 34, 52, 52)}[type]
+		"lantern": Rect2(16, 34, 52, 52), "mirror": Rect2(18, 35, 52, 52), "owl": Rect2(18, 28, 52, 52),
+		"catapult": Rect2(14, 62, 60, 52), "bell": Rect2(18, 44, 52, 52)}[type]
 	draw_texture_rect_region(tex, Rect2(foot - Vector2(src.size.x / 2, src.size.y).round(), src.size), src, tint)
 
 
@@ -450,6 +479,12 @@ func _dawn() -> void:
 	_text("DAWN. ROWAN SLEPT THROUGH IT.", 480, 122, Palette.C["gold"], 3, "center")
 	_text("TEACH PIP ONE THING", 480, 164, Palette.C["cream"], 2, "center")
 	_cards(game.pick_perk)
+	var gift := game.arrival(game.night + 1)
+	if gift != "":
+		_text("TODAY YOU CAN ALSO BUILD", 480, 372, Palette.C["cream"], 2, "center")
+		_tower_icon(gift, Vector2(480, 452), true)
+		_text(game.data["towers"][gift]["name"], 480, 462, Palette.C["gold"], 2, "center")
+		BitmapFont.draw_text(self, game.data["towers"][gift]["desc"], 480, 486, Palette.C["cream2"], {"scale": 2, "align": "center"})
 
 
 ## A gift over the fire. It waits there: nothing opens until it is clicked.

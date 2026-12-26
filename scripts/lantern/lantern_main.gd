@@ -86,6 +86,17 @@ func _push_lights() -> void:
 	var m: ShaderMaterial = night.material
 	m.set_shader_parameter("lights", packed)
 	m.set_shader_parameter("light_count", mini(24, game.lights.size()))
+	var ends: Array[Vector4] = []
+	var widths: Array[float] = []
+	for b in game.beams:
+		ends.append(Vector4(b["from"].x, b["from"].y, b["to"].x, b["to"].y))
+		widths.append(b["width"])
+	m.set_shader_parameter("beam_count", ends.size())
+	while ends.size() < 11:
+		ends.append(Vector4.ZERO)
+		widths.append(1.0)
+	m.set_shader_parameter("beam_ends", ends)
+	m.set_shader_parameter("beam_widths", widths)
 	m.set_shader_parameter("dark", game.dark)
 
 

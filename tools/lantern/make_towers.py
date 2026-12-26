@@ -11,6 +11,7 @@ an unlit defense is seen as a silhouette.
   <type>_<level>_<0-3>   the loop at rest
   <type>_<level>_shoot_* just after a shot
   <type>_<level>_cold    a light that has been put out
+  mirror_<level>_on      a mirror with Pip's light in it
 """
 import math
 
@@ -449,6 +450,207 @@ def lantern(lv, f=0, cold=False):
     return a
 
 
+# --------------------------------------------------------------------------
+# Mirror: Pip's light goes in, a beam comes out. Polished tin, then steel, then gold.
+# --------------------------------------------------------------------------
+GLASS = (c("7fa6c9"), c("bfe0ee"), c("f3fdff"))
+GLOW = (GOLD, EMBER, WHITE)
+
+
+def glass(a, x, y, rx, ry, rim, on, f):
+    r = new(); r.blob(x, y, rx + 4, ry + 4, rim); over(a, r)
+    g = new(); g.blob(x, y, rx, ry, GLOW if on else GLASS); g.outline(rim[0])
+    a.paste(g, 0, 0)
+    if rx > 8:
+        slide = (0, 1, 2, 1)[f % 4]
+        for k in range(3):
+            a.line(x - rx * .6 + k * 5 + slide, y + ry * .5 - k, x + k * 5 + slide, y - ry * .5 + k * 2, WHITE, 2 if k == 1 else 1)
+
+
+def mirror(lv, f=0, on=False):
+    a = new()
+    y = (54, 50, 48)[lv - 1]
+    rx, ry = ((11, 13), (14, 16), (15, 18))[lv - 1]
+    rim = (IRON, STONE, GILT)[lv - 1]
+    p = new()
+    if lv == 1:
+        beam(p, CX, y + 12, CX, GY - 6, 5); beam(p, CX - 1, 86, CX - 12, GY - 2, 4); beam(p, CX + 1, 86, CX + 12, GY - 2, 4, DARK)
+        over(a, p)
+    else:
+        beam(p, CX, y + 14, CX, GY - 6, 5 if lv == 2 else 7, IRON); over(a, p)
+        b = new()
+        b.rect(CX - 9, GY - 9, 19, 4, STONE[2]); b.rect(CX - 12, GY - 5, 25, 6, STONE[1])
+        b.rect(CX - 12, GY - 5, 25, 1, STONE[2]); b.rect(CX + 7, GY - 5, 6, 6, STONE[0]); over(a, b)
+        fork = new()
+        for s in (-1, 1):
+            for i in range(20):
+                t = i / 19 * math.pi / 2
+                fork.rect(CX + s * math.sin(t) * (rx + 7) - 1, y + 25 - (1 - math.cos(t)) * 25, 3, 3, (BROWN[1], IRON[2], GILT[1])[lv - 1])
+        over(a, fork)
+    if lv >= 2:
+        # A hound's ears on the frame
+        t = new()
+        for s in (-1, 1):
+            t.poly([(CX + s * 3, y - ry - 1), (CX + s * 11, y - ry - 11), (CX + s * 13, y - ry + 4)], rim[1])
+        over(a, t)
+    if lv == 3:
+        for s in (-1, 1):
+            glass(a, CX + s * 27, y + 6, 5, 7, rim, on, f)
+    glass(a, CX, y, rx, ry, rim, on, f)
+    if lv >= 2:
+        s = new(); crest(s, CX, y + ry + 13); over(a, s)
+    return a
+
+
+# --------------------------------------------------------------------------
+# Owl roost: as many owls as spiders it can watch.
+# --------------------------------------------------------------------------
+PLUME = ((c("6a4a3a"), c("9a7252"), c("c9a077")), (c("55607a"), c("8794ad"), c("c3cde0")), (c("a89c88"), c("ddd2bd"), c("fffaf0")))
+
+
+def bird(a, x, y, coat, blink, tilt=0):
+    """An owl whose claws are at (x, y)."""
+    t = PLUME[coat]
+    b = new()
+    b.blob(x, y - 12, 9, 12, t); b.blob(x, y - 8, 6, 8, (CREAM3, CREAM2, CREAM))
+    for s in (-1, 1):
+        b.poly([(x + tilt + s * 3, y - 21), (x + tilt + s * 9, y - 29), (x + tilt + s * 9, y - 17)], t[1])
+    b.outline()
+    for yy in (y - 10, y - 7, y - 4):
+        for dx in (-3, 1):
+            b.rect(x + dx + yy % 2, yy, 2, 1, t[1])
+    for s in (-1, 1):
+        if blink:
+            b.rect(x + tilt + s * 4 - 2, y - 17, 5, 2, t[0])
+        else:
+            b.blob(x + tilt + s * 4, y - 17, 4, 4, (GOLD, EMBER, WHITE)); b.rect(x + tilt + s * 4 - 1, y - 18, 2, 3, INK)
+    b.poly([(x + tilt - 2, y - 15), (x + tilt + 2, y - 15), (x + tilt, y - 10)], ORANGE)
+    a.paste(b, 0, 0)
+
+
+## Claws of each owl. scripts/lantern/lantern_art.gd holds the same numbers.
+PERCHES = (((46, 58),), ((29, 66), (60, 52)), ((25, 68), (45, 46), (66, 60)))
+
+
+def owl(lv, f=0):
+    a = new()
+    p = new()
+    beam(p, CX + 1, (58, 52, 46)[lv - 1], CX, GY - 4, (7, 8, 9)[lv - 1])
+    p.line(CX - 1, 90, CX - 12, 82, BROWN[1], 3)
+    for x, y in PERCHES[lv - 1]:
+        if abs(x - CX) > 5:
+            p.line(CX, y + 16, x, y + 2, BROWN[1], 4)
+            p.rect(x - 7, y, 15, 3, BROWN[2])
+    over(a, p)
+    h = new(); h.blob(CX, 88, 3, 4, (INK, INK, c("33263d"))); a.paste(h, 0, 0)
+    foot = new(); stones(foot, GY - 2, 10, 3, 6); over(a, foot)
+    if lv >= 2:
+        r = new()
+        r.rect(CX - 5, 94, 11, 4, (BLUE[1], GOLD)[lv - 2]); r.rect(CX - 5, 94, 11, 1, (BLUE[2], GILT[2])[lv - 2]); over(a, r)
+    for i, (x, y) in enumerate(PERCHES[lv - 1]):
+        bird(a, x, y, i, f == 3 and i == 0 or f == 1 and i == 1, (0, 0, 1, 0)[(f + i) % 4])
+    return a
+
+
+# --------------------------------------------------------------------------
+# Catapult: a stone in a cup. Bigger frame, bigger stone.
+# --------------------------------------------------------------------------
+def catapult(lv, f=0, swing=0.0, loaded=True):
+    """`swing` runs from 0, pulled back, to 1, thrown."""
+    a = new()
+    half = (18, 21, 23)[lv - 1]
+    up = (36, 40, 44)[lv - 1]
+    trim = (CREAM3, IRON[2], GOLD)[lv - 1]
+    px, py = CX + 4, GY - up
+    fr = new()
+    beam(fr, px - 13, GY - 11, px, py, 4); beam(fr, px + 12, GY - 11, px, py, 4, DARK); over(a, fr)
+    ang = math.radians(222 + swing * 88)
+    long, short = up * .82, 17
+    tx, ty = px + math.cos(ang) * long, py + math.sin(ang) * long
+    bx, by = px - math.cos(ang) * short, py - math.sin(ang) * short
+    arm = new(); beam(arm, bx, by, tx, ty, 4, (BROWN[1], BROWN[2], CREAM2)); over(a, arm)
+    w = new(); w.rect(bx - 6, by - 2, 13, 11, IRON[1]); w.rect(bx - 6, by - 2, 13, 2, IRON[2]); w.rect(bx - 6, by - 2, 3, 11, IRON[2]); over(a, w)
+    if loaded:
+        s = new(); r = (6, 7, 8)[lv - 1]
+        s.blob(tx - 1, ty - r + 1, r, r * .9, STONE)
+        if lv == 3:
+            for d in range(5):
+                t = math.pi + d * math.pi / 4
+                s.rect(tx - 2 + math.cos(t) * (r + 1), ty - r + math.sin(t) * (r + 1), 3, 3, STONE[2])
+        over(a, s)
+    cup = new(); cup.rect(tx - 7, ty, 14, 4, trim); over(a, cup)
+    pin = new(); pin.blob(px, py, 3.5, 3.5, (IRON, IRON, GILT)[lv - 1]); over(a, pin)
+    deck = new(); plank(deck, CX - half - 2, GY - 13, half * 2 + 5, 7)
+    for x in (-half + 2, half - 4):
+        deck.rect(CX + x, GY - 13, 3, 7, trim)
+    over(a, deck)
+    for x in (-half + 5, half - 5):
+        wh = new(); wh.blob(CX + x, GY - 5, 7, 7, BROWN); wh.blob(CX + x, GY - 5, 2.6, 2.6, (STONE, STONE, GILT)[lv - 1]); over(a, wh)
+    if lv >= 2:
+        s = new(); crest(s, CX, GY - 10); over(a, s)
+    if lv == 3:
+        fl = new(); pennant(fl, CX + half, GY - 42, f, 11); fl.rect(CX + half, GY - 28, 2, 16, BROWN[1]); over(a, fl)
+    return a
+
+
+# --------------------------------------------------------------------------
+# Bell: a yard bell, then a chapel bell, then a belfry of three.
+# --------------------------------------------------------------------------
+def clang(a, x, y, size, lean):
+    """A bell hanging from (x, y), swung `lean` pixels at the lip."""
+    b = new()
+    h = round(size * 1.7)
+    b.rect(x - 1, y - 3, 3, 4, IRON[1])
+    b.blob(x + lean * 1.3, y + h + 2, 2.6, 3, IRON)
+    for k in range(h):
+        t = k / (h - 1)
+        w = size * (.42 + .22 * min(1, t * 4) + .36 * t ** 3)
+        xx = x + lean * t
+        b.rect(xx - w, y + k, w * 2 + 1, 1, GILT[1]); b.rect(xx - w + 1, y + k, max(1, w * .3), 1, GILT[2]); b.rect(xx + w * .45, y + k, w * .55 + 1, 1, GILT[0])
+    b.rect(x + lean - size - 1, y + h - 1, size * 2 + 3, 2, GILT[2])
+    over(a, b)
+
+
+def bell(lv, f=0, lean=0):
+    a = new()
+    half = (13, 17, 20)[lv - 1]
+    top = (56, 50, 46)[lv - 1]
+    p = new()
+    for s in (-1, 1):
+        beam(p, CX + s * half, top, CX + s * (half + 2), GY - 3, 5, BROWN if lv < 3 else IRON)
+    beam(p, CX - half, GY - 19, CX + half, GY - 19, 4, DARK)
+    over(a, p)
+    ft = new()
+    for s in (-1, 1):
+        ft.blob(CX + s * (half + 2), GY - 3, 6, 4, STONE)
+    over(a, ft)
+    if lv == 1:
+        clang(a, CX, top + 6, 8, lean)
+    elif lv == 2:
+        clang(a, CX, top + 6, 11, lean)
+    else:
+        for s in (-1, 1):
+            clang(a, CX + s * 12, top + 5, 5, -lean * .7)
+        clang(a, CX, top + 9, 10, lean)
+    r = new()
+    n = (10, 14, 18)[lv - 1]
+    for k in range(n):
+        hw = (half + 6) * ((k + 1) / n) ** (1 if lv < 3 else 1.5) if lv > 1 else half * .5 + (half * .5 + 6) * k / n
+        for x in range(int(-hw), int(hw) + 1):
+            if lv == 3:
+                col = (RED, CREAM)[int((x / hw + 1) * 3.49) % 2]
+            else:
+                col = (RED, c("9c3644"))[k % 4 == 3] if lv == 1 else (BLUE[1], BLUE[0])[k % 4 == 3]
+            r.put(CX + x, top - n + k, col)
+    r.rect(CX - half - 6, top, half * 2 + 13, 4, (BROWN[2], BROWN[2], GOLD)[lv - 1]); r.rect(CX - half - 6, top + 3, half * 2 + 13, 1, (BROWN[0], BROWN[0], GILT[0])[lv - 1])
+    over(a, r)
+    if lv == 2:
+        s = new(); s.rect(CX - 1, top - n - 7, 3, 9, GOLD); s.rect(CX - 4, top - n - 5, 9, 3, GOLD); over(a, s)
+    elif lv == 3:
+        s = new(); pennant(s, CX, top - n - 11, f, 12); over(a, s)
+    return a
+
+
 def make():
     for lv in (1, 2, 3):
         for f in range(4):
@@ -456,12 +658,21 @@ def make():
             brazier(lv, f).save(f"towers/brazier_{lv}_{f}")
             bramble(lv, f).save(f"towers/bramble_{lv}_{f}")
             lantern(lv, f).save(f"towers/lantern_{lv}_{f}")
+            mirror(lv, f).save(f"towers/mirror_{lv}_{f}")
+            owl(lv, f).save(f"towers/owl_{lv}_{f}")
+            catapult(lv, f).save(f"towers/catapult_{lv}_{f}")
+            bell(lv, f).save(f"towers/bell_{lv}_{f}")
         for f, (draw, bolt) in enumerate(((0, False), (.35, False), (.8, False))):
             arrow(lv, f, draw, bolt).save(f"towers/arrow_{lv}_shoot_{f}")
         for f, flare in enumerate((14, 8, 3)):
             brazier(lv, f, flare).save(f"towers/brazier_{lv}_shoot_{f}")
         for f, lash in enumerate((1, .7, .3)):
             bramble(lv, f, lash).save(f"towers/bramble_{lv}_shoot_{f}")
+        for f, (swing, loaded) in enumerate(((1, False), (.6, False), (.25, False))):
+            catapult(lv, f, swing, loaded).save(f"towers/catapult_{lv}_shoot_{f}")
+        for f, lean in enumerate((6, -5, 3)):
+            bell(lv, f, lean).save(f"towers/bell_{lv}_shoot_{f}")
+        mirror(lv, on=True).save(f"towers/mirror_{lv}_on")
         brazier(lv, cold=True).save(f"towers/brazier_{lv}_cold")
         lantern(lv, cold=True).save(f"towers/lantern_{lv}_cold")
 

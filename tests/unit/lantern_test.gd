@@ -9,6 +9,11 @@ static func run(check: Callable) -> void:
 	LanternSave.path = TMP
 	_test_light_gates_towers(check)
 	_test_tower_pictures(check)
+	_test_unlocks(check)
+	_test_mirror(check)
+	_test_owl(check)
+	_test_catapult(check)
+	_test_bell(check)
 	_test_orders(check)
 	_test_webs(check)
 	_test_spit(check)
@@ -57,7 +62,7 @@ static func _test_tower_pictures(check: Callable) -> void:
 		var p := LanternGame.Post.new()
 		p.type = type
 		var gives_light: bool = g.data["towers"][type].has("light")
-		var shoots: bool = g.data["towers"][type].has("rate")
+		var shoots: bool = g.data["towers"][type].has("rate") or g.data["towers"][type].has("every")
 		for level in [1, 2, 3]:
 			p.level = level
 			var names := {}
@@ -74,8 +79,128 @@ static func _test_tower_pictures(check: Callable) -> void:
 				check.call(LanternArt.tower_frame(p, 0.0).ends_with("cold"), "a smothered %s looks cold" % type)
 				names[LanternArt.tower_frame(p, 0.0)] = true
 				p.smother = 0.0
+			if type == "mirror":
+				p.beaming = true
+				names[LanternArt.tower_frame(p, 0.0)] = true
+				p.beaming = false
 			for name in names:
 				check.call(ResourceLoader.exists(LanternArt.DIR + name + ".png"), "picture exists: " + name)
+
+
+## Puts up a tower whatever the night, at `level`.
+static func _put(g: LanternGame, spot: int, type: String, level := 1) -> LanternGame.Post:
+	g.embers = 9999
+	var night := g.night
+	g.night = 4
+	g.build(spot, type)
+	g.night = night
+	var p := g.post_at(spot)
+	p.level = level
+	return p
+
+
+static func _test_unlocks(check: Callable) -> void:
+	var g := _quiet_night()
+	g.embers = 9999
+	check.call(not g.build(0, "mirror") and g.embers == 9999, "a mirror cannot be built on night 1")
+	g.night = 1
+	check.call(g.build(0, "mirror"), "a mirror can be built from night 2")
+	check.call(not g.unlocked("owl"), "the owl comes a night later")
+	check.call(g.arrival(0) == "" and g.arrival(1) == "mirror" and g.arrival(4) == "bell", "each night brings its defense")
+	g.start(true)
+	check.call(not g.unlocked("mirror"), "a Long Night starts with four defenses")
+	g.watch = 4
+	check.call(g.data["towers"].keys().all(g.unlocked), "the fourth camp has them all")
+
+
+static func _test_mirror(check: Callable) -> void:
+	var g := _quiet_night()
+	var p := _put(g, 3, "mirror")
+	var along := LanternMap.curve(0).get_closest_offset(p.pos)
+	var f := g.spawn("armored", 0, along)
+	f.speed = 0.0
+	g.pip.pos = Vector2(700, 480)
+	g.pip.post = g.pip.pos
+	_step(g, 1.0)
+	check.call(g.beams.is_empty() and not f.lit, "a mirror without Pip's light is dark")
+	g.pip.pos = p.pos + Vector2(-90, -20)
+	g.pip.post = g.pip.pos
+	f.pos = p.pos + Vector2(110, 60)
+	g._update_mirrors(5.0)
+	check.call(g.beams.size() == 1 and g.is_lit(f.pos), "with Pip beside it, it lights a spider he does not reach")
+	check.call(LanternMap.ground_dist(f.pos, g.pip.pos) > g.pip_light(), "that spider really is out of Pip's light")
+	check.call(not g.is_lit(p.pos - (f.pos - p.pos) * 1.4), "the beam goes one way only")
+	p.web = 5.0
+	g._update_mirrors(0.05)
+	check.call(g.beams.is_empty(), "a webbed mirror throws nothing")
+
+
+static func _test_owl(check: Callable) -> void:
+	var g := _quiet_night()
+	g.pip.pos = Vector2(800, 380)
+	g.pip.post = g.pip.pos
+	var p := _put(g, 0, "owl")
+	for i in 3:
+		g.spawn("armored", 0, 120.0 + i * 20.0).speed = 0.0
+	_step(g, 0.2)
+	var seen := func() -> int: return g.foes.filter(func(f): return f.watched and f.lit).size()
+	check.call(seen.call() == 1, "one owl shows one spider to the towers")
+	var first: LanternGame.Foe = g.foes.filter(func(f): return f.watched)[0]
+	g.spawn("armored", 0, 200.0).speed = 0.0
+	_step(g, 0.2)
+	check.call(first.watched, "it stays on its spider when another gets ahead")
+	p.level = 3
+	_step(g, 0.2)
+	check.call(seen.call() == 3, "three owls show three")
+	p.web = 5.0
+	_step(g, 0.2)
+	check.call(seen.call() == 0, "webbed owls show none")
+
+
+static func _test_catapult(check: Callable) -> void:
+	var g := _quiet_night()
+	g.pip.pos = Vector2(800, 380)
+	g.pip.post = g.pip.pos
+	_put(g, 0, "catapult")
+	var f := g.spawn("armored", 0, 160.0)
+	f.speed = 0.0
+	var hp := f.hp
+	_step(g, 3.0)
+	check.call(f.hp == hp, "a catapult leaves dark spiders alone")
+	g.sic(f)
+	g.pip.ko = 99.0
+	_step(g, 2.0)
+	check.call(f.hp < hp, "it throws at Pip's prey in the dark")
+	check.call(f.armor < float(g.data["enemies"]["armored"]["armor"]), "a stone takes armour off")
+	_step(g, 20.0)
+	check.call(f.armor >= 0.0, "armour never goes below nothing")
+
+
+static func _test_bell(check: Callable) -> void:
+	var g := _quiet_night()
+	g.pip.pos = Vector2(60, 480)
+	g.pip.post = g.pip.pos
+	var b := _put(g, 6, "bell")
+	var near := _put(g, 7, "arrow")
+	var far := _put(g, 0, "arrow")
+	near.web = 9.0
+	far.web = 9.0
+	_step(g, 0.6)
+	check.call(near.web <= 0.0 and far.web > 0.0, "a bell frees webbed neighbours only")
+	near.web = 9.0
+	_step(g, 2.0)
+	check.call(near.web > 0.0, "it needs time before it rings again")
+	var lamp := _put(g, 4, "lantern")
+	b.cooldown = 99.0
+	near.web = 0.0
+	var f := g.spawn("snuffer", 1, 200.0)
+	f.hp = 9999.0
+	f.max_hp = 9999.0
+	check.call(_until(g, func(): return f.clinging), "a snuffer takes the lamp by the bell")
+	b.pos = lamp.pos + Vector2(60, 0)
+	b.cooldown = 0.0
+	_step(g, 0.1)
+	check.call(not f.clinging, "the bell throws it off")
 
 
 static func _test_orders(check: Callable) -> void:

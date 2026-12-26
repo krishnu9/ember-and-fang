@@ -1,10 +1,11 @@
 extends Node
+
 ## Plays lantern Long Nights with a simple bot, to tune `long_night` in
 ## `data/lantern.json`. It never writes a save.
 ##
 ##   Godot --headless --path . res://tests/lantern_long_sim.tscn -- <runs> [first seed] [style] [key=value ...]
 ##
-## Styles: careful (pulls Pip back when hurt), camp (Pip stays home), idle (builds
+## Styles: careful (pulls Pip back when hurt), plain (the same, without the defenses that unlock), camp (Pip stays home), idle (builds
 ## nothing). A key is a path inside `long_night`, such as `curve.tail_rate=0.2`.
 
 const FRONT := [4, 6, 5, 7, 9, 10, 3, 1, 2, 0, 8]
@@ -60,10 +61,12 @@ func _play(seed_value: int, style: String, changes: Array) -> LanternGame:
 		if g.state == "camp" and not g.offer.is_empty():
 			g.pick_gift("mend" if g.hearts <= 5 and g.offer.has("mend") else g.offer[0])
 		if style != "idle":
+			if style != "plain":
+				_try_new(g)
 			_spend(g)
 		if g.state in ["day", "camp"]:
 			g.begin_night()
-		elif style == "careful":
+		elif style in ["careful", "plain"]:
 			_lead(g)
 		elif style == "camp":
 			g.send(Vector2(800, 270))
@@ -71,11 +74,34 @@ func _play(seed_value: int, style: String, changes: Array) -> LanternGame:
 	return g
 
 
+## One of each new defense as it arrives, in place of a lamp or a weak tower if
+## the stumps are full.
+func _try_new(g: LanternGame) -> void:
+	if g.posts.size() < 6:
+		return
+	for type in g.data["towers"]:
+		var d: Dictionary = g.data["towers"][type]
+		if not d.has("unlock") or not g.unlocked(type) or g.posts.any(func(p): return p.type == type):
+			continue
+		var full := FRONT.all(func(s): return g.post_at(s) != null)
+		if g.embers < int(d["cost"]):
+			return
+		if full:
+			var weak: LanternGame.Post = null
+			for p in g.posts:
+				if not g.data["towers"][p.type].has("unlock") and (weak == null or p.spent < weak.spent):
+					weak = p
+			g.sell(weak)
+			g.build(weak.spot, type)
+		else:
+			g.build(FRONT.filter(func(s): return g.post_at(s) == null)[0], type)
+
+
 func _spend(g: LanternGame) -> void:
 	for guard in 30:
 		var up: LanternGame.Post = null
 		for p in g.posts:
-			if p.type != "lantern" and g.upgrade_cost(p) > 0 and (up == null or g.upgrade_cost(p) < g.upgrade_cost(up)):
+			if p.type not in ["lantern", "mirror", "owl", "bell"] and g.upgrade_cost(p) > 0 and (up == null or g.upgrade_cost(p) < g.upgrade_cost(up)):
 				up = p
 		var spot := -1
 		for s in FRONT:

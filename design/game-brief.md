@@ -51,6 +51,11 @@ Wave 2 of night 1 comes from the north, so the light has to move. Weavers disabl
 - [x] Light decides what towers may shoot
 - [x] Click orders for Pip, with bite, bark, knockout and healing at the fire
 - [x] Four towers with three levels: Arrow, Brazier, Bramble, Lamp Post
+- [x] Four more that arrive one at a time, after nights 1 to 4 or at camps 1 to 4 of the Long Night. Chosen by Krishnu on 2026-12-26:
+  - Mirror: while Pip's own light touches it, it throws a beam at the path and follows an unlit spider. Lamps do not feed it
+  - Owl Roost: keeps one to three dark spiders in sight, so towers can shoot them
+  - Catapult: slow stones that take armour off for good, and hit Pip's marked spider lit or not
+  - Bell: shakes webs and Snuffers off the towers around it
 - [x] Seven spiders: Crawler, Skitterer, Carapace, Weaver, Spitter, Snuffer, and the Widow
 - [x] Snuffers leave the path to smother lamps; Pip bites or barks them off and relights what they put out
 - [x] Five nights of three waves, previewed at the entrance of each path

@@ -8,7 +8,8 @@ const PERCH := {"lantern": [Vector2(9, 40), Vector2(0, 50), Vector2(0, 62)],
 	"brazier": [Vector2(0, 40), Vector2(0, 44), Vector2(0, 46)]}
 ## Where a shot leaves the tower at each level, from its foot and facing right.
 const MUZZLE := {"arrow": [Vector2(24, -56), Vector2(24, -60), Vector2(24, -60)],
-	"brazier": [Vector2(0, -52), Vector2(0, -58), Vector2(0, -62)]}
+	"brazier": [Vector2(0, -52), Vector2(0, -58), Vector2(0, -62)],
+	"catapult": [Vector2(24, -58), Vector2(25, -66), Vector2(27, -72)]}
 
 
 class Foe:
@@ -47,6 +48,8 @@ class Foe:
 	## How far above its feet it is drawn, in pixels.
 	var perch: float = 0.0
 	var lit: bool = false
+	## An owl has its eyes on it, so towers may shoot it in the dark.
+	var watched: bool = false
 	var fighting: bool = false
 	var left: bool = false
 	var dead: bool = false
@@ -69,6 +72,10 @@ class Post:
 	var since_shot: float = 9.0
 	var left: bool = false
 	var web: float = 0.0
+	## A mirror's beam: whether Pip's light is in it, and the way it points on the ground.
+	var beaming: bool = false
+	var aim: float = NAN
+	var aim_at: Foe = null
 	## How much of the light is smothered, from 0 to 1.
 	var smother: float = 0.0
 	## Eaten: stays dark until Pip comes by, or until dawn.
@@ -117,6 +124,8 @@ var posts: Array[Post] = []
 var shots: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 var lights: Array[Vector3] = []
+## Mirror beams: start, end and half width. Half widths are ground distances.
+var beams: Array[Dictionary] = []
 var perks: Array[String] = []
 var offer: Array[String] = []
 var marked: Foe = null
@@ -156,6 +165,7 @@ func start(p_long := false) -> void:
 	pip.hp = pip.max_hp
 	foes.clear()
 	posts.clear()
+	beams.clear()
 	shots.clear()
 	drops.clear()
 	perks.clear()
@@ -266,7 +276,7 @@ func post_at(spot: int) -> Post:
 
 func build(spot: int, type: String) -> bool:
 	var cost := int(data["towers"][type]["cost"])
-	if post_at(spot) != null or embers < cost:
+	if post_at(spot) != null or embers < cost or not unlocked(type):
 		Audio.sfx("error")
 		return false
 	embers -= cost
@@ -279,6 +289,23 @@ func build(spot: int, type: String) -> bool:
 	_burst(p.pos, [Palette.C["dirt5"], Palette.C["gold"]], 14)
 	Audio.sfx("build")
 	return true
+
+
+## Nights or watches behind the player. Each one brings the next defense.
+func progress() -> int:
+	return watch if long_night else night
+
+
+func unlocked(type: String) -> bool:
+	return progress() >= int(data["towers"][type].get("unlock", 0))
+
+
+## The defense that arrives after `done` nights or watches, or "".
+func arrival(done: int) -> String:
+	for type in data["towers"]:
+		if done > 0 and int(data["towers"][type].get("unlock", 0)) == done:
+			return type
+	return ""
 
 
 func upgrade_cost(p: Post) -> int:
@@ -411,10 +438,23 @@ func post_light(p: Post) -> float:
 
 
 func is_lit(at: Vector2) -> bool:
+	return _in_pool(at) or beams.any(func(b): return _in_beam(at, b))
+
+
+## Lit by a fire or a lantern, without counting mirrors.
+func _in_pool(at: Vector2) -> bool:
 	for l in lights:
 		if LanternMap.ground_dist(at, Vector2(l.x, l.y)) <= l.z:
 			return true
 	return false
+
+
+## night.gdshader draws the same shape: a bar with round ends.
+static func _in_beam(at: Vector2, b: Dictionary) -> bool:
+	var tilt := Vector2(1.0, LanternMap.SLANT)
+	var from: Vector2 = b["from"] * tilt
+	var to: Vector2 = b["to"] * tilt
+	return Geometry2D.get_closest_point_to_segment(at * tilt, from, to).distance_to(at * tilt) <= float(b["width"])
 
 
 # --- Update ---------------------------------------------------------------
@@ -434,6 +474,7 @@ func update(dt: float) -> void:
 		return
 	_update_pip(dt)
 	_update_lights()
+	_update_mirrors(dt)
 	_update_drops(dt)
 	if state != "night":
 		return
@@ -460,6 +501,52 @@ func _update_lights() -> void:
 		var r := post_light(p)
 		if r > 0.0:
 			lights.append(Vector3(p.pos.x, p.pos.y, r))
+
+
+## Mirrors work only with Pip's own lantern, so lamps cannot do his job. The beam
+## follows the unlit spider nearest the tent, and rests on the path.
+func _update_mirrors(dt: float) -> void:
+	beams.clear()
+	for p in posts:
+		if p.type != "mirror":
+			continue
+		var d: Dictionary = data["towers"]["mirror"]
+		p.beaming = p.web <= 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= pip_light()
+		if not p.beaming:
+			p.aim_at = null
+			continue
+		var reach := float(d["beam"][p.level - 1])
+		if p.aim_at != null and not _beam_wants(p, p.aim_at, reach):
+			p.aim_at = null
+		if p.aim_at == null:
+			p.aim_at = _leader(foes.filter(func(f): return _beam_wants(p, f, reach)))
+		var tilt := Vector2(1.0, LanternMap.SLANT)
+		var want := ((p.aim_at.pos if p.aim_at != null else _nearest_path(p.pos)) - p.pos) * tilt
+		p.aim = want.angle() if is_nan(p.aim) else rotate_toward(p.aim, want.angle(), float(d["turn"]) * dt)
+		p.left = cos(p.aim) < 0.0
+		beams.append({"from": p.pos, "to": p.pos + Vector2.from_angle(p.aim) * reach / tilt, "width": float(d["beam_width"][p.level - 1])})
+
+
+func _beam_wants(p: Post, f: Foe, reach: float) -> bool:
+	return not f.dead and LanternMap.ground_dist(f.pos, p.pos) <= reach and not _in_pool(f.pos)
+
+
+static func _nearest_path(at: Vector2) -> Vector2:
+	var best := LanternMap.curve(0).get_closest_point(at)
+	var other := LanternMap.curve(1).get_closest_point(at)
+	return other if other.distance_to(at) < best.distance_to(at) else best
+
+
+## The spider with the least path left to walk.
+static func _leader(among: Array) -> Foe:
+	var best: Foe = null
+	var left := INF
+	for f: Foe in among:
+		var to_go := LanternMap.curve(f.lane).get_baked_length() - f.along
+		if to_go < left:
+			left = to_go
+			best = f
+	return best
 
 
 func _update_waves(dt: float) -> void:
@@ -602,7 +689,7 @@ func _update_foes(dt: float) -> void:
 	pip.sapped = false
 	for f in foes:
 		var d: Dictionary = data["enemies"][f.type]
-		f.lit = is_lit(f.pos)
+		f.lit = f.watched or is_lit(f.pos)
 		f.flash = maxf(0.0, f.flash - dt)
 		f.stun = maxf(0.0, f.stun - dt)
 		f.slow_time = maxf(0.0, f.slow_time - dt)
@@ -804,7 +891,48 @@ func _free(p: Post) -> void:
 	Audio.sfx("pickup")
 
 
+## Each owl keeps its eyes on a spider the light does not reach until it dies,
+## walks into the light or gets out of range.
+func _update_owls() -> void:
+	var held := foes.filter(func(f): return f.watched)
+	for f in foes:
+		f.watched = false
+	for p in posts:
+		if p.type != "owl" or p.web > 0.0:
+			continue
+		var d: Dictionary = data["towers"]["owl"]
+		for i in int(d["watch"][p.level - 1]):
+			var seen := func(f: Foe) -> bool:
+				return not f.dead and not f.watched and not is_lit(f.pos) and LanternMap.ground_dist(f.pos, p.pos) <= float(d["range"])
+			var f := _leader(held.filter(seen))
+			if f == null:
+				f = marked if marked != null and seen.call(marked) else _leader(foes.filter(seen))
+			if f == null:
+				break
+			f.watched = true
+			if i == 0:
+				p.left = f.pos.x < p.pos.x
+
+
+## One ring frees every webbed neighbour and throws snuffers off their lights.
+## True if there was something to shake off.
+func _ring_bell(p: Post, reach: float) -> bool:
+	var webbed := posts.filter(func(o): return o.web > 0.0 and LanternMap.ground_dist(o.pos, p.pos) <= reach)
+	var clingers := foes.filter(func(f): return f.clinging and LanternMap.ground_dist(f.pos, p.pos) <= reach)
+	for o in webbed:
+		_free(o)
+	for f in clingers:
+		_let_go(f)
+		f.stun = maxf(f.stun, 0.9)
+	if webbed.is_empty() and clingers.is_empty():
+		return false
+	Particles.spawn_ring(self, p.pos.x, p.pos.y, Palette.C["gold"], reach, 340, 0.45)
+	Audio.sfx("bark")
+	return true
+
+
 func _update_posts(dt: float) -> void:
+	_update_owls()
 	for p in posts:
 		p.since_shot += dt
 		if p.smother > 0.0 and not p.out and not foes.any(func(o): return o.clinging and o.prey == p):
@@ -813,7 +941,7 @@ func _update_posts(dt: float) -> void:
 			p.web -= dt
 			continue
 		var d: Dictionary = data["towers"][p.type]
-		if p.type == "lantern":
+		if p.type in ["lantern", "mirror", "owl"]:
 			continue
 		p.cooldown -= dt * (1.2 if perks.has("strings") else 1.0)
 		if p.cooldown > 0.0:
@@ -831,16 +959,21 @@ func _update_posts(dt: float) -> void:
 			if hit_any:
 				p.since_shot = 0.0
 			continue
+		if p.type == "bell":
+			if _ring_bell(p, float(d["range"])):
+				p.cooldown = d["every"][i]
+				p.since_shot = 0.0
+			continue
 		var target := _pick_target(p, float(d["range"]))
 		if target == null:
 			continue
 		p.cooldown = 1.0 / float(d["rate"][i])
 		p.since_shot = 0.0
-		p.left = p.type == "arrow" and target.pos.x < p.pos.x
+		p.left = p.type != "brazier" and target.pos.x < p.pos.x
 		var from := p.pos + (MUZZLE[p.type][i] as Vector2) * Vector2(-1.0 if p.left else 1.0, 1.0)
 		shots.append({"kind": p.type, "pos": from, "from": from,
 			"foe": target, "to": target.pos, "dmg": float(d["dmg"][i]), "t": 0.0,
-			"burn": float(d["burn"][i]) if d.has("burn") else 0.0})
+			"burn": float(d["burn"][i]) if d.has("burn") else 0.0, "crack": int(d["crack"][i]) if d.has("crack") else 0})
 		Audio.sfx("arrow" if p.type == "arrow" else "fire")
 
 
@@ -849,7 +982,8 @@ func _pick_target(p: Post, reach: float) -> Foe:
 	var best: Foe = null
 	var left := INF
 	for f in foes:
-		if not f.lit or LanternMap.ground_dist(f.pos, p.pos) > reach:
+		var fair := f.lit or p.type == "catapult" and f == marked
+		if not fair or LanternMap.ground_dist(f.pos, p.pos) > reach:
 			continue
 		if f == marked:
 			return f
@@ -890,6 +1024,16 @@ func _update_shots(dt: float) -> void:
 				if t >= 1.0:
 					s["done"] = true
 					_explode(s["to"], s["dmg"], s["burn"])
+			"catapult":
+				var f: Foe = s["foe"]
+				if not f.dead:
+					s["to"] = f.pos
+				s["t"] += dt / float(data["towers"]["catapult"]["flight"])
+				var t: float = minf(1.0, s["t"])
+				s["pos"] = (s["from"] as Vector2).lerp(s["to"], t) + Vector2(0, -sin(t * PI) * 90.0)
+				if t >= 1.0:
+					s["done"] = true
+					_crash(s["to"], s["dmg"], s["crack"])
 			"venom":
 				s["t"] += dt / float(s["time"])
 				var t: float = minf(1.0, s["t"])
@@ -909,6 +1053,21 @@ func _explode(at: Vector2, dmg: float, burn: float) -> void:
 			stats["tower_dmg"] += hit(f, dmg)
 	_burst(at + Vector2(0, -6), [Palette.C["orange"], Palette.C["gold"], Palette.C["red"]], 16)
 	Particles.spawn_ring(self, at.x, at.y, Palette.C["orange"], d["splash"], 170, 0.28)
+	Audio.sfx("explode")
+
+
+## A stone takes armour off for good before it hurts.
+func _crash(at: Vector2, dmg: float, crack: int) -> void:
+	for f in foes:
+		if LanternMap.ground_dist(f.pos, at) <= float(data["towers"]["catapult"]["splash"]):
+			if f.armor > 0.0:
+				f.armor = maxf(0.0, f.armor - crack)
+				if f.armor == 0.0:
+					Particles.spawn_text(self, "CRACKED!", f.pos.x, f.pos.y - 48, Palette.C["cream"], {"scale": 2})
+			stats["tower_dmg"] += hit(f, dmg)
+	_burst(at + Vector2(0, -4), [Palette.C["stone4"], Palette.C["white"], Palette.C["dirt5"]], 18)
+	Particles.spawn_ring(self, at.x, at.y, Palette.C["cream"], data["towers"]["catapult"]["splash"], 200, 0.25)
+	shake = maxf(shake, 3.0)
 	Audio.sfx("explode")
 
 

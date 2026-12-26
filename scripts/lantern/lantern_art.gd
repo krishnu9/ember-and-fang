@@ -12,6 +12,8 @@ const TOWER_FOOT := Vector2(44, 110)
 const BRAZIER_RIM: Array[int] = [68, 64, 62]
 ## Seconds each of the three pictures after a shot is shown.
 const SHOT_FRAME := 0.09
+## Between the eyes of each owl, by level, from the foot.
+const OWL_EYES := [[Vector2(2, -69)], [Vector2(-15, -61), Vector2(16, -75)], [Vector2(-19, -59), Vector2(1, -81), Vector2(22, -67)]]
 ## A spitter is half way up until this many seconds of its wind-up are left.
 const REAR_UP := 0.65
 
@@ -109,6 +111,8 @@ static func tower_frame(p: LanternGame.Post, t: float) -> String:
 	var name := "towers/%s_%d_" % [p.type, p.level]
 	if p.smother >= 0.5:
 		return name + "cold"
+	if p.beaming:
+		return name + "on"
 	if p.since_shot < SHOT_FRAME * 3.0:
 		return name + "shoot_%d" % int(p.since_shot / SHOT_FRAME)
 	# Webbed towers hold still.
