@@ -62,6 +62,7 @@ Wave 2 of night 1 comes from the north, so the light has to move. Weavers disabl
 - [x] Five nights of three waves, previewed at the entrance of each path
 - [x] Embers that Pip fetches, and one of three tricks each dawn
 - [x] Saved runs, retry, title, pause and sound
+- [x] Menus that work with the keys, settings for music, sounds and screen shake, and a dawn that says how the night went (`design/ux/`)
 - [x] The Long Night: an endless second mode with a camp every five waves, one gift per camp, and waves cleared as the score. Based on `design/gdd/endless-run-rules.md`, without gathering, Rowan's work, Fang Marks or the Splitter
 
 Proposed on 2026-12-26 and waiting for Krishnu's choice, so not Features yet: dawn tricks that change how you play, and arrival sounds for each path.

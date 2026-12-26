@@ -128,6 +128,10 @@ var perks: Array[String] = []
 var offer: Array[String] = []
 var marked: Foe = null
 var stats := {"kills": 0, "bites": 0, "fetched": 0, "cold": 0, "leaks": 0, "tower_dmg": 0.0, "pip_dmg": 0.0}
+## Spiders that reached the tent since nightfall or the last camp, by path.
+var leaked: Array[int] = [0, 0]
+## How much of Rowan's sleep the last dawn gave back.
+var healed: int = 0
 ## Seconds the action still holds its breath after a hard hit.
 var freeze: float = 0.0
 var shake: float = 0.0
@@ -168,6 +172,8 @@ func start(p_long := false) -> void:
 	drops.clear()
 	perks.clear()
 	offer.clear()
+	leaked = [0, 0]
+	healed = 0
 	_queue.clear()
 	gap = 0.0
 	marked = null
@@ -177,13 +183,15 @@ func start(p_long := false) -> void:
 	_update_lights()
 
 
-## The run as it stands by day. `restore` puts it back.
+## The run as it stands by day or at dawn. `restore` puts it back.
 func snapshot() -> Dictionary:
 	var built: Array = []
 	for p in posts:
 		built.append({"spot": p.spot, "type": p.type, "level": p.level, "spent": p.spent})
 	var run := {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
 		"posts": built, "stats": stats.duplicate()}
+	if state == "dawn":
+		run["dawn"] = {"offer": offer.duplicate(), "leaked": leaked.duplicate(), "healed": healed}
 	if long_night:
 		run.merge({"long_night": true, "watch": watch, "cleared": cleared, "seed": run_seed, "offer": offer.duplicate()})
 	return run
@@ -218,6 +226,16 @@ func restore(run: Dictionary) -> void:
 		posts.append(p)
 	for key in stats:
 		stats[key] = run.get("stats", {}).get(key, 0)
+	var morning = run.get("dawn", null)
+	if morning is Dictionary and not long_night:
+		for id in morning.get("offer", []):
+			if data["perks"].has(id) and not perks.has(id):
+				offer.append(id)
+		for i in 2:
+			leaked[i] = int(morning.get("leaked", [0, 0])[i])
+		healed = int(morning.get("healed", 0))
+		if not offer.is_empty():
+			state = "dawn"
 	if long_night:
 		watch = maxi(0, int(run.get("watch", 0)))
 		cleared = watch * wave_count()
@@ -340,11 +358,16 @@ func begin_night() -> void:
 	if state not in ["day", "camp"]:
 		return
 	offer.clear()
+	leaked = [0, 0]
 	state = "night"
 	wave = -1
 	gap = 2.5
 	Audio.set_night(true)
 	Audio.sfx("wave")
+
+
+func leaks_tonight() -> int:
+	return leaked[0] + leaked[1]
 
 
 func call_wave() -> void:
@@ -738,6 +761,7 @@ func _update_foes(dt: float) -> void:
 			f.dead = true
 			hearts = maxi(0, hearts - int(d["hearts"]))
 			stats["leaks"] += 1
+			leaked[f.lane] += 1
 			_heart_flash = 0.5
 			shake = 7.0
 			Audio.sfx("hurt")
@@ -1192,7 +1216,8 @@ func _night_won() -> void:
 		state = "won"
 		return
 	embers += int(data["dawn_embers"])
-	hearts = mini(int(data["tent_hearts"]), hearts + int(data["dawn_hearts"]))
+	healed = mini(int(data["dawn_hearts"]), int(data["tent_hearts"]) - hearts)
+	hearts += healed
 	state = "dawn"
 	var pool: Array[String] = []
 	for id in data["perks"]:

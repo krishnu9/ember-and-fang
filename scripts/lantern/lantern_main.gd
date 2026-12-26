@@ -19,6 +19,19 @@ func _ready() -> void:
 	world.ui = ui
 	ui.game = game
 	_seen_state = game.state
+	ui.load_settings()
+	ui.leaving.connect(_keep_run)
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
+		_keep_run()
+
+
+## Leaving by day, at dawn or at camp loses nothing.
+func _keep_run() -> void:
+	if game.state in ["day", "dawn", "camp"]:
+		LanternSave.put(LanternSave.run_key(game.long_night), game.snapshot())
 
 
 func _process(delta: float) -> void:
@@ -26,6 +39,7 @@ func _process(delta: float) -> void:
 	if not ui.paused:
 		game.update(dt)
 	if game.state != _seen_state:
+		ui.close()
 		_save_on(_seen_state, game.state)
 		_seen_state = game.state
 	if game.cleared != _seen_cleared:
@@ -38,10 +52,10 @@ func _process(delta: float) -> void:
 	ui.refresh_hover()
 	var pointing := ui.hover_spot >= 0 or ui.hover_foe != null
 	for b in ui.buttons:
-		if (b[0] as Rect2).has_point(ui.mouse):
+		if b[2] != "" and (b[0] as Rect2).has_point(ui.mouse):
 			pointing = true
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if pointing else Input.CURSOR_ARROW)
-	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * minf(game.shake, 6.0) * 0.5
+	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)).round() * (minf(game.shake, 6.0) * 0.5 if ui.settings["shake"] else 0.0)
 	world.queue_redraw()
 	_push_lights()
 
@@ -71,6 +85,7 @@ func _save_on(before: String, now: String) -> void:
 				LanternSave.put("run", game.snapshot())
 		"dawn":
 			LanternSave.record_best(game.night + 1)
+			LanternSave.put("run", game.snapshot())
 		"won":
 			LanternSave.record_best(game.night + 1)
 			LanternSave.put("run", {})
@@ -108,28 +123,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			_click(ui.mouse)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			ui.close()
+	elif ui.menu_input(event):
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_SPACE:
 				game.bark()
 			KEY_ESCAPE:
-				if ui.open_spot >= 0 or ui.gift_open:
-					ui.close()
-				elif game.state in ["day", "night", "camp"]:
-					ui.paused = not ui.paused
+				if game.state in ["day", "night", "camp"]:
+					ui.paused = true
 			KEY_M:
 				LanternSave.put("muted", Audio.toggle_mute())
+				ui.say("SOUND OFF. M TURNS IT ON." if Audio.muted else "SOUND ON")
 			KEY_F:
-				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+				ui.toggle_full_screen()
 
 
 func _click(at: Vector2) -> void:
 	if ui.press(at):
 		return
 	if ui.open_spot >= 0:
+		# The click that leaves the panel still gives its order, except on the same stump.
+		var same := ui.hover_spot == ui.open_spot and ui.hover_foe == null
 		ui.close()
-		return
+		if same:
+			return
 	if game.state not in ["day", "night", "camp"]:
 		return
 	if ui.hover_foe != null:

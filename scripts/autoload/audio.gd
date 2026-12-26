@@ -49,11 +49,14 @@ var _attack_level: float = 0.0
 func _ready() -> void:
 	for i in range(16):
 		var player := AudioStreamPlayer.new()
+		player.bus = &"Effects"
 		add_child(player)
 		_players.append(player)
 	_build_wind()
 	_build_music()
 	_build_theme()
+	for player: AudioStreamPlayer in [_wind, _music, _theme]:
+		player.bus = &"Music"
 	_next_pluck = Time.get_ticks_msec() / 1000.0 + 2.2
 
 
@@ -117,6 +120,14 @@ func set_theme(value: bool) -> void:
 ## While true, the theme's drums and fast strings join the calm layer.
 func set_threat(value: bool) -> void:
 	_threat = value
+
+
+## Loudness of the two buses. 1 is the mix as it was made.
+func set_levels(music: float, effects: float) -> void:
+	for pair in [["Music", music], ["Effects", effects]]:
+		var bus := AudioServer.get_bus_index(pair[0])
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(pair[1], 0.0001)))
+		AudioServer.set_bus_mute(bus, pair[1] <= 0.0)
 
 
 func set_muted(value: bool) -> void:

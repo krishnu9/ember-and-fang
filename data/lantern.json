@@ -46,7 +46,7 @@
     "hp_base": 0.75,
     "curve": {"hp_ceil": 3.0, "hp_half": 24, "tail_start": 10, "tail_rate": 0.32, "count_ceil": 2.0, "count_half": 20, "boss_first": 0.35, "boss_step": 0.15},
     "gifts": {
-      "mend": {"name": "MEND THE TENT", "desc": "ROWAN SLEEPS\nFOUR HEARTS BACK", "hearts": 4},
+      "mend": {"name": "MEND THE TENT", "desc": "ROWAN GETS\n4 SLEEP BACK", "hearts": 4},
       "supplies": {"name": "OLD EMBERS", "desc": "FOUND IN THE ASH\n120 EMBERS", "embers": 120}
     },
     "shapes": [
