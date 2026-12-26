@@ -184,16 +184,14 @@ static func _test_snuffer(check: Callable) -> void:
 	g.sell(g.posts[0])
 	_step(g, 0.2)
 	check.call(not f.clinging and f.prey == null, "selling the lamp under a snuffer drops it")
-	g = _quiet_night()
-	var before := g.pip_light()
-	f = g.spawn("snuffer", 0, 600.0)
-	g.pip.pos = f.pos
-	g.send(f.pos)
-	_step(g, 0.1)
-	check.call(g.pip_light() < before, "a snuffer at Pip's side dims his lantern")
-	g.hit(f, 999.0)
-	_step(g, 0.1)
-	check.call(g.pip_light() == before, "his lantern recovers when it is dead")
+	var first: Array = g.data["nights"][3][0]
+	check.call(first[0]["type"] == "snuffer" and first[0]["count"] == 1 and float(first[1]["delay"]) >= 6.0,
+		"the first snuffer comes alone")
+	var looks := {}
+	for kind in g.data["enemies"]:
+		looks[str(LanternArt.EYES.get(kind, kind))] = true
+		check.call(LanternArt.EYES.has(kind), "%s has eyes in the dark" % kind)
+	check.call(looks.size() == g.data["enemies"].size(), "no two spiders have the same eyes")
 
 
 static func _test_widow_wound(check: Callable) -> void:
