@@ -37,13 +37,15 @@ func _draw() -> void:
 		var at: Vector2 = game.tutorial.target(game)
 		if at.is_finite():
 			_draw_tutorial_marker(at)
+	if game.gift_available():
+		_draw_tutorial_marker(game.world.campfire)
 
 	# Buildable ground is drawn above the lighting layer and below the HUD, so
 	# placement stays readable at dusk without covering the interface.
 	if game.placing and game.menu == null:
 		_draw_build_markers()
 
-	var in_play := game.phase in ["day", "dusk", "night", "dawn"]
+	var in_play := game.phase in ["day", "dusk", "night", "dawn", "camp"]
 	if in_play:
 		_draw_hud()
 		_draw_mark_tray()
@@ -53,6 +55,9 @@ func _draw() -> void:
 			_draw_pause()
 	elif game.phase == "title":
 		_draw_title()
+		# Toasts live in the HUD; the title shows only this one.
+		if not game.toasts.is_empty() and String(game.toasts.back()["text"]).begins_with("SAVE UNREADABLE"):
+			_text(game.toasts.back()["text"], 240, 150, game.toasts.back()["color"], 1, "center", Palette.C["black"])
 	elif game.phase == "gameover":
 		_draw_end_screen(false)
 	elif game.phase == "win":
@@ -373,7 +378,8 @@ func _draw_hud() -> void:
 	_draw_bar(50, 28, 95, 3, tent.hp / tent.maxHp,
 		Palette.C["gold"] if tent.hp / tent.maxHp > 0.4 else Palette.C["red"])
 
-	var is_night := phase == "night"
+	var endless: bool = game.mode == "endless"
+	var is_night := phase == "night" or phase == "camp"
 	var wr = game.waveRunner
 	var label := "DAY"
 	var sub := _time_string(game.phaseTime)
@@ -383,6 +389,12 @@ func _draw_hud() -> void:
 	elif phase == "night":
 		label = "NIGHT %d" % game.day
 		sub = "WAVE %d/%d" % [wr.wave_number(), wr.total_waves()] if wr != null else "DEFEND"
+		if endless and wr != null:
+			label = "WAVE %d" % (game.wave_offset + wr.wave_number())
+			sub = "BEST %d" % SaveGame.best_wave
+	elif phase == "camp":
+		label = "MAKE CAMP"
+		sub = "CLEARED %d" % game.waves_cleared()
 	elif phase == "dawn":
 		label = "SUNRISE"
 		sub = "YOU SURVIVED"
@@ -394,17 +406,24 @@ func _draw_hud() -> void:
 	_text(sub, 149, 35, Palette.C["cream2"], 1, "right")
 	if phase == "day":
 		_draw_bar(11, 44, 134, 2, game.phaseTime / game.dayLength, Palette.C["gold"])
+	elif phase == "night" and endless and wr != null:
+		# One segment per wave of the watch: how far until camp.
+		var step: float = 136.0 / wr.total_waves()
+		for i in range(wr.total_waves()):
+			draw_rect(Rect2(11 + i * step, 44, step - 2.0, 2),
+				Palette.C["purple4"] if i < wr.wave_number() else Palette.C["ink3"])
 	elif phase == "night":
 		_draw_bar(11, 44, 134, 2, game.night_progress(), Palette.C["purple4"])
 	elif phase == "dusk":
 		_draw_bar(11, 44, 134, 2, 1.0 - game.phaseTime / game.duskLength, Palette.C["purple3"])
-	else:
+	elif phase != "camp":
 		_draw_bar(11, 44, 134, 2, 1.0 - maxf(0.0, game.phaseTime) / 5.0, Palette.C["gold"])
 
 	# The cycle number and the free build slots each get their own line: the
 	# slot label is long enough to collide with the cycle when they share one.
 	var slots_free: int = maxi(0, game.slots_total - game.slots_used())
-	_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
+	if not endless:
+		_text("CYCLE %d" % game.cycle, 11, 50, Palette.C["cream3"])
 	_text("SLOTS AVAILABLE — %d" % slots_free, 11, 58,
 		Palette.C["red"] if slots_free == 0 else Palette.C["cream2"])
 
@@ -449,7 +468,12 @@ func _draw_hud() -> void:
 
 	# ---- Bottom-right hint ----
 	var hint := ""
-	if game.tutorial != null:
+	if phase == "camp":
+		hint = "HOLD N TO END CAMP"
+		# Its own line: on the hint's row it would run into the ability bar.
+		if game.gift_available():
+			_text("A GIFT WAITS BY THE FIRE", 470, 242, Palette.C["gold"], 1, "right")
+	elif game.tutorial != null:
 		hint = game.tutorial.hint()
 	elif phase == "day":
 		hint = _day_hint()
@@ -503,7 +527,7 @@ func _draw_hud() -> void:
 		_text(b["sub"], 240, 70, sub_col, 1, "center", sh)
 
 	# ---- Night wave pips ----
-	if game.waveRunner != null and (phase == "night" or phase == "dusk"):
+	if not endless and game.waveRunner != null and (phase == "night" or phase == "dusk"):
 		var total_waves: int = wr.total_waves()
 		for i in range(total_waves):
 			var active: bool = i < wr.wave_number()
@@ -682,10 +706,11 @@ func _draw_end_screen(victory: bool) -> void:
 		_text("THE SPIDERS TOOK THE TENT AT NIGHTFALL", 240, 78, Palette.C["cream3"], 1, "center", Palette.C["black"])
 
 	_panel(130, 100, 220, 92, {"fill": Color(10.0 / 255.0, 8.0 / 255.0, 15.0 / 255.0, 0.85)})
-	_text("NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
-	_text(str(game.total_nights), 334, 112, Palette.C["gold"], 1, "right")
-	_text("CYCLE REACHED", 146, 128, Palette.C["cream3"])
-	_text(str(game.cycle), 334, 128, Palette.C["cream"], 1, "right")
+	var endless: bool = game.mode == "endless"
+	_text("WAVES CLEARED" if endless else "NIGHTS SURVIVED", 146, 112, Palette.C["cream3"])
+	_text(str(game.waves_cleared() if endless else game.total_nights), 334, 112, Palette.C["gold"], 1, "right")
+	_text("BEST WAVE" if endless else "CYCLE REACHED", 146, 128, Palette.C["cream3"])
+	_text(str(SaveGame.best_wave if endless else game.cycle), 334, 128, Palette.C["cream"], 1, "right")
 	_text("SPIDERS SLAIN", 146, 144, Palette.C["cream3"])
 	_text(str(game.stats["kills"]), 334, 144, Palette.C["cream"], 1, "right")
 	_text("RESOURCES GATHERED", 146, 160, Palette.C["cream3"])

@@ -11,6 +11,8 @@ var capture_path: String = ""
 var capture_frames: int = 30
 var quit_after_capture: bool = true
 var auto_start: bool = false
+## `--mode=endless` makes `--auto-start` begin a Long Night.
+var mode: String = "campaign"
 var start_day: int = 0
 var start_cycle: int = 1
 var start_phase: String = ""
@@ -79,6 +81,8 @@ func _parse(arg: String) -> void:
 		quit_after_capture = false
 	elif arg == "--auto-start":
 		auto_start = true
+	elif arg.begins_with("--mode="):
+		mode = arg.substr(7)
 	elif arg.begins_with("--day="):
 		start_day = int(arg.substr(6))
 	elif arg.begins_with("--cycle="):
@@ -173,6 +177,10 @@ func prepare(game_ref) -> void:
 		game.begin_night()
 	elif start_phase == "dusk" and game.phase == "day":
 		game.begin_dusk()
+	elif start_phase == "camp" and game.mode == "endless" and game.phase == "day":
+		game.begin_dusk()
+		game.begin_night()
+		game.make_camp()
 	elif start_phase == "title":
 		game.setup_title()
 	elif start_phase == "win":
@@ -249,6 +257,8 @@ func prepare(game_ref) -> void:
 		game.open_merchant_trades()
 	elif open_menu == "rowan":
 		game.open_rowan_menu()
+	elif open_menu == "gift":
+		game.open_gift_menu()
 	if menu_index >= 0 and game.menu != null:
 		game.menu["index"] = clampi(menu_index, 0, int(game.menu["options"].size()) - 1)
 	if salvage_on_boot and not game.world.pads.is_empty():

@@ -56,7 +56,7 @@ static func world_tint(phase: String, progress: float, widow: bool = false) -> C
 			return Color.WHITE.lerp(Color(1.24, 1.1, 0.8), progress)
 		"dusk":
 			return Color(1.26, 1.1, 0.8).lerp(Color(1.06, 0.94, 1.4), progress)
-		"night":
+		"night", "camp":
 			return Color(0.98, 0.93, 1.16) if widow else Color(0.96, 0.99, 1.1)
 		"dawn":
 			return Color(1.0, 0.98, 1.3).lerp(Color(1.2, 1.12, 0.98), progress)

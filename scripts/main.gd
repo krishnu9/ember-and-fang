@@ -28,9 +28,11 @@ func _ready() -> void:
 	# build did with `cursor: none`.
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 	game = Game.new()
+	# Until the title offers both modes, `--mode=endless` makes it play The Long Night.
+	game.mode = Debug.mode
 
 	if Debug.auto_start:
-		game.start_run()
+		game.start_run(Debug.mode)
 	Debug.prepare(game)
 
 	world_view.game = game

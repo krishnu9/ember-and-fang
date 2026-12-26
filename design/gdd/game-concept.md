@@ -203,6 +203,10 @@ run is endless and the goal is cycles survived.
 *Design test*: if a new failure state deletes progress instead of rewinding it,
 this pillar says make it recoverable or cut it.
 
+*Mode exception: The Long Night has no checkpoint. A tent loss ends the run, and
+the title says so before the player starts. Dog KO remains an 8 s downtime. This
+exception applies to no other mode.*
+
 ### Anti-Pillars (What This Game Is NOT)
 
 - **NOT a meta-progression game**: no between-session unlocks; cycles continue

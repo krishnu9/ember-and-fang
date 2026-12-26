@@ -83,6 +83,18 @@ var slots_total: int = 2
 var slot_awards_claimed: Array = []
 ## Set when the last night of a cycle is cleared; `finish_dawn` starts the next cycle.
 var cycle_pending: bool = false
+
+## Which mode this run plays: "campaign" or "endless" (The Long Night, ADR-0005).
+var mode: String = "campaign"
+## Endless only: waves finished before the current watch.
+var wave_offset: int = 0
+## Endless only: `{hp, dmg, speed}` multipliers for the current wave. Empty means
+## campaign scaling from `day` and `cycle`.
+var enemy_scale: Dictionary = {}
+## Endless only: Widows slain this run; raises the camp tier cap.
+var widow_kills: int = 0
+## Endless only: what the current camp holds (cards, pick taken), saved with the run.
+var camp_state: Dictionary = {}
 ## Cycle-start snapshot used to rewind a tent loss.
 var checkpoint: Dictionary = {}
 
@@ -168,6 +180,11 @@ func setup_title() -> void:
 	slots_total = _rules_slots_start()
 	slot_awards_claimed = []
 	cycle_pending = false
+	mode = "campaign"
+	wave_offset = 0
+	enemy_scale = {}
+	widow_kills = 0
+	camp_state = {}
 	checkpoint = {}
 	marks = {}
 	widow_claimed_cycle = 0
@@ -184,7 +201,16 @@ func fresh_stats() -> Dictionary:
 		"repaired": 0, "byType": {}}
 
 
-func start_run() -> void:
+## Begin a fresh run in `p_mode`, "campaign" or "endless".
+func start_run(p_mode := "campaign") -> void:
+	if not _mode_available(p_mode):
+		return
+	mode = p_mode
+	SaveGame.save_last_mode(mode)
+	wave_offset = 0
+	enemy_scale = {}
+	widow_kills = 0
+	camp_state = {}
 	world_seed = 7 + int(floor(randf() * 900.0))
 	world = GameWorld.create(world_seed)
 	dog = Dog.new(WorldLayout.SPAWN_DOG.x, WorldLayout.SPAWN_DOG.y)
@@ -197,7 +223,7 @@ func start_run() -> void:
 	foreshadow = {}
 	foreshadow_timer = 0.0
 	dog.bonus_hp = 0.0
-	dayLength = float(GameData.economy().get("day_length", dayLength))
+	dayLength = _day_length()
 	resources = _starting_resources()
 	upgrades = {"weapon": 0, "armor": 0, "fire": 0, "tent": 0}
 	enemies = []
@@ -255,6 +281,23 @@ func start_run() -> void:
 	SaveGame.save_run(self)
 
 
+## The Long Night refuses to start on a bad data table; it never borrows the
+## campaign's waves.
+func _mode_available(p_mode: String) -> bool:
+	GameData.ensure_loaded()
+	if p_mode != "endless" or GameData.endless_error == "":
+		return true
+	push_error("The Long Night is unavailable: %s" % GameData.endless_error)
+	toast("THE LONG NIGHT IS UNAVAILABLE", Palette.C["red"], 4.0)
+	return false
+
+
+func _day_length() -> float:
+	if mode == "endless":
+		return float(GameData.endless()["last_daylight"])
+	return float(GameData.economy().get("day_length", dayLength))
+
+
 func _starting_resources() -> Dictionary:
 	var start: Dictionary = GameData.economy().get("start", {})
 	return {
@@ -279,6 +322,9 @@ func cycle_nights() -> int:
 func camp_tier_cap() -> int:
 	var cycles: Dictionary = GameData.difficulty().get("cycles", {})
 	var max_tier := int(cycles.get("max_camp_tier", 4))
+	# The Long Night has no cycles: each of the first two Widows opens a tier.
+	if mode == "endless":
+		return mini(max_tier, 2 + mini(2, widow_kills))
 	return mini(max_tier, 2 + (cycle - 1))
 
 
@@ -380,7 +426,7 @@ func spot_is_clear(spot: Vector2) -> bool:
 ## Enter placement mode. Only the day and dusk allow it, and never while a menu
 ## is open, while paused, or with no free slot. Returns true when it started.
 func begin_placement() -> bool:
-	if phase != "day" and phase != "dusk":
+	if not phase in ["day", "dusk", "camp"]:
 		PlayLog.event("place_refused", {"reason": "phase", "phase": phase})
 		return false
 	if menu != null or paused or not has_free_slot():
@@ -452,6 +498,8 @@ func try_place_build(type: String, spot) -> bool:
 	if not try_build(type, pad):
 		world.pads.erase(pad)
 		return false
+	if phase == "camp":
+		SaveGame.save_run(self)
 	return true
 
 
@@ -555,17 +603,21 @@ func update(dt: float) -> void:
 		Audio.set_night(false)
 		dog.moving = false
 		if pressed("confirm") or mouse["clicked"]:
-			if not try_resume():
-				start_run()
-		elif pressed("interact"):
-			SaveGame.clear_run()
-			start_run()
+			if mode == "endless" and SaveGame.has_run(mode):
+				if not try_resume(mode):
+					# Keep the file: only E throws a Long Night away.
+					toast("SAVE UNREADABLE — E STARTS A NEW RUN", Palette.C["red"], 4.0)
+			elif not try_resume(mode):
+				start_run(mode)
+		elif pressed("interact") and _mode_available(mode):
+			SaveGame.clear_run(mode)
+			start_run(mode)
 		return
 
 	if phase == "win" or phase == "gameover":
 		update_ambient(dt)
 		if pressed("confirm") or mouse["clicked"]:
-			start_run()
+			start_run(mode)
 		return
 
 	# Placement is handled above pause: with no menu open, Escape cancels
@@ -591,7 +643,11 @@ func update(dt: float) -> void:
 			SaveGame.save_tutorial_done()
 			toast("TUTORIAL SKIPPED", Palette.C["cream3"], 1.8)
 		if pressed("confirm"):
-			start_run()
+			# A campaign restart overwrites its save at once; endless cannot save
+			# until camp, so the abandoned run has to be dropped here.
+			if mode == "endless" and not SaveGame.suspended:
+				SaveGame.clear_run(mode)
+			start_run(mode)
 		return
 
 	if menu != null:
@@ -601,7 +657,7 @@ func update(dt: float) -> void:
 
 
 func update_ambient(dt: float) -> void:
-	Particles.spawn_ambient(self, dt, phase == "night" or phase == "title")
+	Particles.spawn_ambient(self, dt, phase in ["night", "camp", "title"])
 	emberTimer -= dt
 	if emberTimer <= 0.0:
 		emberTimer = 0.1 + randf() * 0.08
@@ -684,8 +740,8 @@ func update_play(dt: float) -> void:
 	if tutorial != null:
 		tutorial.update(self)
 
-	Audio.set_night(phase == "night" or phase == "dusk")
-	if phase == "night":
+	Audio.set_night(phase in ["night", "dusk", "camp"])
+	if phase in ["night", "camp"]:
 		cricketTimer -= dt
 		if cricketTimer <= 0.0:
 			cricketTimer = 1.8 + randf() * 4.0
@@ -706,21 +762,29 @@ func update_play(dt: float) -> void:
 		phaseTime -= dt
 		if phaseTime <= 0.0:
 			finish_dawn()
+	elif phase == "camp":
+		skip_night_check(dt)
 
 
+## Holding N calls nightfall by day, and ends camp in The Long Night.
 func skip_night_check(dt: float) -> void:
-	if menu != null:
+	var camp := phase == "camp"
+	if menu != null or (placing and mode == "endless"):
 		skipHold = 0.0
 		return
 	if down("call_night"):
 		skipHold += dt
 		if skipHold >= 1.25:
 			skipHold = 0.0
+			if camp:
+				leave_camp()
+				return
 			PlayLog.event("skip_to_night", {"day": day, "time_left": roundi(phaseTime)})
 			begin_dusk()
 			return
-		if prompt == null:
-			prompt = {"text": "CALLING NIGHTFALL...", "color": Palette.C["orange"]}
+		if camp or prompt == null:
+			var ending := "ENDING CAMP — YOUR GIFT WILL BE LOST" if gift_available() else "ENDING CAMP..."
+			prompt = {"text": ending if camp else "CALLING NIGHTFALL...", "color": Palette.C["orange"]}
 			gatherProgress = skipHold / 1.25
 	else:
 		skipHold = 0.0
@@ -740,9 +804,10 @@ func update_interaction(dt: float) -> void:
 		gatherTarget = null
 		gatherProgress = 0.0
 		return
-	if not (phase == "day" or phase == "dusk" or phase == "night"):
+	if not phase in ["day", "dusk", "night", "camp"]:
 		return
-	# Gathering and camp work are daylight verbs. Night keeps tower repair only.
+	# Gathering and orders are daylight verbs; camp work is also open in The Long
+	# Night's camp. Night keeps tower repair only.
 	var day_or_dusk := phase == "day" or phase == "dusk"
 
 	var best = null
@@ -762,7 +827,7 @@ func update_interaction(dt: float) -> void:
 		if d < 27.0 and d < best_d:
 			best_d = d
 			best = {"kind": "pad", "obj": pad, "d": d}
-	if day_or_dusk:
+	if day_or_dusk or phase == "camp":
 		var tent = world.tent
 		var tent_dist := Util.dist(dog.x, dog.y, tent.x, tent.y + 2.0)
 		if tent_dist < 46.0 and tent_dist < best_d:
@@ -832,6 +897,12 @@ func update_interaction(dt: float) -> void:
 			open_rowan_menu()
 		return
 
+	if best["kind"] == "fire" and gift_available():
+		prompt = {"text": "E — TAKE YOUR GIFT", "color": Palette.C["gold"]}
+		if pressed("interact"):
+			open_gift_menu()
+		return
+
 	if best["kind"] == "tent" or best["kind"] == "fire":
 		prompt = {"text": "E — THE TRADING POST", "color": Palette.C["cream"]}
 		if pressed("interact"):
@@ -885,6 +956,9 @@ func update_critters(dt: float) -> void:
 	for c in world.critters:
 		c.hurtFlash = maxf(0.0, c.hurtFlash - dt)
 		if not c.alive:
+			# No respawns after Last Daylight: meat would be endless healing.
+			if mode == "endless" and phase != "day":
+				continue
 			c.respawn -= dt
 			if c.respawn <= 0.0:
 				c.alive = true
@@ -948,35 +1022,40 @@ func update_pickups(dt: float) -> void:
 			p["y"] += ((dog.y - 4.0) - p["y"]) / d * step
 			d -= step
 		if d < collect_range:
-			# Telemetry only: how much of the night's loot reached the player.
-			stats["drops"] += 1
-			if p["kind"] == "meat":
-				var heal := 20.0
-				dog.hp = minf(dog.effective_max_hp(self), dog.hp + heal)
-				Particles.spawn_text(self, "+%d" % int(heal), p["x"], p["y"] - 10.0, Palette.C["cream"], {"scale": 1})
-			elif p["kind"] == "berry":
-				resources["berries"] += 1
-				Particles.spawn_text(self, "+1 BERRY", p["x"], p["y"] - 10.0, Palette.C["red"], {"scale": 1})
-			elif p["kind"] == "herb":
-				resources["herbs"] += 1
-				Particles.spawn_text(self, "+1 HERB", p["x"], p["y"] - 10.0, Palette.C["tealGlow"], {"scale": 1})
-			elif p["kind"] == "stone":
-				resources["stone"] += 1
-				Particles.spawn_text(self, "+1 STONE", p["x"], p["y"] - 10.0, Palette.C["stone4"], {"scale": 1})
-			elif p["kind"] == "wood":
-				resources["wood"] += 1
-				Particles.spawn_text(self, "+1 WOOD", p["x"], p["y"] - 10.0, Palette.C["brown3"], {"scale": 1})
-			Particles.spawn_particles(self, p["x"], p["y"], 5, {
-				"colors": [Palette.C["tealGlow"], Palette.C["gold"], Palette.C["cream"]],
-				"speed": 30,
-				"gravity": -20,
-				"life": 0.4,
-			})
-			Audio.sfx("pickup")
-			var got := String(p["kind"])
-			PlayLog.event("pickup", {"kind": got,
-				"after": roundi(dog.hp) if got == "meat" else int(resources.get(got, 0))})
+			_collect(p)
 			pickups.remove_at(i)
+
+
+## Give the player what one ground drop is worth.
+func _collect(p: Dictionary) -> void:
+	# Telemetry only: how much of the night's loot reached the player.
+	stats["drops"] += 1
+	if p["kind"] == "meat":
+		var heal := 20.0
+		dog.hp = minf(dog.effective_max_hp(self), dog.hp + heal)
+		Particles.spawn_text(self, "+%d" % int(heal), p["x"], p["y"] - 10.0, Palette.C["cream"], {"scale": 1})
+	elif p["kind"] == "berry":
+		resources["berries"] += 1
+		Particles.spawn_text(self, "+1 BERRY", p["x"], p["y"] - 10.0, Palette.C["red"], {"scale": 1})
+	elif p["kind"] == "herb":
+		resources["herbs"] += 1
+		Particles.spawn_text(self, "+1 HERB", p["x"], p["y"] - 10.0, Palette.C["tealGlow"], {"scale": 1})
+	elif p["kind"] == "stone":
+		resources["stone"] += 1
+		Particles.spawn_text(self, "+1 STONE", p["x"], p["y"] - 10.0, Palette.C["stone4"], {"scale": 1})
+	elif p["kind"] == "wood":
+		resources["wood"] += 1
+		Particles.spawn_text(self, "+1 WOOD", p["x"], p["y"] - 10.0, Palette.C["brown3"], {"scale": 1})
+	Particles.spawn_particles(self, p["x"], p["y"], 5, {
+		"colors": [Palette.C["tealGlow"], Palette.C["gold"], Palette.C["cream"]],
+		"speed": 30,
+		"gravity": -20,
+		"life": 0.4,
+	})
+	Audio.sfx("pickup")
+	var got := String(p["kind"])
+	PlayLog.event("pickup", {"kind": got,
+		"after": roundi(dog.hp) if got == "meat" else int(resources.get(got, 0))})
 
 
 ## Tick Echo Step's queued strikes. They live on Game, not the dog, so a
@@ -1029,9 +1108,11 @@ func begin_dusk() -> void:
 	PlayLog.event("dusk", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
 		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line(),
 		"rowan": rowan_order})
-	show_banner("DUSK", night_name(), 2.8)
+	var endless := mode == "endless"
+	show_banner("DUSK", "THE LAST LIGHT GOES" if endless else night_name(), 2.8)
 	Audio.sfx("wave")
-	toast("NIGHTFALL INCOMING — %s" % night_name(), Palette.C["orange"], 3.0)
+	toast("NIGHTFALL INCOMING" if endless else "NIGHTFALL INCOMING — %s" % night_name(),
+		Palette.C["orange"], 3.0)
 	for pad in world.pads:
 		if pad.tower != null:
 			Particles.spawn_ring(self, pad.x, pad.y, Palette.C["purple4"], 18, 50, 0.5)
@@ -1040,23 +1121,233 @@ func begin_dusk() -> void:
 func begin_night() -> void:
 	if phase != "dusk":
 		return
+	_enter_night()
+
+
+## Start the night's waves: from dusk, or from camp in The Long Night.
+func _enter_night() -> void:
 	phase = "night"
 	phaseTime = 0.0
 	Events.phase_changed.emit(phase)
 	waveRunner = WaveRunner.new(day, cycle)
+	if mode == "endless":
+		waveRunner.waves = _watch_waves()
+		next_wave_preview = ""
 	if rowan != null:
 		rowan.sleep()
 	PlayLog.event("night_start", {"night": day, "cycle": cycle, "hp": roundi(dog.hp),
 		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line()})
 	Audio.set_night(true)
-	toast("SURVIVE %s — THE TENT MUST HOLD" % night_name(), Palette.C["cream2"], 4.0)
+	toast("THE TENT MUST HOLD" if mode == "endless" else "SURVIVE %s — THE TENT MUST HOLD" % night_name(),
+		Palette.C["cream2"], 4.0)
 	toast("NIGHTFALL — REPAIRS ONLY", Palette.C["orange"], 4.0)
 	cancel_placement()
 	menu = null
 
 
+## The next watch of The Long Night, composed for this run's seed.
+func _watch_waves() -> Array:
+	var waves: Array = []
+	for i in range(int(GameData.endless()["waves_per_watch"])):
+		waves.append(Endless.compose(wave_offset + i + 1, world_seed))
+	return waves
+
+
+## The Long Night's score (run rules R15, F2): every wave fully dead so far.
+func waves_cleared() -> int:
+	if waveRunner == null:
+		return wave_offset
+	var fighting: bool = waveRunner.state in ["spawning", "waiting"]
+	return wave_offset + waveRunner.waveIndex - (1 if fighting else 0)
+
+
+## A watch is over: stop the night and let the player prepare. No heal, no slot
+## award and no `best`; there is no dawn.
+func make_camp() -> void:
+	phase = "camp"
+	Events.phase_changed.emit(phase)
+	wave_offset += int(GameData.endless()["waves_per_watch"])
+	SaveGame.save_best_wave(wave_offset)
+	for p in pickups:
+		_collect(p)
+	pickups.clear()
+	menu = null
+	cancel_placement()
+	projectiles = []
+	echoes = []
+	enemies = []
+	waveRunner = null
+	if not dog.alive:
+		# Finish the KO timer now, so he returns exactly as a KO returns him.
+		dog.ko = 0.0001
+		dog.update(self, 0.001)
+	dog.bonus_hp = 0.0
+	dog.hp = minf(dog.hp, dog.effective_max_hp(self))
+	skipHold = 0.0
+	rowan_order = ""
+	rowan_gain = {}
+	foreshadow = {}
+	if rowan != null:
+		rowan.reset()
+		rowan.wake()
+	PlayLog.event("camp_start", {"waves_cleared": wave_offset, "hp": roundi(dog.hp),
+		"tent": roundi(world.tent.hp), "towers": slots_used(), "stock": _stock_line()})
+	_enter_camp_rewards()
+	SaveGame.save_run(self)
+	next_wave_preview = _camp_preview()
+	show_banner("MAKE CAMP", next_wave_preview, 2.8)
+
+
+## What entering camp pays out: salvage and the pick of cards. Loading a camp
+## never comes through here, so nothing is paid twice.
+func _enter_camp_rewards() -> void:
+	var bundle := _salvage_bundle()
+	_gain(bundle)
+	toast("SALVAGE: +%d WOOD  +%d STONE  +%d BERRIES  +%d HERBS" % [bundle["wood"],
+		bundle["stone"], bundle["berries"], bundle["herbs"]], Palette.C["cream"], 4.5)
+	# The new `day` gives this camp its own shelf and its own single purchase.
+	day += 1
+	camp_state = {}
+	# `make_camp` saves once the whole camp is set up.
+	ensure_merchant_offers(false)
+	var watch := wave_offset / int(GameData.endless()["waves_per_watch"])
+	camp_state = {
+		"mark": FangMarks.gift_mark(world_seed, watch, marks, merchant_offers) if marks_enabled else "",
+		"picked": false,
+	}
+
+
+## Run rules F1: what the watch just finished is worth.
+func _salvage_bundle() -> Dictionary:
+	var clear: Dictionary = GameData.economy().get("clear", {})
+	var data := GameData.endless()
+	var per_watch := int(data["waves_per_watch"])
+	# At least 1: a save from the shorter rhythm can sit inside the first watch.
+	var s := clampi(wave_offset / per_watch, 1, int(data["salvage_cap"]))
+	# The base values belong to a three-wave night.
+	var k := per_watch / 3.0
+	return {
+		"wood": roundi(k * (int(clear.get("wood_base", 8)) + s * int(clear.get("wood_per_night", 2)))),
+		"stone": roundi(k * (int(clear.get("stone_base", 6)) + s * int(clear.get("stone_per_night", 1)))),
+		"berries": roundi(k * int(clear.get("berries", 2))),
+		"herbs": roundi(k * int(clear.get("herbs", 2))),
+	}
+
+
+func _gain(bundle: Dictionary) -> void:
+	for kind in bundle:
+		resources[kind] = int(resources.get(kind, 0)) + int(bundle[kind])
+
+
+func _camp_preview() -> String:
+	return String(Endless.compose(wave_offset + 1, world_seed).get("subtitle", ""))
+
+
+## True while this camp's free pick is still unspent.
+func gift_available() -> bool:
+	return mode == "endless" and phase == "camp" and camp_state.has("mark") \
+		and not bool(camp_state.get("picked", false))
+
+
+func open_gift_menu() -> void:
+	if not gift_available():
+		return
+	cancel_placement()
+	menu = build_gift_menu()
+	_log_menu_open()
+	Audio.sfx("ui")
+
+
+## The camp's cards (run rules R8): one is free, the others are lost.
+func build_gift_menu(keep_index: int = 0) -> Dictionary:
+	var options: Array = []
+	var mark_id := String(camp_state.get("mark", ""))
+	if mark_id != "":
+		var def := FangMarks.mark(mark_id)
+		options.append({
+			"label": "FANG MARK: %s" % String(def.get("name", mark_id)),
+			"desc": String(def.get("desc", "")),
+			"icon": "sword",
+			"action": func() -> bool:
+				return take_gift("mark"),
+		})
+	var slot: bool = slots_total < int(GameData.difficulty().get("slots", {}).get("max", 5))
+	options.append({
+		"label": "+1 BUILD SLOT" if slot else "TENT RESTORED TO FULL",
+		"desc": "ONE MORE DEFENSE CAN STAND" if slot else "THE TENT IS MADE WHOLE AGAIN",
+		"icon": "shield",
+		"action": func() -> bool:
+			return take_gift("camp"),
+	})
+	var bundle := _salvage_bundle()
+	options.append({
+		"label": "SUPPLIES",
+		"desc": "+%d WOOD  +%d STONE  +%d BERRIES  +%d HERBS" % [bundle["wood"],
+			bundle["stone"], bundle["berries"], bundle["herbs"]],
+		"icon": "bag",
+		"action": func() -> bool:
+			return take_gift("supplies"),
+	})
+	# Opened at the fire, not from the tent: BACK only closes it.
+	options.append({
+		"label": "BACK",
+		"desc": "DECIDE LATER",
+		"action": func() -> bool:
+			close_menu()
+			return true,
+	})
+	return {
+		"kind": "gift",
+		"title": "TAKE ONE GIFT",
+		"subtitle": "THE REST ARE LOST",
+		"options": options,
+		"index": mini(keep_index, options.size() - 1),
+	}
+
+
+## Spend the camp's pick on "mark", "camp" or "supplies".
+func take_gift(card: String) -> bool:
+	if not gift_available():
+		return false
+	match card:
+		"mark":
+			var id := String(camp_state.get("mark", ""))
+			if id == "":
+				return false
+			marks = FangMarks.apply(marks, id)
+			toast("%s TAKEN" % String(FangMarks.mark(id).get("name", id)), Palette.C["gold"], 3.0)
+		"camp":
+			var cap := int(GameData.difficulty().get("slots", {}).get("max", 5))
+			if slots_total < cap:
+				slots_total += 1
+				toast("ONE MORE BUILD SLOT", Palette.C["gold"], 3.0)
+			else:
+				world.tent.hp = world.tent.maxHp
+				toast("TENT RESTORED", Palette.C["gold"], 3.0)
+		"supplies":
+			_gain(_salvage_bundle())
+			toast("SUPPLIES TAKEN", Palette.C["gold"], 3.0)
+		_:
+			return false
+	camp_state["picked"] = true
+	PlayLog.event("camp_gift", {"card": card, "stock": _stock_line()})
+	Audio.sfx("upgrade")
+	menu = null
+	return true
+
+
+## End camp and begin the next watch, with no dusk in between.
+func leave_camp() -> void:
+	if phase != "camp" or placing or menu != null:
+		return
+	_enter_night()
+
+
 func night_cleared() -> void:
 	if phase != "night":
+		return
+	if mode == "endless":
+		make_camp()
 		return
 	phase = "dawn"
 	phaseTime = dawnLength
@@ -1104,9 +1395,14 @@ func night_cleared() -> void:
 # Fang Marks and the merchant
 # --------------------------------------------------------------------------
 
+## The stretch one shelf and one purchase last, as the menus name it.
+func _shop_span() -> String:
+	return "CAMP" if mode == "endless" else "DAY"
+
+
 ## Refill the day's shelf when it belongs to another day or cycle. The row is
 ## persisted rather than re-derived, so buying a mark cannot reshuffle it.
-func ensure_merchant_offers() -> void:
+func ensure_merchant_offers(save: bool = true) -> void:
 	if not marks_enabled:
 		merchant_offers = []
 		merchant_offers_day = day
@@ -1122,7 +1418,8 @@ func ensure_merchant_offers() -> void:
 		merchant_offers.append(String(id))
 	merchant_offers_day = day
 	merchant_offers_cycle = cycle
-	SaveGame.save_run(self)
+	if save:
+		SaveGame.save_run(self)
 
 
 ## The price of one mark, in berries and herbs. Empty for a mark the merchant
@@ -1150,7 +1447,7 @@ func buy_mark(id: String) -> bool:
 		return false
 	if not mark_purchase_available():
 		PlayLog.event("mark_refused", {"id": id, "reason": "one_a_day"})
-		toast("ONE FANG MARK A DAY", Palette.C["cream3"], 2.0)
+		toast("ONE FANG MARK A %s" % _shop_span(), Palette.C["cream3"], 2.0)
 		Audio.sfx("error")
 		return false
 	if FangMarks.stacks(marks, id) >= FangMarks.max_stacks(id):
@@ -1215,6 +1512,8 @@ func _sync_checkpoint_marks() -> void:
 ## claimed this cycle the flag stays, so a second kill cannot grant a second.
 ## With all three already held the kill still claims the cycle, granting nothing.
 func claim_widow_signature() -> void:
+	if mode == "endless":
+		widow_kills += 1
 	if widow_claimed_cycle == cycle:
 		return
 	widow_claimed_cycle = cycle
@@ -1464,14 +1763,17 @@ func restore_checkpoint() -> bool:
 	return true
 
 
-## Restore the last mid-run save, if it is usable. Returns false when there is
+## Restore the last mid-run save of `p_mode`, if it is usable. Returns false when there is
 ## nothing to resume so the caller can start a fresh run.
-func try_resume() -> bool:
-	var data := SaveGame.load_run()
+func try_resume(p_mode := "campaign") -> bool:
+	var data := SaveGame.load_run(p_mode)
 	if data.is_empty():
 		return false
 	PlayLog.event("run_resume", {"day": data.get("day", 1), "cycle": data.get("cycle", 1)})
-	return restore_run(data)
+	if not restore_run(data):
+		return false
+	SaveGame.save_last_mode(mode)
+	return true
 
 
 func restore_run(data: Dictionary) -> bool:
@@ -1483,7 +1785,14 @@ func restore_run(data: Dictionary) -> bool:
 	if not Towers.validate(tower_rows):
 		push_error("save: the tower snapshot is malformed")
 		return false
-	dayLength = float(GameData.economy().get("day_length", dayLength))
+	if not _mode_available(String(data.get("mode", "campaign"))):
+		return false
+	mode = String(data.get("mode", "campaign"))
+	wave_offset = int(data.get("wave_offset", 0))
+	widow_kills = int(data.get("widow_kills", 0))
+	camp_state = (data.get("camp", {}) as Dictionary).duplicate(true)
+	enemy_scale = {}
+	dayLength = _day_length()
 	cycle = int(data.get("cycle", 1))
 	total_nights = int(data.get("total_nights", int(data.get("day", 1))))
 	slots_total = int(data.get("slots_total", _rules_slots_start()))
@@ -1555,8 +1864,9 @@ func restore_run(data: Dictionary) -> bool:
 	if not Towers.restore_snapshot(self, tower_rows):
 		return false
 	day = int(data.get("day", 1))
-	phase = "day"
-	phaseTime = dayLength
+	# An endless run is only ever saved at camp, so that is where it resumes.
+	phase = "camp" if mode == "endless" else "day"
+	phaseTime = 0.0 if mode == "endless" else dayLength
 	enemies = []
 	projectiles = []
 	echoes = []
@@ -1570,8 +1880,16 @@ func restore_run(data: Dictionary) -> bool:
 	tutorial = null
 	banner = null
 	prompt = null
+	skipHold = 0.0
+	if mode == "endless":
+		next_wave_preview = _camp_preview()
+		# The rebuilt world has live critters; a reload must not bring meat back.
+		for i in data.get("dead_critters", []):
+			if int(i) >= 0 and int(i) < world.critters.size():
+				world.critters[int(i)].alive = false
 	Events.phase_changed.emit(phase)
-	toast("CAMP RESUMED — DAY %d" % day, Palette.C["cream"], 3.0)
+	toast("CAMP RESUMED — %d WAVES CLEARED" % wave_offset if mode == "endless" else "CAMP RESUMED — DAY %d" % day,
+		Palette.C["cream"], 3.0)
 	return true
 
 
@@ -1594,6 +1912,9 @@ func game_over() -> void:
 	PlayLog.event("game_over", {"night": day, "cycle": cycle,
 		"kills": int(stats.get("kills", 0)), "stock": _stock_line()})
 	phase = "gameover"
+	# A fallen Long Night cannot be resumed; the campaign save is left alone.
+	if mode == "endless" and not SaveGame.suspended:
+		SaveGame.clear_run(mode)
 	Events.phase_changed.emit(phase)
 	Audio.set_night(false)
 	Audio.sfx("lose")
@@ -1929,6 +2250,8 @@ func _apply_rowan_order() -> void:
 ## Never how many enemies — that is the suspense the banner deliberately withholds.
 func _preview_text() -> String:
 	var preview := WaveRunner.new(day, cycle)
+	if mode == "endless":
+		preview.waves = _watch_waves()
 	if preview.waves.is_empty():
 		return ""
 	var flavor := preview.wave_flavor(preview.waves[0])
@@ -1987,10 +2310,11 @@ func open_merchant_menu() -> void:
 
 func build_merchant_menu(keep_index: int = 0) -> Dictionary:
 	var offered: int = merchant_offers.size() if marks_enabled else 0
-	var mark_desc := "NO MARKS TODAY"
+	var today := "THIS CAMP" if mode == "endless" else "TODAY"
+	var mark_desc := "NO MARKS %s" % today
 	if offered > 0:
-		mark_desc = "SOLD OUT TODAY" if not mark_purchase_available() else \
-			"%d FOR SALE TODAY" % offered
+		mark_desc = "SOLD OUT %s" % today if not mark_purchase_available() else \
+			"%d FOR SALE %s" % [offered, today]
 	var options: Array = [
 		{
 			"label": "CAMP UPGRADES",
@@ -2024,7 +2348,7 @@ func build_merchant_menu(keep_index: int = 0) -> Dictionary:
 	return {
 		"kind": "merchant",
 		"title": "THE TRADING POST",
-		"subtitle": "ONE A DAY",
+		"subtitle": "ONE A %s" % _shop_span(),
 		"options": options,
 		"index": mini(keep_index, options.size() - 1),
 	}
@@ -2073,7 +2397,7 @@ func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
 				"stock": "%d/%d" % [held, cap],
 			}
 			if spent:
-				opt["desc"] = "SOLD TODAY"
+				opt["desc"] = "SOLD THIS CAMP" if mode == "endless" else "SOLD TODAY"
 			else:
 				opt["action"] = func() -> bool:
 					return buy_mark(mark_id)
@@ -2082,7 +2406,8 @@ func build_merchant_marks_menu(keep_index: int = 0) -> Dictionary:
 	return {
 		"kind": "marks",
 		"title": "FANG MARKS",
-		"subtitle": "SOLD OUT TODAY" if spent else "ONE A DAY",
+		"subtitle": ("SOLD OUT THIS CAMP" if mode == "endless" else "SOLD OUT TODAY") if spent \
+			else "ONE A %s" % _shop_span(),
 		"options": options,
 		"index": mini(keep_index, options.size() - 1),
 	}
@@ -2259,7 +2584,7 @@ func build_camp_menu(keep_index: int = 0):
 	return {
 		"kind": "camp",
 		"title": "CAMP UPGRADES",
-		"subtitle": "SIR ROWAN SLEEPS",
+		"subtitle": "SIR ROWAN KEEPS WATCH" if phase == "camp" else "SIR ROWAN SLEEPS",
 		"options": options,
 		"index": mini(keep_index, options.size() - 1),
 	}
@@ -2280,6 +2605,8 @@ func refresh_menu() -> void:
 			menu = build_merchant_marks_menu(keep)
 		"trades":
 			menu = build_merchant_trades_menu(keep)
+		"gift":
+			menu = build_gift_menu(keep)
 
 
 func close_menu() -> void:
@@ -2379,6 +2706,9 @@ func execute_menu_option(i: int, source: String = "") -> void:
 		"via": source if source != "" else "script"})
 	if opt.has("action"):
 		opt["action"].call()
+		# Camp is where a Long Night is saved: every row taken there is kept.
+		if phase == "camp":
+			SaveGame.save_run(self)
 
 
 ## Pure layout math shared with the renderer.
@@ -2470,7 +2800,12 @@ func darkness() -> float:
 		"dusk":
 			return 0.74 * (1.0 - phaseTime / duskLength)
 		"night":
+			# Endless: `day` is the watch number; hold at the last campaign night.
+			if mode == "endless":
+				return float(GameData.nights.get(str(mini(day, cycle_nights())), {}).get("darkness", 0.8))
 			return float(night_def().get("darkness", 0.8))
+		"camp":
+			return 0.55
 		"dawn":
 			return 0.55 * clampf(phaseTime / dawnLength, 0.0, 1.0)
 		"gameover":

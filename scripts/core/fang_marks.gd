@@ -180,6 +180,22 @@ static func merchant_offers(world_seed: int, cycle: int, day: int, marks: Dictio
 	return pool
 
 
+## The mark on a Long Night camp's gift card: one non-Widow mark the player can
+## still use and the camp's `shelf` does not sell, fixed by seed and watch number.
+## "" when there is none.
+static func gift_mark(world_seed: int, watch: int, marks: Dictionary, shelf: Array) -> String:
+	ensure_loaded()
+	var pool: Array = order.filter(func(id) -> bool:
+		return String(defs[id]["family"]) != "widow" and not shelf.has(String(id)) \
+			and stacks(marks, String(id)) < max_stacks(String(id)))
+	if pool.is_empty():
+		return ""
+	var rng := RandomNumberGenerator.new()
+	# The last argument keeps this stream apart from the shelf's.
+	rng.seed = seed_for(world_seed, 0, watch, 1)
+	return String(pool[rng.randi_range(0, pool.size() - 1)])
+
+
 ## A stable seed from the four facts that define a dawn. Integer mixing is used
 ## instead of a string hash so the offers are reproducible across runs.
 static func seed_for(world_seed: int, cycle: int, day: int, reroll_count: int) -> int:

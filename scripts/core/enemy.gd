@@ -64,6 +64,14 @@ func _init(game, p_type: String, p_lane_index: int, px: float = NAN, py: float =
 		1.0 + (night - 1) * float(rules.get("speed_per_night", 0.02)))
 	var dmg_mul: float = (1.0 + (night - 1) * float(rules.get("dmg_per_night", 0.05))) \
 		* pow(float(rules.get("dmg_per_cycle", 1.15)), cycle - 1)
+	# The Long Night brings its own curve (ADR-0005); day and cycle are ignored.
+	var endless_scale: Dictionary = game.enemy_scale
+	if not endless_scale.is_empty():
+		hp_mul = endless_scale["hp"]
+		speed_mul = endless_scale["speed"]
+		dmg_mul = endless_scale["dmg"]
+		if p_type == "boss":
+			hp_mul *= endless_scale["boss_hp"]
 
 	uid = _next_uid
 	_next_uid += 1
