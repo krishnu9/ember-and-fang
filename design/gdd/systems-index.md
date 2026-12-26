@@ -2,8 +2,8 @@
 
 > **Status**: Draft
 > **Created**: 2026-11-10
-> **Last Updated**: 2026-11-10
-> **Source Concept**: design/gdd/game-concept.md
+> **Last Updated**: 2026-12-06
+> **Source Concept**: design/gdd/game-concept.md; design/gdd/endless-mode-concept.md
 > **Workflow tier**: `standard` — the index maps systems; per-system GDDs follow.
 
 ---
@@ -62,6 +62,23 @@ game's only narrative device.
 **Meta.** 33 Diagnostics & Play Log writes the session record. 34 Balance Harness
 runs the sweep that prices each mark.
 
+**The endless mode (v1.8 candidate).** 35 Endless Mode Shell is the entry point
+and the branch that bypasses the cycle rollover. 36 Endless Wave Generator
+composes waves with no night cap **and its own difficulty curve** — the campaign
+curve cannot be reused, because `enemy.gd:57` multiplies `hp_per_night^n` by
+`hp_per_cycle^(cycle-1)`, which reaches ~17× base HP at night 20 and ~340× at
+night 40. 37 Make Camp is the paid pause every two waves that replaces the day
+phase. 38 Endless Cost Curves owns the rising dawn price and the rising
+per-family tower price. 39 Endless Enemy Variant is the endless-only enemy that
+punishes the dominant tower family — the only new content in the mode, and the
+only thing that satisfies the endless concept's Pillar 4. 40 Wave Score & Record
+owns the wave count as score and `best_wave`.
+
+Endless is **not** a parallel game. It reuses 1–34 unchanged except for six
+rework notes recorded against 7, 8, 12, 16, 23 and 34. Those six are **not** new
+enumeration rows: the shipped systems stay one row each, and the rework is a note
+on the existing row.
+
 ---
 
 ## Systems Enumeration
@@ -102,6 +119,46 @@ runs the sweep that prices each mark.
 | 32 | Atmosphere & Grading | Presentation | Full Vision | Not Started | — | 2, 20, 22, 23, 25 |
 | 33 | Diagnostics & Play Log | Meta | Vertical Slice | Implemented | — | 4, 5, 8 |
 | 34 | Balance Harness | Meta | Alpha | Implemented | — | 4, 8, 11, 12, 13 |
+| 35 | Endless Mode Shell | Core | Endless (v1.8) — MVP | Not Started | design/gdd/endless-mode-concept.md | 4, 5, 8, 16 |
+| 36 | Endless Wave Generator | Gameplay | Endless (v1.8) — MVP | Not Started | design/gdd/endless-mode-concept.md | 4, 11, 12, 35 |
+| 37 | Make Camp | Gameplay | Endless (v1.8) — MVP | Not Started | design/gdd/endless-mode-concept.md | 4, 8, 10, 13, 15, 35, 36 |
+| 38 | Endless Cost Curves | Economy | Endless (v1.8) — Full | Not Started | design/gdd/endless-mode-concept.md | 4, 13, 17, 37 |
+| 39 | Endless Enemy Variant | Gameplay | Endless (v1.8) — Full | Not Started | design/gdd/endless-mode-concept.md | 3, 4, 11, 36 |
+| 40 | Wave Score & Record | Meta | Endless (v1.8) — MVP | Not Started | design/gdd/endless-mode-concept.md | 4, 7, 23, 35, 36 |
+
+**Rework notes on shipped rows (endless mode).** These six rows are unchanged as
+systems; the note records what endless requires of them. No new enumeration row
+is created for a rework.
+
+- **7 Save** — needs a second run slot (an endless run must not overwrite a
+  campaign run) and a `best_wave` record separate from `best`. Today
+  `save_game.gd:5` has one `RUN_PATH` and `save_game.gd:14` one `best`.
+  **Correction: the save schema is at `VERSION := 6` (`save_game.gd:10`), not
+  v5.** The F1 note below and `game-concept.md` both say v5; v6 gave towers one
+  canonical persistent row including `maxHp`. An endless slot is a v7 branch or
+  a separate file — a decision for 7's GDD, not this index.
+- **8 Phase Loop** — endless has no day, dusk or dawn cycle. Make Camp is a new
+  substate, not a reuse of `phase = "day"`. **Two suppressions are required and
+  are the concrete form of "nothing you lose returns":** the +22 tent HP at dawn
+  (`game.gd:1088`) and the full tent refill at cycle start (`game.gd:1297`) must
+  both be bypassed in endless. This is the same class of bypass as 16's.
+- **12 Waves** — must branch to 36 without altering campaign nights 1–5. Today
+  `build_waves(n, cycle)` (`waves.gd:29`) returns the same three waves every
+  night with counts scaled by `base + per_night*n`; the boss arrives via
+  `every: 5`. The scaling already extends indefinitely, so the gap is **not**
+  wave count — it is that no new wave *shape* exists past night 5. That gap is
+  36's and 39's job, and it is why the endless concept's Pillar 4 cannot be met
+  by the generator alone.
+- **16 Cycle** — must be **bypassable, not modified.** `_begin_new_cycle()`
+  (`game.gd:1280`) salvages towers at half price and resets marks; endless needs
+  neither. The shipped rollover stays byte-identical so the campaign balance
+  suite keeps its meaning.
+- **23 HUD** — the wave counter becomes the brightest UI element at night, per
+  the endless concept's Visual Identity Anchor. A mode-conditional HUD element,
+  not a new HUD.
+- **34 Balance Harness** — needs an endless sweep. The campaign sweep cannot
+  validate an unbounded curve, and the endless concept's MVP requires proof that
+  the first 20 waves have no dead stretch.
 
 ---
 
@@ -118,10 +175,17 @@ runs the sweep that prices each mark.
 | **Audio** | Sound and music systems | Audio |
 | **Presentation** | Rendering and feedback | Sprite library, world renderer, night lighting, particles, and the six v1.6 systems |
 | **Meta** | Systems outside the core game loop | Diagnostics, balance harness |
+| **Endless (v1.8)** | Systems that exist only inside The Long Night mode | Endless Mode Shell, Endless Wave Generator, Make Camp, Endless Cost Curves, Endless Enemy Variant, Wave Score & Record |
 
 Two categories from the template do not apply. There is no **Narrative** system:
 the game tells its story through art and the eyes in the treeline. There is no
 separate **Progression** UI: Fang Marks draws its own tray inside the HUD.
+
+**Endless (v1.8) is a mode-scoped category, not a layer.** Its six systems span
+Core, Gameplay, Economy and Meta. The *category* records that they exist only in
+the endless mode; the *layer* is recorded in the Dependency Map and the design
+order. A reader must not infer from the category that these six are optional —
+without 35, 36, 37 and 40 the mode does not exist.
 
 ---
 
@@ -133,6 +197,7 @@ separate **Progression** UI: Fang Marks draws its own tray inside the HUD.
 | **Vertical Slice** | Required for one complete, polished area. Demonstrates the full experience. | Vertical slice / demo | Design SECOND |
 | **Alpha** | All features present in rough form. Complete mechanical scope, placeholder content OK. | Alpha milestone | Design THIRD |
 | **Full Vision** | Polish, edge cases, nice-to-haves, and content-complete features. | Beta / Release | Design as needed |
+| **Endless (v1.8)** | The Long Night mode. Two sub-tiers: **MVP** (35, 36, 37, 40 — the mode exists and is scored) and **Full** (38, 39 — the mode escalates by new problems and rising costs). | v1.8 candidate, sequenced **after** the v1.6 art band | Design after the nine v1.6 rows |
 
 > **Creative Director Note** (Full Vision): Presentation is what this game needs
 > next. The core fantasy is **unexpressed, not under-implemented** — D1 puts the
@@ -159,6 +224,25 @@ separate **Progression** UI: Fang Marks draws its own tray inside the HUD.
 shipped, so MVP, Vertical Slice and Alpha record what already exists and passes
 the suite. The live tier is Full Vision, which holds six new systems plus three
 reworks of shipped ones.
+
+**The live tier is still Full Vision (v1.6), not Endless.** The user decided on
+2026-12-06 to sequence the endless mode **after** the nine v1.6 design rows. The
+six endless systems are recorded now so the index is complete, but no endless
+GDD should be authored before the v1.6 band closes. Endless is a v1.8 candidate
+competing for the same weeks as v1.6; that contention is a scheduling decision
+the user owns, and this index does not resolve it.
+
+**Why the four MVP-endless systems sit where they do.** 36 Endless Wave
+Generator is MVP because it is the mode's core loop — without waves there is no
+night, and the 30-second loop has nothing to act on. 37 Make Camp is MVP because
+the endless concept's Pillar 2 makes the pause the mode's only decision point;
+without it the night has no rhythm and no build growth, so the pillar cannot be
+tested. 40 Wave Score & Record is MVP because Pillar 3 makes the wave count the
+entire reward — an endless mode with no record is a night with no goal. 35
+Endless Mode Shell is MVP because it is the branch the other three run inside;
+it is foundation, not a feature. 38 and 39 are Full because the mode is already
+endless, scored and decision-bearing without them; they add depth, not
+existence.
 
 The one contested placement: 20, 21 and 22 sit in MVP by history, yet art bible
 divergence D1 lives inside 22. The dog is revealed at `0.72` while the fire is at
@@ -310,6 +394,47 @@ divergence D1 lives inside 22. The dog is revealed at `0.72` while the fire is a
 1. **Diagnostics & Play Log** — depends on: 4, 5, 8.
 2. **Balance Harness** — depends on: 4, 8, 11, 12, 13.
 
+### Endless Mode Layer (mode-scoped; depends on shipped systems)
+
+These six exist only inside The Long Night. They are layered *after* the shipped
+systems and never modify them; where a shipped system must behave differently in
+endless, the difference is a bypass branch owned by 35, recorded as a rework note
+in the enumeration.
+
+1. **Endless Mode Shell (35)** — depends on: 4, 5, 8, 16. Owns the mode entry
+   point and the branch that bypasses `_begin_new_cycle()` and the two tent
+   refills. **Foundation for the mode**: 36, 37 and 40 all run inside it.
+2. **Endless Wave Generator (36)** — depends on: 4, 11, 12, 35. Owns wave
+   composition past night 5 **and the endless difficulty curve**.
+3. **Make Camp (37)** — depends on: 4, 8, 10, 13, 15, 35, 36. Owns the paid
+   pause: repair plus one pick.
+4. **Endless Cost Curves (38)** — depends on: 4, 13, 17, 37. Owns the dawn price
+   and the per-family tower price formulas.
+5. **Endless Enemy Variant (39)** — depends on: 3, 4, 11, 36. Owns the
+   endless-only enemy and its counter-tower behaviour.
+6. **Wave Score & Record (40)** — depends on: 4, 7, 23, 35, 36. Owns the wave
+   count as score, the death screen and `best_wave`.
+
+### Bottlenecks and leaves (endless mode)
+
+- **Mode bottleneck: 36 Endless Wave Generator.** Five of the six endless
+  systems depend on it directly or through 37, and it carries the mode's highest
+  risk — an unbounded curve with no dead or unwinnable stretch. Design it first
+  within the endless tier, with its sweep.
+- **Mode leaves**: 38 Endless Cost Curves, 39 Endless Enemy Variant and 40 Wave
+  Score & Record have no endless dependents. 38 and 39 are the Full sub-tier and
+  the natural cut candidates if the v1.8 band slips; **40 is not cuttable**
+  despite being a leaf, because the endless concept's Pillar 3 makes the number
+  the game.
+- **No new circular dependencies.** The 16 Cycle bypass is a one-way branch
+  owned by 35, so `35 → 16` with nothing returning. 40 reads 7 Save's record
+  rather than 7 reading 40, which respects the F1 slice-registry rule: 7 owns
+  the envelope and names no feature field.
+- **Name collision to resolve before 37's GDD**: `game.gd:618` already uses
+  `"ember"` as a **particle type** drawing `Palette.C["ember"]`. The endless
+  concept's "spent ember" safety net would collide with it. Rename one of them
+  in the GDD; do not let both mean something at once.
+
 ### Bottlenecks and leaves
 
 - **Bottlenecks**: 1 World Layout (14 dependents, frozen), 4 Game Data (22
@@ -366,6 +491,20 @@ reverse-documentation.
 | 33 | 33 Diagnostics & Play Log | Vertical Slice | Polish | analytics-engineer | S |
 | 34 | 34 Balance Harness | Alpha | Polish | qa-lead, economy-designer | M |
 
+**Endless mode (v1.8) — authored after row 9, never before.** The user chose to
+sequence endless after the nine v1.6 rows on 2026-12-06. Within the tier, the
+order follows the dependency sort: 35 is the shell the rest run inside, 36 is the
+bottleneck and the highest risk, and 40 is scored the moment 36 produces waves.
+
+| Order | System | Priority | Layer | Agent(s) | Est. Effort |
+|-------|--------|----------|-------|----------|-------------|
+| 35 | 35 Endless Mode Shell | Endless MVP | Endless | gameplay-programmer | S |
+| 36 | 36 Endless Wave Generator | Endless MVP | Endless | systems-designer, gameplay-programmer | L |
+| 37 | 37 Make Camp | Endless MVP | Endless | systems-designer, ui-programmer | M |
+| 40 | 40 Wave Score & Record | Endless MVP | Endless | ui-programmer, gameplay-programmer | S |
+| 38 | 38 Endless Cost Curves | Endless Full | Endless | economy-designer | M |
+| 39 | 39 Endless Enemy Variant | Endless Full | Endless | ai-programmer, systems-designer | M |
+
 Effort: S = 1 session, M = 2–3 sessions, L = 4+ sessions. A session is one
 focused design conversation that produces a complete GDD.
 
@@ -421,6 +560,10 @@ dependency gate.
 | 31 Combat Feedback | Design | No seam exists today — `dog.gd` calls `Particles` directly at ~15 sites. | Route those calls through 31 as its first story. |
 | 32 Atmosphere & Grading | Design | Duplicate grading claim with 22, and a second per-frame full-screen CPU job would double the frame cost. | 22 is the sole mask writer. 32 draws above the mask, never writes it. |
 | D8 victory state | Design | **Orphaned debug surface, not a live contradiction.** `phase = "win"` is set in exactly one place — `debug.gd:164`, the debug launcher. The normal loop never reaches it: `game.gd:1075–1076` sets `victoryPending`/`cycle_pending` when a cycle's last night clears, and `finish_dawn()` at `:1219–1222` calls `_begin_new_cycle()` instead. The screen itself exists at `fx_view.gd:631–632`, and `darkness()` returns `0.1` for the phase at `:2476–2477`. | **Owner: 8 Phase Loop.** The concept's no-victory rule is already honoured by the loop. Decide one of two ways: delete the orphaned screen, or keep it as a cycle-complete interstitial. Do not leave it as unreachable code that a later reader takes for a live feature. |
+| 36 Endless Wave Generator | Design / Technical | **Highest risk in the endless mode.** It must own a difficulty curve that is neither trivial nor impossible over an unbounded range, and the campaign curve is unusable: `enemy.gd:57` computes `hp_per_night^n × hp_per_cycle^(cycle-1)`, which is ~17× base HP at night 20 and ~340× at night 40. `data/waves.json` holds only **3 waves**, replayed every night with scaled counts, so there is no new wave *shape* past night 5 — the endless concept's Pillar 4 ("escalation by new problems") cannot be met by count scaling alone. | The sweep is not optional: the endless MVP requires proof that the first 20 waves have no dead stretch. Design 36 with its harness sweep, and treat 39 as the Pillar 4 deliverable rather than expecting 36 to carry it. |
+| 35 Endless Mode Shell | Technical | The bypass must not edit shipped cycle code. `_begin_new_cycle()` (`game.gd:1280`) salvages towers at half price and resets marks; `game.gd:1088` heals the tent +22 every dawn and `game.gd:1297` refills it to full at cycle start. All three must be suppressed in endless, or "nothing you lose returns" is false. | 35 owns a branch, not a modification. The shipped rollover stays byte-identical so the campaign balance suite keeps its meaning. Prove it with the campaign suite green after the branch lands. |
+| 37 Make Camp | Design | The pause must read as a decision, not a rest (endless Pillar 2). A pause that can be skipped without loss fails the pillar. It also replaces the day phase, which removes the shipped game's two-clock economy (main concept Pillar 2) — the pillar most strained by the mode. | Playtest the every-2-waves cadence. Berries must still heal *and* buy at Make Camp so the second clock survives in miniature; if they do only one, the pillar has been broken, not strained. |
+| 7 Save (endless slot) | Technical | One `RUN_PATH` (`save_game.gd:5`) and one `best` (`:14`) today, at `VERSION := 6` (`:10`). An endless run must not overwrite a campaign run, and `best_wave` must not be confused with `best` night. | Decide in 7's GDD: a v7 schema branch, or a separate endless file. A separate file is the lower-risk choice for a weeks-scale build. |
 
 ---
 
@@ -428,16 +571,28 @@ dependency gate.
 
 | Metric | Count |
 |--------|-------|
-| Total systems identified | 34 |
+| Total systems identified | 40 |
 | Systems implemented | 28 |
-| Systems not started | 6 |
-| Design docs started | 1 |
+| Systems not started | 12 |
+| Design docs started | 2 |
 | Design docs reviewed | 0 |
 | Design docs approved | 0 |
 | MVP systems designed | 1/15 |
 | Vertical Slice systems designed | 0/5 |
 | Alpha systems designed | 0/8 |
 | Full Vision systems designed | 0/6 |
+| Endless (v1.8) systems designed | 0/6 |
+
+**Corrections to this tracker (2026-12-06).** Two counts were wrong before this
+update. "Design docs started" read 1, but two GDDs exist and are named in the
+enumeration: `design/gdd/sprite-library.md` (20) and
+`design/gdd/world-renderer.md` (21) — both listed as "Implemented — Designed
+(pending review)", so the count is 2 and "reviewed" stays 0. "Total systems"
+read 34; the six endless systems bring it to 40, and "not started" rises from 6
+to 12. The endless concept document is recorded as the design doc for 35–40
+because it is the mode's authoritative source, but it is a *concept*, not six
+per-system GDDs — so "Endless systems designed" is 0/6 until `/design-system`
+authors them.
 
 ---
 
@@ -451,3 +606,9 @@ dependency gate.
 - [ ] Design the nine Full Vision systems in the order above
 - [ ] Run `/design-review` on each completed GDD
 - [ ] Resolve D8 under system 8 before the art band starts
+- [ ] After the v1.6 band: `/design-system 35-endless-mode-shell`, then
+  `36-endless-wave-generator` (with its sweep), then `37-make-camp` and
+  `40-wave-score-record`
+- [ ] Resolve the `"ember"` name collision (particle type vs spent safety net)
+  before 37's GDD
+- [ ] Decide the endless save slot shape (v7 branch vs separate file) in 7's GDD

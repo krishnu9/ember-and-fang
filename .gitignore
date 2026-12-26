@@ -7,6 +7,7 @@ project.local.yaml
 
 # Claude Code Game Studios — kept local, not part of the game repo
 .claude/
+.codex/skills/
 CLAUDE.local.md
 .scratch/
 production/session-logs/
