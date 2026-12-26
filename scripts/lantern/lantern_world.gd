@@ -54,7 +54,8 @@ func _fire() -> void:
 func _post(p: LanternGame.Post) -> void:
 	LanternArt.shadow(self, p.pos + Vector2(0, 2), 22, 8)
 	if p.type == "lantern":
-		LanternArt.stamp(self, LanternArt.tex("lantern_%d" % p.level), p.pos, Vector2(22, 86))
+		LanternArt.stamp(self, LanternArt.tex("lantern_%d" % p.level), p.pos, Vector2(22, 86), false,
+			Color.WHITE.lerp(Color(0.42, 0.42, 0.58), p.smother))
 	else:
 		var frames := ArtLibrary.tower_frames(p.type, p.level)
 		var foot: Vector2i = ArtLibrary.anchor_of("tower_" + p.type)
@@ -67,10 +68,10 @@ func _foe(f: LanternGame.Foe) -> void:
 	var boss := f.type == "boss"
 	LanternArt.shadow(self, f.pos + Vector2(0, 1), 40 if boss else 15, 11 if boss else 5)
 	var frame := LanternArt.foe_frame(f, game.time)
-	var foot: Vector2 = LanternArt.SPIDER_FOOT.get(f.type, Vector2(27, 38))
-	LanternArt.stamp(self, LanternArt.tex(frame), f.pos, foot, f.left)
+	var foot := LanternArt.foe_foot(f)
+	LanternArt.stamp(self, LanternArt.tex(frame), f.body(), foot, f.left)
 	if f.flash > 0.0:
-		LanternArt.stamp(self, LanternArt.white(frame), f.pos, foot, f.left, Color(1, 1, 1, 0.7))
+		LanternArt.stamp(self, LanternArt.white(frame), f.body(), foot, f.left, Color(1, 1, 1, 0.7))
 	if f.slow_time > 0.0:
 		draw_rect(Rect2(f.pos.round() + Vector2(-9, -2), Vector2(18, 3)), Palette.C["green6"])
 

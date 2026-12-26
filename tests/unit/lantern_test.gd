@@ -11,6 +11,7 @@ static func run(check: Callable) -> void:
 	_test_orders(check)
 	_test_webs(check)
 	_test_spit(check)
+	_test_snuffer(check)
 	_test_widow_wound(check)
 	_test_snapshot(check)
 	_test_bad_save(check)
@@ -106,6 +107,65 @@ static func _test_spit(check: Callable) -> void:
 	g.bark()
 	_step(g, 0.5)
 	check.call(f.windup == 0.0 and g.shots.is_empty(), "a bark breaks a spitter's aim")
+
+
+## A snuffer passing a lamp post, with Pip out of the way.
+static func _snuffer_by_lamp(g: LanternGame) -> LanternGame.Foe:
+	g.embers = 500
+	g.build(1, "lantern")
+	return g.spawn("snuffer", 0, 200.0)
+
+
+static func _until(g: LanternGame, done: Callable, limit := 15.0) -> bool:
+	while limit > 0.0 and not done.call():
+		g.update(0.05)
+		limit -= 0.05
+	return done.call()
+
+
+static func _test_snuffer(check: Callable) -> void:
+	var g := _quiet_night()
+	var f := _snuffer_by_lamp(g)
+	var lamp: LanternGame.Post = g.posts[0]
+	var full := g.post_light(lamp)
+	check.call(_until(g, func(): return lamp.smother >= 1.0), "a snuffer leaves the path and smothers a lamp")
+	check.call(g.post_light(lamp) == 0.0 and not g.is_lit(lamp.pos + Vector2(40, 0)), "a smothered lamp lights nothing")
+	g.pip.pos = lamp.pos + Vector2(100, 0)
+	g.pip.post = g.pip.pos
+	check.call(g.bark() and not f.clinging, "a bark shakes a snuffer off")
+	_step(g, 0.8)
+	check.call(is_equal_approx(g.post_light(lamp), full), "the lamp burns again once it is let go")
+	g = _quiet_night()
+	f = _snuffer_by_lamp(g)
+	lamp = g.posts[0]
+	_until(g, func(): return f.clinging)
+	g.sic(f)
+	check.call(_until(g, func(): return not f.clinging, 6.0) and not lamp.out, "Pip bites a snuffer off a lamp")
+	g = _quiet_night()
+	f = _snuffer_by_lamp(g)
+	lamp = g.posts[0]
+	check.call(_until(g, func(): return lamp.out, 30.0), "left alone, it puts the lamp out")
+	_until(g, func(): return not f.astray)
+	check.call(not f.astray and f.prey == null, "then it walks back to the path")
+	g.send(lamp.pos)
+	check.call(_until(g, func(): return not lamp.out) and _until(g, func(): return g.post_light(lamp) == full, 2.0),
+		"Pip relights a lamp by passing it")
+	g = _quiet_night()
+	f = _snuffer_by_lamp(g)
+	_until(g, func(): return f.clinging)
+	g.sell(g.posts[0])
+	_step(g, 0.2)
+	check.call(not f.clinging and f.prey == null, "selling the lamp under a snuffer drops it")
+	g = _quiet_night()
+	var before := g.pip_light()
+	f = g.spawn("snuffer", 0, 600.0)
+	g.pip.pos = f.pos
+	g.send(f.pos)
+	_step(g, 0.1)
+	check.call(g.pip_light() < before, "a snuffer at Pip's side dims his lantern")
+	g.hit(f, 999.0)
+	_step(g, 0.1)
+	check.call(g.pip_light() == before, "his lantern recovers when it is dead")
 
 
 static func _test_widow_wound(check: Callable) -> void:

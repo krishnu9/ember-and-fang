@@ -52,7 +52,7 @@ func refresh_hover() -> void:
 	if game.state == "night":
 		for f in game.foes:
 			var r := 48.0 if f.type == "boss" else 26.0
-			var d := (f.pos + Vector2(0, -30 if f.type == "boss" else -12)).distance_to(mouse)
+			var d := (f.body() + Vector2(0, -30 if f.type == "boss" else -12)).distance_to(mouse)
 			if d < r and d < near + 20.0:
 				near = d - 20.0
 				hover_foe = f
@@ -108,17 +108,17 @@ func _world_marks() -> void:
 		if f.left:
 			face.x = -face.x
 		if not f.lit and game.dark > 0.4:
-			var at := (f.pos + face).round()
+			var at := (f.body() + face).round()
 			var s := 5 if f.type == "boss" else 3
 			var col: Color = Palette.C["gold"] if f.type in ["armored", "boss"] else Palette.C["eye"]
 			draw_rect(Rect2(at + Vector2(-s - 1, -1), Vector2(s, s)), col)
 			draw_rect(Rect2(at + Vector2(2, -1), Vector2(s, s)), col)
 		if f.hp < f.max_hp and (f.lit or f == game.marked):
 			var boss := f.type == "boss"
-			_bar(f.pos + Vector2(-32 if boss else -14, -88 if boss else -42), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
+			_bar(f.body() + Vector2(-32 if boss else -14, -88 if boss else -42), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
 		if f == game.marked or f == hover_foe:
 			var r := 44.0 if f.type == "boss" else 22.0
-			_corners(f.pos + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
+			_corners(f.body() + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
 		# A sac about to burst glows, so an aimed shot can be seen in the dark too.
 		if f.windup > 0.0 and not f.lit:
 			var sac := (f.pos + Vector2(12 if f.left else -12, -20)).round()
@@ -152,6 +152,8 @@ func _world_marks() -> void:
 	for p in game.posts:
 		if p.web > 0.0 and int(game.time * 3.0) % 2 == 0:
 			_text("!", p.pos.x, p.pos.y - 92, Palette.C["eye"], 3, "center")
+		elif p.smother > 0.0 and int(game.time * 3.0) % 2 == 0:
+			_text("!", p.pos.x, p.pos.y - 118, Palette.C["eye"], 3, "center")
 	var pip := game.pip
 	if pip.ko > 0.0:
 		_bar(pip.pos + Vector2(-20, -40), 40, 1.0 - pip.ko / float(game.data["dog"]["ko_time"]), Palette.C["cream"])
@@ -329,6 +331,8 @@ func _hint() -> void:
 		s = "GREEN WEAVERS WEB YOUR TOWERS. PIP CAN TEAR THEM FREE."
 	elif game.state == "day" and game.night == 2:
 		s = "SPITTERS AIM AT PIP. MOVE HIM OUT OF THE RING, OR BARK."
+	elif game.state == "day" and game.night == 3:
+		s = "SNUFFERS SMOTHER YOUR LAMPS. BITE OR BARK TO SHAKE THEM OFF."
 	if s != "":
 		_text(s, 480, 500, Palette.C["cream"], 2, "center")
 

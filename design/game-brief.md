@@ -36,7 +36,7 @@ After play: "I played it and I sort of liked it. Both the game mechanics and art
 By day, a hint says to build on a tree stump, then that towers shoot only what the light touches. The player starts the night. Crawlers come along the west path, and a hint says to click the ground to send Pip and his lantern there. The first spider steps into his light and the towers open fire. *(inferred (strong))*
 
 ## Challenge
-Wave 2 of night 1 comes from the north, so the light has to move. Weavers disable towers from night 2, Spitters aim at Pip from night 3, and the Widow comes on night 5. Each spider that gets through costs hearts. Pip is out for 10 seconds when knocked out, and the fire heals him, so pulling him back in time matters. *(inferred (strong))*
+Wave 2 of night 1 comes from the north, so the light has to move. Weavers disable towers from night 2, Spitters aim at Pip from night 3, Snuffers go for the lamps from night 4, and the Widow comes on night 5. Each spider that gets through costs hearts. Pip is out for 10 seconds when knocked out, and the fire heals him, so pulling him back in time matters. *(inferred (strong))*
 
 ## Core loop
 - **Day:** spend embers on towers at 11 fixed stumps. Selling refunds everything by day.
@@ -51,13 +51,14 @@ Wave 2 of night 1 comes from the north, so the light has to move. Weavers disabl
 - [x] Light decides what towers may shoot
 - [x] Click orders for Pip, with bite, bark, knockout and healing at the fire
 - [x] Four towers with three levels: Arrow, Brazier, Bramble, Lamp Post
-- [x] Six spiders: Crawler, Skitterer, Carapace, Weaver, Spitter, and the Widow
+- [x] Seven spiders: Crawler, Skitterer, Carapace, Weaver, Spitter, Snuffer, and the Widow
+- [x] Snuffers leave the path to smother lamps; Pip bites or barks them off and relights what they put out
 - [x] Five nights of three waves, previewed at the entrance of each path
 - [x] Embers that Pip fetches, and one of three tricks each dawn
 - [x] Saved runs, retry, title, pause and sound
 - [x] The Long Night: an endless second mode with a camp every five waves, one gift per camp, and waves cleared as the score. Based on `design/gdd/endless-run-rules.md`, without gathering, Rowan's work, Fang Marks or the Splitter
 
-Proposed on 2026-12-26 and waiting for Krishnu's choice, so not Features yet: a spider that attacks the light, dawn tricks that change how you play, arrival sounds for each path, and red eyes for every spider.
+Proposed on 2026-12-26 and waiting for Krishnu's choice, so not Features yet: dawn tricks that change how you play, arrival sounds for each path, and red eyes for every spider.
 
 ## Keep
 - Empty until Krishnu says what they love. So far: "sort of liked" the mechanics and the art.

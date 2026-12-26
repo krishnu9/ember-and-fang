@@ -238,6 +238,39 @@ def make_dog():
 # --------------------------------------------------------------------------
 # Spiders: each kind has its own silhouette, not only its own colour
 # --------------------------------------------------------------------------
+def cap(a, x, y, tones, h=25, w=13):
+    """The bell of a candle snuffer, worn as a shell: `y` is its rim."""
+    for k in range(h):
+        t = k / (h - 1)
+        r = 1.5 + (w - 3.5) * t ** 1.25
+        yy = y - h + k
+        a.rect(x - r, yy, max(2, round(r * 2)), 1, tones[1])
+        a.rect(x - r, yy, max(1, round(r * .5)), 1, tones[2])
+        a.rect(x + r * .45, yy, max(1, round(r * .55)), 1, tones[0])
+    a.rect(x - w + 1, y, w * 2 - 2, 3, tones[2]); a.rect(x - w + 1, y + 2, w * 2 - 2, 1, tones[0])
+    a.rect(x - 2, y - h - 3, 4, 4, tones[2]); a.rect(x, y - h - 1, 2, 2, tones[0])
+
+
+def snuffer_cling(f):
+    """Wrapped round a light: the bell pulled down over it, legs hugging it."""
+    a = Art(56, 60)
+    tones = (c("33334a"), c("56567a"), c("8d8fb8"))
+    cx, gy = 28, 52
+    for side in (-1, 1):
+        for i, (out, knee, foot) in enumerate(((20, -17, -9), (17, -9, 0), (11, -3, 7))):
+            out += f if i % 2 else 1 - f
+            col = tones[1] if side < 0 else tones[0]
+            a.line(cx + side * 5, gy - 11, cx + side * out, gy + knee, col, 2)
+            a.line(cx + side * out, gy + knee, cx + side * (out - 5 - i), gy + foot, col, 2)
+    cap(a, cx, gy - 14 + f, tones, 26, 14)
+    a.blob(cx, gy - 9 + f, 6, 5, tones)
+    a.outline()
+    for ex, ey in ((-4, -10), (2, -10), (-2, -7), (1, -7)):
+        s = 2 if ey == -10 else 1
+        a.rect(cx + ex, gy + ey + f, s, s, c("ff5a66"))
+    return a
+
+
 def spider(kind, f):
     big = kind == "boss"
     a = Art(120, 92) if big else Art(56, 44)
@@ -249,6 +282,7 @@ def spider(kind, f):
         "runner": ((c("2b6b66"), c("49a898"), c("a4ecd4")), (-5, -17, 7, 4), (4, -17, 4, 3.4), 22, 17, 1, c("49a898")),
         "armored": ((c("424958"), c("76829a"), c("b9c4d6")), (-3, -14, 14, 12), (11, -8, 5, 4), 14, 5, 3, c("5d6678")),
         "weaver": ((c("7c8a3a"), c("b9c85a"), c("eef3a4")), (-8, -20, 9, 13), (5, -11, 5, 4.4), 15, 11, 2, c("8a9742")),
+        "snuffer": ((c("33334a"), c("56567a"), c("8d8fb8")), (-7, -15, 9, 9), (7, -9, 5, 4.4), 16, 8, 2, c("56567a")),
         "boss": ((c("4b1a30"), c("8a2f45"), c("cf5a62")), (-17, -34, 26, 23), (18, -26, 14, 12), 44, 34, 4, c("672638")),
     }[kind]
     tones, ab, hd, reach, knee, th, lc = spec
@@ -286,6 +320,8 @@ def spider(kind, f):
             a.rect(ax - 6 + k, ay - 5 + k * 5, 12 - k * 2, 1, tones[0])
         a.rect(ax - 1, ay - 9, 2, 3, c("fbffd8"))
         a.rect(ax - 10, ay + 9, 3, 3, c("fbf6ea"))
+    if kind == "snuffer":
+        cap(a, ax, ay + 9, tones)
     if big:
         a.rect(ax - 6, ay - 6, 12, 3, GOLD); a.rect(ax - 6, ay + 7, 12, 3, GOLD)
         for k in range(4):
@@ -305,6 +341,8 @@ def spider(kind, f):
             a.rect(hx + ex, hy + ey, s, s, e)
     else:
         a.rect(hx + 1, hy - 2, 2, 2, e); a.rect(hx - 2, hy - 2, 2, 2, e)
+        if kind == "snuffer":
+            a.rect(hx + 1, hy + 1, 1, 1, e); a.rect(hx - 1, hy + 1, 1, 1, e)
     return a
 
 
@@ -555,9 +593,11 @@ def background():
 
 if __name__ == "__main__":
     make_dog()
-    for k in ("crawler", "runner", "armored", "weaver", "boss"):
+    for k in ("crawler", "runner", "armored", "weaver", "snuffer", "boss"):
         for f in range(4):
             spider(k, f).save(f"spiders/{k}_{f}")
+    for f in range(2):
+        snuffer_cling(f).save(f"spiders/snuffer_cling_{f}")
     for f in range(4):
         fire(f).save(f"fire_{f}")
     for lv in (1, 2, 3):

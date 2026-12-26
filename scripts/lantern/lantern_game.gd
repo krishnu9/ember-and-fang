@@ -3,6 +3,10 @@ extends RefCounted
 ## The rules: towers shoot only what the light touches, and Sir Pip
 ## carries the light. Pure simulation; `LanternWorld` and `LanternUI` draw it.
 
+## Where a snuffer sits on a post that gives light: across from the foot, and up.
+const PERCH := {"lantern": Vector2(12, 40), "brazier": Vector2(0, 40)}
+
+
 class Foe:
 	var type: String
 	var lane: int
@@ -28,12 +32,26 @@ class Foe:
 	var windup: float = 0.0
 	## Seconds left of the lunge that follows the shot.
 	var lunge: float = 0.0
+	## The light a snuffer is after, and whether it has reached the top of it.
+	var prey: Post = null
+	var clinging: bool = false
+	## Off the path: on the way to a light, on it, or on the way back.
+	var astray: bool = false
+	## Seconds spent smothering. One full meal is all a snuffer takes.
+	var meal: float = 0.0
+	var snuff_cd: float = 0.0
+	## How far above its feet it is drawn, in pixels.
+	var perch: float = 0.0
 	var lit: bool = false
 	var fighting: bool = false
 	var left: bool = false
 	var dead: bool = false
 	var wounded: bool = false
 	var seed: float = 0.0
+
+	## Where the spider is seen, which is up the post while it clings to a light.
+	func body() -> Vector2:
+		return pos - Vector2(0, perch)
 
 
 class Post:
@@ -45,6 +63,10 @@ class Post:
 	var cooldown: float = 0.3
 	var flash: float = 0.0
 	var web: float = 0.0
+	## How much of the light is smothered, from 0 to 1.
+	var smother: float = 0.0
+	## Eaten: stays dark until Pip comes by, or until dawn.
+	var out: bool = false
 
 
 class Pip:
@@ -58,6 +80,8 @@ class Pip:
 	var bark_cd: float = 0.0
 	var bark_time: float = 0.0
 	var hurt: float = 0.0
+	## A snuffer at his side is drinking from the lantern.
+	var sapped: bool = false
 	var moving: bool = false
 	var left: bool = false
 	var clock: float = 0.0
@@ -215,6 +239,7 @@ func bark() -> bool:
 			f.push += float(d["bark_push"]) * (0.3 if f.type == "boss" else 1.0)
 			f.stun = maxf(f.stun, float(d["bark_stun"]))
 			f.windup = 0.0
+			_let_go(f)
 	for p in posts:
 		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= radius:
 			_free(p)
@@ -362,7 +387,10 @@ func wave_count() -> int:
 
 func pip_light() -> float:
 	var d: Dictionary = data["dog"]
-	return float(d["ko_light"]) if pip.ko > 0.0 else float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
+	if pip.ko > 0.0:
+		return float(d["ko_light"])
+	var r := float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
+	return r * float(data["enemies"]["snuffer"]["snuff_pip"]) if pip.sapped else r
 
 
 func bark_radius() -> float:
@@ -373,7 +401,7 @@ func post_light(p: Post) -> float:
 	var lit = data["towers"][p.type].get("light", null)
 	if lit == null:
 		return 0.0
-	return float(lit[p.level - 1]) * (0.35 if p.web > 0.0 else 1.0)
+	return float(lit[p.level - 1]) * (0.35 if p.web > 0.0 else 1.0) * (1.0 - p.smother)
 
 
 func is_lit(at: Vector2) -> bool:
@@ -479,12 +507,16 @@ func _hp_scale(type: String) -> float:
 
 func _place(f: Foe) -> void:
 	var c := LanternMap.curve(f.lane)
-	var at := c.sample_baked(f.along)
-	var ahead := c.sample_baked(f.along + 6.0) - at
-	var next := at + ahead.orthogonal().normalized() * f.side
+	var ahead := c.sample_baked(f.along + 6.0) - c.sample_baked(f.along)
 	if absf(ahead.x) > 0.6:
 		f.left = ahead.x < 0.0
-	f.pos = next
+	f.pos = _path_pos(f)
+
+
+func _path_pos(f: Foe) -> Vector2:
+	var c := LanternMap.curve(f.lane)
+	var at := c.sample_baked(f.along)
+	return at + (c.sample_baked(f.along + 6.0) - at).orthogonal().normalized() * f.side
 
 
 func _update_pip(dt: float) -> void:
@@ -511,8 +543,11 @@ func _update_pip(dt: float) -> void:
 		pip.post = pip.pos
 		marked = null
 	for p in posts:
-		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
-			_free(p)
+		if LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
+			if p.web > 0.0:
+				_free(p)
+			if p.out:
+				_relight(p)
 	var prey := marked
 	var travelling := pip.pos.distance_to(pip.post) > float(d["leash"]) and marked == null
 	if prey == null and not travelling:
@@ -549,6 +584,7 @@ func bite(f: Foe) -> void:
 	pip.bite_time = 0.26
 	pip.left = f.pos.x < pip.pos.x
 	stats["bites"] += 1
+	_let_go(f)
 	freeze = 0.035
 	stats["pip_dmg"] += hit(f, float(data["dog"]["bite"]) + (8.0 if perks.has("teeth") else 0.0))
 	_burst(f.pos + Vector2(0, -10), [Palette.C["cream"], Palette.C["purple5"]], 5)
@@ -557,6 +593,7 @@ func bite(f: Foe) -> void:
 
 func _update_foes(dt: float) -> void:
 	var blocked := 0
+	pip.sapped = false
 	for f in foes:
 		var d: Dictionary = data["enemies"][f.type]
 		f.lit = is_lit(f.pos)
@@ -578,7 +615,8 @@ func _update_foes(dt: float) -> void:
 			var step := minf(f.push, 420.0 * dt)
 			f.push -= step
 			f.along = maxf(0.0, f.along - step)
-			_place(f)
+			if not f.astray:
+				_place(f)
 		if f.stun > 0.0:
 			continue
 		if d.has("web_range"):
@@ -592,15 +630,18 @@ func _update_foes(dt: float) -> void:
 					baby.hp *= 0.6
 				Audio.sfx("boss")
 		# Pip can hold two spiders at a time; the rest stream past him.
-		f.fighting = pip.ko <= 0.0 and blocked < 2 and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
+		f.fighting = pip.ko <= 0.0 and blocked < 2 and not f.clinging and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
 		if f.fighting:
 			blocked += 1
+			pip.sapped = pip.sapped or d.has("snuff_range")
 			if f.attack <= 0.0:
 				f.attack = 1.0
 				_hurt_pip(float(d["dmg"]))
 			if f.type != "boss":
 				f.windup = 0.0
 				continue
+		if d.has("snuff_range") and _seek_light(f, d, dt):
+			continue
 		if d.has("spit_range") and _spit_attack(f, d, dt):
 			continue
 		f.along += foe_speed(f) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
@@ -679,6 +720,73 @@ func _spit_attack(f: Foe, d: Dictionary, dt: float) -> bool:
 	return true
 
 
+## A snuffer leaves the path for the nearest light on a post, climbs it and
+## smothers it. Pip's bite or bark breaks its hold. True while it is off the path.
+func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
+	f.snuff_cd = maxf(0.0, f.snuff_cd - dt)
+	var step := float(d["snuff_speed"]) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
+	if f.prey == null and f.snuff_cd <= 0.0 and f.meal < float(d["snuff_time"]):
+		f.prey = _nearest_light(f, float(d["snuff_range"]))
+		f.astray = f.astray or f.prey != null
+	if f.prey != null and (not posts.has(f.prey) or f.prey.out):
+		_let_go(f)
+	if f.clinging:
+		f.perch = move_toward(f.perch, PERCH[f.prey.type].y, 130.0 * dt)
+		if f.perch < PERCH[f.prey.type].y:
+			return true
+		var before := f.prey.smother
+		f.prey.smother = minf(1.0, before + dt / float(d["snuff_fade"]))
+		if before < 1.0 and f.prey.smother >= 1.0:
+			Particles.spawn_text(self, "SMOTHERED!", f.prey.pos.x, f.prey.pos.y - 96, Palette.C["web"], {"scale": 2, "life": 1.2})
+			Audio.sfx("error")
+		f.meal += dt
+		if f.meal >= float(d["snuff_time"]):
+			f.prey.out = true
+			_let_go(f)
+		return true
+	f.perch = move_toward(f.perch, 0.0, 260.0 * dt)
+	if not f.astray:
+		return false
+	# A step in front of the post, so it is drawn over it.
+	var goal := f.prey.pos + Vector2(PERCH[f.prey.type].x, 2) if f.prey != null else _path_pos(f)
+	if absf(goal.x - f.pos.x) > 0.6:
+		f.left = goal.x < f.pos.x
+	f.pos = f.pos.move_toward(goal, step)
+	if f.pos.distance_to(goal) < 1.0:
+		if f.prey != null:
+			f.clinging = true
+		else:
+			f.astray = false
+	return true
+
+
+## The nearest burning post in reach that no other snuffer has picked.
+func _nearest_light(f: Foe, reach: float) -> Post:
+	var best: Post = null
+	for p in posts:
+		var far := LanternMap.ground_dist(p.pos, f.pos)
+		if far < reach and not p.out and post_light(p) > 0.0 and not foes.any(func(o): return o.prey == p):
+			reach = far
+			best = p
+	return best
+
+
+## Drops a snuffer off its light. It needs a moment before it tries again.
+func _let_go(f: Foe) -> void:
+	if f.prey == null:
+		return
+	f.prey = null
+	f.clinging = false
+	f.snuff_cd = data["enemies"][f.type]["snuff_cd"]
+
+
+func _relight(p: Post) -> void:
+	p.out = false
+	Particles.spawn_text(self, "RELIT!", p.pos.x, p.pos.y - 96, Palette.C["gold"], {"scale": 2})
+	_burst(p.pos + Vector2(0, -60), [Palette.C["gold"], Palette.C["ember"]], 14)
+	Audio.sfx("pickup")
+
+
 func _free(p: Post) -> void:
 	p.web = 0.0
 	Particles.spawn_text(self, "FREED!", p.pos.x, p.pos.y - 70, Palette.C["cream"], {"scale": 2})
@@ -689,6 +797,8 @@ func _free(p: Post) -> void:
 func _update_posts(dt: float) -> void:
 	for p in posts:
 		p.flash = maxf(0.0, p.flash - dt)
+		if p.smother > 0.0 and not p.out and not foes.any(func(o): return o.clinging and o.prey == p):
+			p.smother = maxf(0.0, p.smother - dt * 2.0)
 		if p.web > 0.0:
 			p.web -= dt
 			continue
@@ -749,7 +859,7 @@ func _update_shots(dt: float) -> void:
 					Audio.sfx("error")
 			"arrow":
 				var f: Foe = s["foe"]
-				var goal := (f.pos if not f.dead else s["to"] as Vector2) + Vector2(0, -10)
+				var goal := (f.body() if not f.dead else s["to"] as Vector2) + Vector2(0, -10)
 				s["to"] = goal
 				s["pos"] = (s["pos"] as Vector2).move_toward(goal, 620.0 * dt)
 				if (s["pos"] as Vector2).distance_to(goal) < 4.0:
@@ -817,6 +927,8 @@ func _kill(f: Foe) -> void:
 	if f.dead:
 		return
 	f.dead = true
+	f.prey = null
+	f.clinging = false
 	stats["kills"] += 1
 	freeze = maxf(freeze, 0.3 if f.type == "boss" else 0.0)
 	Audio.sfx("kill")
@@ -864,6 +976,9 @@ func _rest() -> void:
 	shots.clear()
 	for p in posts:
 		p.web = 0.0
+		p.smother = 0.0
+		p.out = false
+	pip.sapped = false
 	pip.ko = 0.0
 	pip.hp = pip.max_hp
 	marked = null

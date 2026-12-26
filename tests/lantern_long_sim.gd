@@ -108,7 +108,7 @@ func _lead(g: LanternGame) -> void:
 	if near >= 3:
 		g.bark()
 	for p in g.posts:
-		if p.web > 0.0:
+		if p.web > 0.0 or p.smother > 0.5 or p.out:
 			g.send(p.pos + Vector2(0, 10))
 			return
 	if closest != null and (left < 420.0 or g.drops.is_empty()):

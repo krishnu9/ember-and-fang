@@ -4,8 +4,9 @@ extends RefCounted
 
 const DIR := "res://assets/lantern/"
 const SPIDER_FOOT := {"boss": Vector2(58, 81)}
+const CLING_FOOT := Vector2(28, 52)
 const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
-	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "boss": Vector2(20, -29)}
+	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "snuffer": Vector2(7, -11), "boss": Vector2(20, -29)}
 ## A spitter is half way up until this many seconds of its wind-up are left.
 const REAR_UP := 0.65
 
@@ -59,14 +60,23 @@ static func pip_frame(p: LanternGame.Pip) -> String:
 	return "pip/idle_%d" % [0, 0, 1, 2, 2, 1, 0, 3][int(p.clock * 4.0) % 8]
 
 
+## The spot of the picture that stands on the spider's position.
+static func foe_foot(f: LanternGame.Foe) -> Vector2:
+	return CLING_FOOT if f.clinging else SPIDER_FOOT.get(f.type, Vector2(27, 38))
+
+
 ## Where the eyes are, from the feet. They rise with a spitter that rears back.
 static func face(f: LanternGame.Foe) -> Vector2:
+	if f.clinging:
+		return Vector2(0, -12)
 	if f.windup > 0.0:
 		return Vector2(8, -20) if f.windup > REAR_UP else Vector2(8, -27)
 	return FACES[f.type]
 
 
 static func foe_frame(f: LanternGame.Foe, t: float) -> String:
+	if f.clinging:
+		return "spiders/snuffer_cling_%d" % (int(t * 3.0 + f.seed) % 2)
 	if f.lunge > 0.0:
 		return "spiders/spitter_spit_2"
 	if f.windup > 0.0:
