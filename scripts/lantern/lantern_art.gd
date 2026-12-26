@@ -36,6 +36,21 @@ static func white(name: String) -> Texture2D:
 	return _cache[key]
 
 
+## The upper edges of a picture in white, for a thin line of moonlight on it.
+static func rim(name: String) -> Texture2D:
+	var key := name + "^"
+	if not _cache.has(key):
+		var img: Image = tex(name).get_image().duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+		var edge := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.0 and (y == 0 or img.get_pixel(x, y - 1).a == 0.0 or x == 0 or img.get_pixel(x - 1, y).a == 0.0):
+					edge.set_pixel(x, y, Color.WHITE)
+		_cache[key] = ImageTexture.create_from_image(edge)
+	return _cache[key]
+
+
 ## Draws `name` with `foot` of the picture on `at`, mirrored about the foot.
 static func stamp(ci: CanvasItem, t: Texture2D, at: Vector2, foot: Vector2, flip := false, tint := Color.WHITE) -> void:
 	at = at.round()

@@ -102,6 +102,11 @@ func _ring(at: Vector2, r: float, col: Color, w := 2.0) -> void:
 
 
 func _world_marks() -> void:
+	# Moonlight on the edges of towers in the dark, so they can still be found.
+	for p in game.posts:
+		if game.dark > 0.0 and not game.is_lit(p.pos):
+			LanternArt.stamp(self, LanternArt.rim(LanternArt.tower_frame(p, game.time)), p.pos, LanternArt.TOWER_FOOT, p.left,
+				Color(0.55, 0.68, 0.9, 0.5 * game.dark))
 	# A brazier's flame rises out of its own pool of light, so it is lit again here.
 	for p in game.posts:
 		if p.type == "brazier" and p.smother == 0.0 and game.dark > 0.0:
