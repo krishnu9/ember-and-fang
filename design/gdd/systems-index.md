@@ -1,5 +1,8 @@
 # Systems Index: Ember & Fang
 
+> **Describes the earlier WASD game.** The main game is now the lantern version;
+> its brief is `design/game-brief.md`.
+
 > **Status**: Draft
 > **Created**: 2026-11-10
 > **Last Updated**: 2026-11-10

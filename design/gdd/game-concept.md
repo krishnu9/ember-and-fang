@@ -1,5 +1,8 @@
 # Game Concept: Ember & Fang
 
+> **Describes the earlier WASD game.** The main game is now the lantern version;
+> its brief is `design/game-brief.md`.
+
 *Created: 2026-11-10*
 *Status: Draft — migrated from design/game-brief.md; v1.1–v1.5 shipped, v1.6 scoped*
 
