@@ -1,4 +1,4 @@
-# Ember & Fang
+# Pip and the Long Night
 
 A hand-drawn pixel-art tower defense game about a small dog knight defending his sleeping human's camp from nightly spider hordes in an enchanted forest.
 

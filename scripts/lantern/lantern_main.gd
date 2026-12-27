@@ -14,7 +14,7 @@ var _in_lesson := false
 
 
 func _ready() -> void:
-	DisplayServer.window_set_title("Ember & Fang")
+	get_window().title = "Pip and the Long Night"
 	Audio.set_muted(bool(LanternSave.read().get("muted", false)))
 	world.game = game
 	world.ui = ui
