@@ -45,137 +45,6 @@ func _frames(count: int) -> Array[Texture2D]:
 # Props
 # ==========================================================================
 
-func draw_tree(s, x: float, y: float, sc: float = 1.0, variant: int = 1, opts: Dictionary = {}) -> void:
-	var rng := Rng32.new(variant * 977 + 13)
-	var golden: bool = opts.get("golden", false)
-	s.push()
-	s.translate(roundf(x), roundf(y))
-
-	s.alpha = 0.28
-	s.ellipse(0, 0, 14 * sc, 5 * sc, C.black)
-	s.alpha = 1.0
-
-	# Trunk
-	var tw := maxi(3, roundi(5 * sc))
-	s.px(-floori(tw / 2.0), -18 * sc, tw, 18 * sc, C.brown0)
-	s.px(-floori(tw / 2.0) + 1, -17 * sc, maxi(1, tw - 2), 17 * sc, C.brown1)
-	s.px(-floori(tw / 2.0) + 2, -16 * sc, 1, 15 * sc, C.brown2)
-	s.line(-tw, -2 * sc, -tw - 3 * sc, 0, C.brown0)
-	s.line(tw, -2 * sc, tw + 3 * sc, 0, C.brown0)
-
-	# [dx, dy, radius]
-	var blobs := [
-		[-9.0, -27.0, 10.0],
-		[9.0, -28.0, 11.0],
-		[0.0, -36.0, 12.0],
-		[-1.0, -24.0, 12.0],
-	]
-	var base: Color = Color("#4c5a2c") if golden else C.green2
-	var mid: Color = Color("#68702e") if golden else C.green3
-	var hi: Color = Color("#8f8a3c") if golden else C.green4
-	var hi2: Color = Color("#b5a44c") if golden else C.green5
-
-	for b in blobs:
-		s.circle(b[0] * sc, b[1] * sc, roundf((b[2] + 1.2) * sc), C.green0)
-	for b in blobs:
-		s.circle(b[0] * sc, b[1] * sc, roundf(b[2] * sc), base)
-	for b in blobs:
-		s.circle((b[0] - 2) * sc, (b[1] - 2) * sc, roundf(b[2] * 0.78 * sc), mid)
-	for b in blobs.slice(0, 3):
-		s.circle((b[0] - 4) * sc, (b[1] - 5) * sc, roundf(b[2] * 0.42 * sc), hi)
-	for _i in range(ceili(16.0 * sc)):
-		var bx := (rng.next_float() * 2 - 1) * 16 * sc
-		var by := -24 * sc + rng.next_float() * 20 * sc
-		s.px(bx, by, 1, 1, hi2 if rng.next_float() < 0.5 else C.green1)
-	for _i in range(12):
-		s.px((rng.next_float() * 2 - 1) * 15 * sc, (-14 + rng.next_float() * 4) * sc, 1, 1, C.green1)
-	if variant % 3 == 0:
-		s.line(8 * sc, -18 * sc, 9 * sc, -10 * sc, C.green1)
-		s.px(9 * sc, -10 * sc, 2, 1, C.green4)
-	if opts.get("mushrooms", false):
-		s.px(-7, -1, 1, 2, C.cream2)
-		s.px(-8, -2, 3, 1, C.teal2)
-		s.px(-7, -3, 1, 1, C.tealGlow)
-	s.pop()
-
-
-func draw_pine(s, x: float, y: float, sc: float = 1.0, _variant: int = 1) -> void:
-	s.push()
-	s.translate(roundf(x), roundf(y))
-	s.alpha = 0.25
-	s.ellipse(0, 0, 11 * sc, 4 * sc, C.black)
-	s.alpha = 1.0
-	s.px(-1, -8 * sc, 3, 8 * sc, C.brown1)
-	for tier in range(4):
-		var ty := -34 * sc + tier * 7 * sc
-		var half := roundf((4 + tier * 3.4) * sc)
-		var rows_f := 8.0 * sc
-		var rows := ceili(rows_f)
-		for row in range(rows):
-			var w := roundf((float(row + 1) / rows_f) * half)
-			s.px(-w, ty + row, w * 2 + 1, 1, C.green1)
-		for row in range(1, rows):
-			var w := roundf((float(row + 1) / rows_f) * (half - 1))
-			s.px(-w + 1, ty + row, w * 2 - 1, 1, C.green2 if tier % 2 else C.green3)
-		for i in range(4):
-			s.px(-half * 0.5 + i * 2 * sc, ty + 2 + i, 1, 1, C.green4)
-	s.px(0, -36 * sc, 1, 2, C.green2)
-	s.pop()
-
-
-func draw_rock(s, x: float, y: float, sc: float = 1.0, variant: int = 1) -> void:
-	var rng := Rng32.new(variant * 51 + 7)
-	s.push()
-	s.translate(roundf(x), roundf(y))
-	s.alpha = 0.25
-	s.ellipse(0, 0, 9 * sc, 3 * sc, C.black)
-	s.alpha = 1.0
-	var rows := [3, 6, 8, 9, 9, 8, 6, 3]
-	var h := rows.size()
-	for i in range(h):
-		var w := roundf(rows[i] * sc)
-		s.px(-w, -h * sc + i * sc, w * 2, sc, C.stone0)
-	for i in range(1, h):
-		var w := roundf((rows[i] - 1) * sc)
-		s.px(-w, -h * sc + i * sc, w * 2, sc, C.stone2)
-	for i in range(1, h - 2):
-		var w := roundf((rows[i] - 3) * sc)
-		s.px(-w - 2, -h * sc + i * sc, w, sc, C.stone3)
-	for _i in range(5):
-		s.px((rng.next_float() * 10 - 5) * sc, (-4 + rng.next_float() * 4) * sc, 1, 1, C.moss)
-	s.px(-3 * sc, -h * sc + 2, 2, 1, C.stone4)
-	s.pop()
-
-
-func draw_bush(s, x: float, y: float, berries: bool = true, variant: int = 1) -> void:
-	var rng := Rng32.new(variant * 23 + 3)
-	s.push()
-	s.translate(roundf(x), roundf(y))
-	s.alpha = 0.2
-	s.ellipse(0, 0, 10, 3, C.black)
-	s.alpha = 1.0
-	var blobs := [
-		[-6.0, -7.0, 6.0],
-		[5.0, -8.0, 7.0],
-		[0.0, -11.0, 6.0],
-	]
-	for b in blobs:
-		s.circle(b[0], b[1], b[2] + 1, C.green0)
-	for b in blobs:
-		s.circle(b[0], b[1], b[2], C.green2)
-	for b in blobs:
-		s.circle(b[0] - 1, b[1] - 1, b[2] - 2, C.green3)
-	for _i in range(6):
-		s.px(-10 + rng.next_float() * 20, -12 + rng.next_float() * 6, 1, 1, C.green5)
-	if berries:
-		for _i in range(5):
-			var bx := -7 + rng.next_float() * 15
-			var by := -10 + rng.next_float() * 7
-			s.px(bx, by, 2, 2, C.red2)
-			s.px(bx, by, 1, 1, C.red)
-	s.pop()
-
-
 func draw_herb(s, x: float, y: float, t: float = 0.0) -> void:
 	s.push()
 	s.translate(roundf(x), roundf(y))
@@ -339,8 +208,8 @@ func draw_campfire(s, x: float, y: float, t: float, level: int = 0) -> void:
 			var a := (float(i) / 10.0) * Util.TAU + 0.3
 			var sx := cos(a) * 15.0
 			var sy := sin(a) * 6.0 + 1.0
-			s.px(sx - 2, sy - 3, 3, 3, C.red2 if i % 2 == 0 else C.brown2)
-			s.px(sx, sy - 4, 2, 3, C.red if i % 2 == 0 else C.brown3)
+			s.px(sx - 2, sy - 3, 3, 3, C.brown1 if i % 2 == 0 else C.brown2)
+			s.px(sx, sy - 4, 2, 3, C.brown4 if i % 2 == 0 else C.brown3)
 	if level >= 2:
 		# Pennants flank the firepit.
 		for side in [-1, 1]:
@@ -353,7 +222,7 @@ func draw_campfire(s, x: float, y: float, t: float, level: int = 0) -> void:
 		s.px(-4, -44, 8, 28, C.brown1)
 		s.px(-3, -44, 6, 28, C.brown2)
 		s.px(-5, -44, 10, 5, C.brown0)
-		s.px(-4, -43, 8, 3, C.red2)
+		s.px(-4, -43, 8, 3, C.blue2)
 		s.px(-2, -42, 2, 2, C.ink)
 		s.px(1, -42, 2, 2, C.gold)
 		s.px(-6, -36, 12, 3, C.stone2)
@@ -501,6 +370,9 @@ func draw_gather_ring(s, x: float, y: float, t: float, progress: float = 0.0) ->
 	s.pop()
 
 
+## Draws the parts of a gathering node that are not baked sprites: stumps,
+## rubble, the animated herb and the hover pip. `ArtLibrary.node_sprite` owns the
+## standing trees, rocks and bushes.
 func draw_node(s, type: String, x: float, y: float, variant: int, charges: int, shake: float, t: float, near: bool) -> void:
 	var shake_x := roundf(sin(shake * 70.0) * 2.0) if shake > 0.0 else 0.0
 	x += shake_x
@@ -513,16 +385,10 @@ func draw_node(s, type: String, x: float, y: float, variant: int, charges: int, 
 				s.px(x - 3, y - 6, 6, 5, C.brown1)
 				s.px(x - 3, y - 6, 5, 2, C.brown3)
 				s.px(x - 1, y - 5, 2, 1, C.brown1)
-			else:
-				draw_tree(s, x, y, 1.0 if charges >= 3 else 0.9, variant, {"mushrooms": variant % 2 == 0})
 		"stone":
 			if depleted:
 				s.px(x - 5, y - 3, 10, 3, C.stone1)
 				s.px(x - 4, y - 3, 7, 2, C.stone2)
-			else:
-				draw_rock(s, x, y, 1.0 if charges >= 2 else 0.75, variant)
-		"berries":
-			draw_bush(s, x, y, not depleted, variant)
 		"herbs":
 			if depleted:
 				s.line(x, y, x, y - 3, C.green1)
@@ -659,26 +525,6 @@ func bake_vignette() -> ImageTexture:
 # Scaled prop bakes
 # ==========================================================================
 
-func bake_tree(variant: int, sc: float, golden: bool, mushrooms: bool) -> Dictionary:
-	return _bake(96, 112, 48, 92, func(s: PixelSurface) -> void:
-		draw_tree(s, 0, 0, sc, variant, {"golden": golden, "mushrooms": mushrooms}))
-
-
-func bake_pine(variant: int, sc: float) -> Dictionary:
-	return _bake(96, 112, 48, 92, func(s: PixelSurface) -> void:
-		draw_pine(s, 0, 0, sc, variant))
-
-
-func bake_rock(variant: int, sc: float) -> Dictionary:
-	return _bake(64, 64, 32, 44, func(s: PixelSurface) -> void:
-		draw_rock(s, 0, 0, sc, variant))
-
-
-func bake_bush(variant: int, berries: bool) -> Dictionary:
-	return _bake(64, 64, 32, 48, func(s: PixelSurface) -> void:
-		draw_bush(s, 0, 0, berries, variant))
-
-
 func bake_herb_frames(count: int = 8) -> Array[Texture2D]:
 	var out: Array[Texture2D] = []
 	for i in range(count):
@@ -750,55 +596,6 @@ func bake_fireball_frames(count: int = 4) -> Array[Texture2D]:
 # World background
 # ==========================================================================
 
-func _draw_clearing(s: PixelSurface, rng: Rng32) -> void:
-	var cx := 242.0
-	var cy := 156.0
-	var rx := 94.0
-	var ry := 66.0
-	for y in range(-int(ry), int(ry) + 1):
-		var w := floori(rx * sqrt(maxf(0.0, 1.0 - (y * y) / (ry * ry))))
-		var edge := absf(float(y)) / ry
-		for x in range(-w, w + 1):
-			var edge_x := absf(float(x)) / maxf(1.0, w)
-			if edge_x > 0.82 and rng.next_float() < 0.55:
-				continue
-			if edge > 0.84 and rng.next_float() < 0.5:
-				continue
-			# Canvas2D's nested ternaries call rng twice; keep the same stream.
-			var col: Color = C.dirt1
-			if rng.next_float() >= 0.22:
-				col = C.dirt2 if rng.next_float() < 0.5 else C.dirt3
-			s.px(_r(cx + x), _r(cy + y), _r(1), _r(1), col)
-	for _i in range(90):
-		var a := rng.next_float() * Util.TAU
-		var r := 22 + rng.next_float() * 34
-		s.px(_r(cx + cos(a) * r * 1.2), _r(cy + sin(a) * r * 0.8), _r(2 if rng.next_float() < 0.3 else 1), _r(1), C.dirt1)
-	for _i in range(46):
-		var a := rng.next_float() * Util.TAU
-		var r := rng.next_float() * 85
-		s.px(_r(cx + cos(a) * r), _r(cy + sin(a) * r * 0.65), _r(1), _r(1), C.stone2 if rng.next_float() < 0.4 else C.dirt4)
-
-
-func _draw_path(s: PixelSurface, points: Array, rng: Rng32) -> void:
-	for i in range(points.size() - 1):
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i + 1]
-		var ln := Util.dist(a.x, a.y, b.x, b.y)
-		var steps := ceili(ln / 3.0)
-		for step in range(steps + 1):
-			var t := float(step) / steps
-			var x: float = a.x + (b.x - a.x) * t
-			var y: float = a.y + (b.y - a.y) * t
-			var w := 7 + sin(t * 9 + i) * 2
-			for _k in range(5):
-				var ox := (rng.next_float() * 2 - 1) * w
-				var oy := (rng.next_float() * 2 - 1) * (w * 0.45)
-				var col: Color = C.dirt2
-				if rng.next_float() >= 0.3:
-					col = C.dirt3 if rng.next_float() < 0.5 else C.dirt4
-				s.px(_r(x + ox), _r(y + oy), _r(2 if rng.next_float() < 0.15 else 1), _r(1), col)
-
-
 func _draw_log_seat(s: PixelSurface, x: float, y: float, flip: float = 1.0) -> void:
 	s.px(_r(x - 9), _r(y - 3), _r(18), _r(5), C.brown0)
 	s.px(_r(x - 9), _r(y - 3), _r(18), _r(1), C.brown3)
@@ -808,7 +605,7 @@ func _draw_log_seat(s: PixelSurface, x: float, y: float, flip: float = 1.0) -> v
 	s.px(_r(x + flip * 8), _r(y - 1), _r(1), _r(1), C.brown0)
 
 
-func _draw_camp_details(s: PixelSurface, rng: Rng32) -> void:
+func _draw_camp_details(s: PixelSurface) -> void:
 	_draw_log_seat(s, 206, 174, 1)
 	_draw_log_seat(s, 284, 170, -1)
 	for i in range(3):
@@ -823,144 +620,68 @@ func _draw_camp_details(s: PixelSurface, rng: Rng32) -> void:
 	s.px(_r(152), _r(162), _r(4), _r(6), C.stone1)
 	s.px(_r(153), _r(161), _r(3), _r(5), C.stone2)
 	s.px(_r(153), _r(162), _r(1), _r(3), C.stone3)
-	for _i in range(26):
-		var a := rng.next_float() * Util.TAU
-		var r := 74 + rng.next_float() * 46
-		var x := 242 + cos(a) * r
-		var y := 156 + sin(a) * r * 0.65
-		if y < 30 or y > 248 or x < 24 or x > 456:
-			continue
-		if rng.next_float() < 0.55:
-			var color: Color = C.cream
-			if rng.next_float() >= 0.5:
-				color = C.gold if rng.next_float() < 0.5 else C.purple4
-			s.px(_r(x), _r(y), _r(1), _r(1), color)
-			s.px(_r(x + 1), _r(y + 1), _r(1), _r(1), C.green4)
-			if rng.next_float() < 0.4:
-				s.px(_r(x + 2), _r(y), _r(1), _r(1), color)
-		else:
-			s.line(_r(x), _r(y), _r(x - 3), _r(y - 4), C.fern)
-			s.line(_r(x), _r(y), _r(x + 3), _r(y - 4), C.fern, RS)
-			s.line(_r(x), _r(y), _r(x), _r(y - 5), C.green5)
 
 
-func _draw_trees_and_edge(s: PixelSurface, rng: Rng32) -> void:
-	var gates := [
-		Vector2(240, 0),
-		Vector2(480, 150),
-		Vector2(240, 270),
-		Vector2(0, 150),
-	]
-
-	var blocked := func(x: float, y: float) -> bool:
-		for gate in gates:
-			if Util.dist(gate.x, gate.y, x, y) < 44:
-				return true
-		return false
-
-	var add_tree := func(x: float, y: float, sc: float, variant: int, golden: bool = false) -> void:
-		if blocked.call(x, y):
-			return
-		if rng.next_float() < 0.3:
-			draw_pine(s, _r(x), _r(y), sc * 0.9 * RS, variant)
-		else:
-			draw_tree(s, _r(x), _r(y), sc * RS, variant, {"golden": golden, "mushrooms": rng.next_float() < 0.15})
-
+## Dark treeline round the map edge, thinned at the gates. Painted back to front
+## so nearer trees overlap farther ones.
+func _draw_treeline(s: PixelSurface, rng: Rng32) -> void:
+	var gates := [Vector2(240, 0), Vector2(480, 150), Vector2(240, 270), Vector2(0, 150)]
+	# [x, y] ground points in simulation units.
+	var spots: Array = []
 	var x := -14.0
 	while x < 500.0:
-		add_tree.call(x, 20 + rng.next_float() * 14, 0.85 + rng.next_float() * 0.3, int(rng.next_float() * 9), rng.next_float() < 0.12)
-		add_tree.call(x + 12, 34 + rng.next_float() * 10, 0.7 + rng.next_float() * 0.25, int(rng.next_float() * 9))
-		x += 26 + rng.next_float() * 10
-
+		spots.append([x, 18 + rng.next_float() * 12])
+		spots.append([x + 13, 33 + rng.next_float() * 9])
+		x += 25 + rng.next_float() * 9
 	x = -14.0
 	while x < 500.0:
-		add_tree.call(x, 262 + rng.next_float() * 14, 0.9 + rng.next_float() * 0.3, int(rng.next_float() * 9), rng.next_float() < 0.1)
-		x += 28 + rng.next_float() * 12
+		spots.append([x, 264 + rng.next_float() * 12])
+		spots.append([x + 14, 280 + rng.next_float() * 10])
+		x += 27 + rng.next_float() * 11
+	var y := 40.0
+	while y < 262.0:
+		spots.append([-6 + rng.next_float() * 12, y])
+		spots.append([476 + rng.next_float() * 12, y])
+		y += 22 + rng.next_float() * 9
+	spots.sort_custom(func(a, b) -> bool: return a[1] < b[1])
 
-	var y := 26.0
-	while y < 260.0:
-		add_tree.call(-8 + rng.next_float() * 12, y, 0.9 + rng.next_float() * 0.35, int(rng.next_float() * 9), rng.next_float() < 0.08)
-		add_tree.call(488 + rng.next_float() * 10, y, 0.9 + rng.next_float() * 0.35, int(rng.next_float() * 9), rng.next_float() < 0.08)
-		y += 28 + rng.next_float() * 10
-
-	for _i in range(20):
-		var side := int(rng.next_float() * 4)
-		var dx := 0.0
-		var dy := 0.0
-		if side == 0:
-			dx = rng.next_float() * 480
-			dy = 10 + rng.next_float() * 10
-		elif side == 1:
-			dx = rng.next_float() * 480
-			dy = 258 + rng.next_float() * 12
-		elif side == 2:
-			dx = 2 + rng.next_float() * 10
-			dy = 30 + rng.next_float() * 210
-		else:
-			dx = 468 + rng.next_float() * 10
-			dy = 30 + rng.next_float() * 210
-		if blocked.call(dx, dy):
+	var canvas := s.to_image()
+	for spot in spots:
+		var ground := Vector2(spot[0], spot[1])
+		# Draw the variety before the gate test, so a gate never shifts the rest.
+		var roll := rng.next_float()
+		var small := rng.next_float() < 0.45
+		var golden := rng.next_float() < 0.05
+		if gates.any(func(gate: Vector2) -> bool: return gate.distance_to(ground) < 40.0):
 			continue
-		draw_tree(s, _r(dx), _r(dy), (0.75 + rng.next_float() * 0.2) * RS, int(rng.next_float() * 9))
+		var species := WorldArt.PINE if roll < 0.4 else (WorldArt.OAK if roll < 0.66 \
+			else (WorldArt.ELDER if roll < 0.88 else WorldArt.BIRCH))
+		var img := _treeline_image(species, small, golden and species != WorldArt.PINE)
+		canvas.blend_rect(img, Rect2i(Vector2i.ZERO, img.get_size()),
+			Vector2i(ground * RS) - WorldArt.TREE_ANCHOR)
+	s.data = canvas.get_data()
 
 
-func _draw_gate_marks(s: PixelSurface, rng: Rng32) -> void:
-	for gate in [[240.0, 18.0], [240.0, 254.0], [18.0, 150.0], [462.0, 150.0]]:
-		var gx: float = gate[0]
-		var gy: float = gate[1]
-		for _i in range(14):
-			s.px(_r(gx - 8 + rng.next_float() * 16), _r(gy - 4 + rng.next_float() * 8), _r(1), _r(1), C.dirt1)
-		s.px(_r(gx - 12), _r(gy - 5), _r(3), _r(2), C.stone1)
-		s.px(_r(gx + 10), _r(gy + 3), _r(3), _r(2), C.stone1)
+## Treeline sprites repeat across every bake, so each is painted once.
+static var _treeline_cache: Dictionary = {}
 
 
+func _treeline_image(species: int, small: bool, golden: bool) -> Image:
+	var key := [species, small, golden]
+	if not _treeline_cache.has(key):
+		_treeline_cache[key] = WorldArt.tree(species, 0.84 if small else 1.0,
+			WorldArt.RAMP_GOLD if golden else WorldArt.RAMP_FAR, species * 5 + int(small)).to_image()
+	return _treeline_cache[key]
+
+
+## The whole static world at 960x540: ground, dressing, camp furniture, trees.
 func build_world_surface(seed_value: int) -> PixelSurface:
 	var rng := Rng32.new(seed_value)
 	var s := PixelSurface.new(WorldLayout.RENDER_W, WorldLayout.RENDER_H)
-	s.clear(C.green1)
-	# The art below is authored in 480x270 simulation coordinates and converted
-	# to render pixels as each call writes.
-	for _i in range(2600):
-		var x := rng.next_float() * 480
-		var y := rng.next_float() * 270
-		var r := rng.next_float()
-		var color: Color = C.green2 if r < 0.5 else (C.green3 if r < 0.8 else C.green4)
-		s.px(_r(x), _r(y), _r(2 if rng.next_float() < 0.16 else 1), _r(1), color)
-	for _i in range(22):
-		var x := rng.next_float() * 480
-		var y := rng.next_float() * 270
-		var rx := 8 + rng.next_float() * 22
-		var ry := 4 + rng.next_float() * 10
-		for _k in range(24):
-			var a := rng.next_float() * Util.TAU
-			var rr := rng.next_float()
-			s.px(_r(x + cos(a) * rx * rr), _r(y + sin(a) * ry * rr), _r(1), _r(1), C.green0)
-	for _i in range(60):
-		var x := 20 + rng.next_float() * 440
-		var y := 30 + rng.next_float() * 210
-		s.px(_r(x), _r(y), _r(2 if rng.next_float() < 0.4 else 1), _r(1), C.dirt4 if rng.next_float() < 0.5 else C.gold3)
-
-	_draw_clearing(s, rng)
-	for lane in WorldLayout.LANES:
-		_draw_path(s, lane, rng)
-
-	for _i in range(18):
-		var a := rng.next_float() * Util.TAU
-		var r := 20 + rng.next_float() * 80
-		var x := 242 + cos(a) * r
-		var y := 156 + sin(a) * r * 0.65
-		if rng.next_float() < 0.5:
-			s.px(_r(x), _r(y), _r(2), _r(1), C.stone2)
-			s.px(_r(x), _r(y), _r(1), _r(1), C.stone3)
-		else:
-			s.line(_r(x), _r(y), _r(x + 3), _r(y + 1), C.brown1, RS)
-			s.line(_r(x + 3), _r(y + 1), _r(x + 5), _r(y), C.brown1)
-
-	_draw_camp_details(s, rng)
-	# Gate marks use Math.random() in the original, so they must not consume
-	# the seeded stream; use a separate deterministic RNG instead.
-	_draw_gate_marks(s, Rng32.new(seed_value * 31 + 7))
-	_draw_trees_and_edge(s, rng)
+	s.data = WorldArt.ground().duplicate()
+	WorldArt.scatter(s, rng)
+	_draw_camp_details(s)
+	_draw_treeline(s, rng)
 	return s
 
 

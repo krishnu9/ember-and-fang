@@ -1,5 +1,8 @@
 # Game Concept: Ember & Fang
 
+> **Describes the earlier WASD game.** The main game is now the lantern version;
+> its brief is `design/game-brief.md`.
+
 *Created: 2026-11-10*
 *Status: Draft — migrated from design/game-brief.md; v1.1–v1.5 shipped, v1.6 scoped*
 
@@ -202,6 +205,10 @@ run is endless and the goal is cycles survived.
 
 *Design test*: if a new failure state deletes progress instead of rewinding it,
 this pillar says make it recoverable or cut it.
+
+*Mode exception: The Long Night has no checkpoint. A tent loss ends the run, and
+the title says so before the player starts. Dog KO remains an 8 s downtime. This
+exception applies to no other mode.*
 
 ### Anti-Pillars (What This Game Is NOT)
 

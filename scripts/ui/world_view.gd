@@ -216,6 +216,7 @@ func draw_frame() -> void:
 	# comparator never reads. The scratch buffer is reused every frame.
 	build_entries(game, _scratch)
 	_scratch.sort_custom(Callable(WorldView, "depth_before"))
+	_draw_cast_shadows()
 
 	for entry in _scratch:
 		match entry.rank:
@@ -224,6 +225,11 @@ func draw_frame() -> void:
 				if game.nearNode == node and game.menu == null:
 					var progress: float = game.gatherProgress if game.gatherTarget == node else 0.0
 					_art.draw_gather_ring(_painter, node.x, node.y, t, progress)
+				var sprite := ArtLibrary.node_sprite(node.type, node.variant, node.charges)
+				if sprite != null:
+					var sway := roundf(sin(node.shake * 70.0) * 2.0) if node.shake > 0.0 else 0.0
+					_blit_at(sprite, node.x + sway, node.y,
+						ArtLibrary.anchor_of(ArtLibrary.NODE_PROPS[node.type]), false, 1.0)
 				_art.draw_node(_painter, node.type, node.x, node.y, node.variant, node.charges,
 					node.shake, t, game.nearNode == node)
 			RANK_TENT:
@@ -246,6 +252,40 @@ func draw_frame() -> void:
 				var p = entry.obj
 				var bob := sin(t * 4.0 + p["x"]) * 1.5
 				_art.draw_pickup(_painter, p["kind"], p["x"], p["y"] + bob)
+
+
+## Low-sun shadows at the golden hour, dusk and dawn, laid under every object.
+func _draw_cast_shadows() -> void:
+	var reach := AtmosphereView.shadow_reach(game.phase, AtmosphereView.progress_of(game))
+	if absf(reach) < 1.0:
+		return
+	_painter.push()
+	_painter.alpha = 0.4
+	for entry in _scratch:
+		var size: float = SHADOW_SIZE.get(entry.rank, 0.0)
+		if entry.rank == RANK_NODE and (entry.obj.charges <= 0 or entry.obj.type != "wood"):
+			size = 0.35
+		if size > 0.0:
+			_painter.ellipse(entry.x + reach * size, entry.y, absf(reach) * size + 4.0,
+				3.0 + 2.0 * size, Palette.C["purple0"])
+	_painter.pop()
+
+
+## Cast-shadow length per rank, as a share of the full reach.
+const SHADOW_SIZE := {
+	RANK_NODE: 1.0, RANK_TENT: 1.3, RANK_TOWER: 1.1, RANK_ROWAN: 0.6,
+	RANK_DOG: 0.45, RANK_CRITTER: 0.25, RANK_ENEMY: 0.35,
+}
+
+
+## Which of a spider's two frames shows at time `t`.
+static func enemy_frame(e: Enemy, t: float) -> int:
+	return int(floor(t * 8.0 + e.seed)) % 2
+
+
+## True when a spider is drawn facing left.
+static func enemy_flip(e: Enemy) -> bool:
+	return e.vx < -2.0
 
 
 func _draw_tower(tower: Tower, t: float) -> void:
@@ -464,10 +504,10 @@ func _draw_enemy(e: Enemy, t: float) -> void:
 	# Sprites are already native 2x, so they draw at 1.0. The boss-only fx
 	# (shadow, status marks, crown) stays visually 2x the normal size.
 	var fx_scale := 2.0 if e.type == "boss" else 1.0
-	var bob := int(floor(t * 8.0 + e.seed)) % 2
+	var bob := enemy_frame(e, t)
 	var tex := ArtLibrary.spider(e.type, bob)
 	var white := ArtLibrary.spider_white(e.type, bob)
-	var flip := e.vx < -2.0
+	var flip := enemy_flip(e)
 
 	# Web telegraph: a sticky patch at the landing point, shrinking as the web
 	# falls. Drawn first so the spider and the dog stay readable on top of it.

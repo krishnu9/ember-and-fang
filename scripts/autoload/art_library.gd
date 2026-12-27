@@ -194,8 +194,8 @@ static func assign_prop_indices(table: Dictionary) -> void:
 			record.prop_index = -1
 
 
-## Fills the one registry. Every vendored sprite is an ACTOR; the PROP rows
-## arrive with systems 27 to 30 (GDD R11, content out of scope).
+## Fills the one registry. Every vendored sprite is an ACTOR; the native-density
+## vegetation and rocks from `WorldArt` are PROPs.
 func _build_registry() -> void:
 	records = {
 		"tower_arrow": _actor(anchor_render(Vector2(32, 78)), render_size(64, 96)),
@@ -211,9 +211,16 @@ func _build_registry() -> void:
 		"boss": _actor(anchor_render(Vector2(12, 20)), render_size(24, 20)),
 		# The measured opaque centre is 8.5, so the integer anchor is 9 (TR-014).
 		"rabbit": _actor(Vector2i(9, 16), render_size(9, 8)),
+		"tree": _prop(WorldArt.TREE_ANCHOR, WorldArt.TREE_SIZE),
+		"bush": _prop(WorldArt.BUSH_ANCHOR, WorldArt.BUSH_SIZE),
+		"rock": _prop(WorldArt.ROCK_ANCHOR, WorldArt.ROCK_SIZE),
 	}
 	assign_prop_indices(records)
 	_build_tower_anchors()
+
+
+func _prop(anchor: Vector2i, size: Vector2i) -> SpriteRecord:
+	return SpriteRecord.new(anchor, size, SpriteRecord.Role.PROP, true)
 
 
 func _actor(anchor: Vector2i, size: Vector2i) -> SpriteRecord:
@@ -243,7 +250,38 @@ func _texture_for(sprite_id: String) -> Texture2D:
 	if sprite_id.begins_with("tower_"):
 		var frames := tower_frames(sprite_id.trim_prefix("tower_"), 1)
 		return frames[0] if not frames.is_empty() else null
+	for type in NODE_PROPS:
+		if NODE_PROPS[type] == sprite_id:
+			return node_sprite(type, 1, 3)
 	return spider(sprite_id, 0)
+
+
+## The registry id of a standing gathering node's sprite.
+const NODE_PROPS := {"wood": "tree", "berries": "bush", "stone": "rock"}
+
+var _props: Dictionary = {}
+
+
+## The baked sprite for a gathering node, or null when `ArtBuilder.draw_node`
+## draws it instead (herbs, stumps, rubble). Each look is baked once.
+func node_sprite(type: String, variant: int, charges: int) -> Texture2D:
+	if not NODE_PROPS.has(type) or (charges <= 0 and type != "berries"):
+		return null
+	# A part-gathered tree or rock is drawn smaller; a bush only loses its fruit.
+	var full: bool = charges >= {"wood": 3, "stone": 2, "berries": 1}[type]
+	var key := [type, variant, full]
+	if not _props.has(key):
+		var surface: PixelSurface
+		match type:
+			"wood":
+				surface = WorldArt.tree(variant % WorldArt.SPECIES, 1.0 if full else 0.88,
+					WorldArt.RAMP_NEAR, variant)
+			"stone":
+				surface = WorldArt.rock(not full, variant)
+			_:
+				surface = WorldArt.bush(full, variant)
+		_props[key] = surface.to_texture()
+	return _props[key]
 
 
 func bake_world(seed_value: int) -> Texture2D:
@@ -396,6 +434,36 @@ func _whites(texs: Array[Texture2D]) -> Array[Texture2D]:
 	for t in texs:
 		out.append(_white(t))
 	return out
+
+
+var _rims: Dictionary = {}
+
+
+## The night read of a spider: its lit upper outline and its eyes, on nothing
+## else. Drawn above the darkness mask so a threat is a shape before it is a
+## colour. The Widow's edge is purple, every other spider's is moon blue.
+func spider_rim(type: String, frame: int) -> Texture2D:
+	var key := [type, frame]
+	if not _rims.has(key):
+		_rims[key] = _rim(spider(type, frame),
+			Palette.C["purple5"] if type == "boss" else Palette.C["blue4"])
+	return _rims[key]
+
+
+func _rim(tex: Texture2D, edge: Color) -> Texture2D:
+	var img: Image = tex.get_image().duplicate()
+	img.convert(Image.FORMAT_RGBA8)
+	var out := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c := img.get_pixel(x, y)
+			if c.a <= 0.0:
+				continue
+			if c.is_equal_approx(Palette.C["eye"]) or c.is_equal_approx(Palette.C["eyeGlow"]):
+				out.set_pixel(x, y, c)
+			elif y == 0 or img.get_pixel(x, y - 1).a <= 0.0:
+				out.set_pixel(x, y, edge)
+	return ImageTexture.create_from_image(out)
 
 
 ## Solid-white copy, used for the hit flash. The image is duplicated first:

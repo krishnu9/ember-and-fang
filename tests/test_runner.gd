@@ -47,10 +47,12 @@ func _ready() -> void:
 	_test_hold_gather()
 	_test_berry_heal()
 	_test_waves()
+	_test_lantern()
 	_test_quiet_messages()
 	_test_merchant_detail()
 	_test_battle_drops()
 	_test_placement()
+	_test_visual_pass()
 	_test_tutorial()
 	_test_menus()
 	_test_combat()
@@ -59,6 +61,11 @@ func _ready() -> void:
 	_test_widow_phases()
 	_test_slot_budget()
 	_test_economy()
+	# Earlier input tests press and release within one frame, which leaves
+	# `is_action_just_pressed` true until the next; the camp tests read input.
+	# (Twice: the first signal still belongs to the frame the suite started in.)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	_test_cycle_loop()
 	_test_save_v3()
 	_test_save_v5()
@@ -328,6 +335,11 @@ func _test_feedback_fixes() -> void:
 	load("res://tests/unit/feedback_fixes_test.gd").run(check)
 
 
+func _test_visual_pass() -> void:
+	print("- visual pass")
+	load("res://tests/unit/visual_pass_test.gd").run(check)
+
+
 func _test_placement() -> void:
 	print("- placement")
 	load("res://tests/unit/placement_test.gd").run(check)
@@ -431,6 +443,11 @@ func _test_berry_heal() -> void:
 func _test_waves() -> void:
 	print("- waves")
 	load("res://tests/unit/waves_test.gd").run(check)
+
+
+func _test_lantern() -> void:
+	print("- lantern")
+	load("res://tests/unit/lantern_test.gd").run(check)
 
 
 func _test_quiet_messages() -> void:
@@ -698,6 +715,10 @@ func _test_economy() -> void:
 func _test_cycle_loop() -> void:
 	print("- cycle loop")
 	load("res://tests/unit/cycle_loop_test.gd").run(check)
+	load("res://tests/unit/endless_save_test.gd").run(check)
+	load("res://tests/unit/endless_generator_test.gd").run(check)
+	load("res://tests/unit/endless_run_test.gd").run(check)
+	load("res://tests/unit/endless_camp_test.gd").run(check)
 
 
 func _test_save_v3() -> void:

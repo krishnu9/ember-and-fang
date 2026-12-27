@@ -194,6 +194,7 @@ func _build_sfx(name: String) -> AudioStreamWAV:
 	match name:
 		"bite": dur = 0.1
 		"biteHit": dur = 0.14
+		"kill": dur = 0.22
 		"crit": dur = 0.2
 		"hurt": dur = 0.25
 		"gather": dur = 0.2
@@ -224,6 +225,9 @@ func _build_sfx(name: String) -> AudioStreamWAV:
 		"biteHit":
 			_mix_noise(buf, rate, 0.11, 0.13, 900, "bandpass")
 			_mix_tone(buf, rate, 150, 0.1, "square", 0.07, 60)
+		"kill":
+			_mix_noise(buf, rate, 0.18, 0.13, 420, "bandpass")
+			_mix_tone(buf, rate, 340, 0.16, "square", 0.05, 70, 0.02)
 		"crit":
 			_mix_tone(buf, rate, 880, 0.09, "square", 0.06, 1320)
 			_mix_tone(buf, rate, 1320, 0.12, "square", 0.04, 1760, 0.05)

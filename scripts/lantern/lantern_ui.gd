@@ -1,0 +1,445 @@
+class_name LanternUI
+extends Node2D
+## Everything above the night: eyes in the dark, embers, shots, bars and HUD.
+## It also owns the click targets, so what is drawn is what can be pressed.
+
+const INK := Color("171221")
+const PANEL := Color(0.09, 0.07, 0.13, 0.92)
+
+var game: LanternGame
+var mouse := Vector2(-100, -100)
+var hover_spot := -1
+var hover_foe: LanternGame.Foe = null
+var open_spot := -1
+var paused := false
+## Click targets drawn this frame: [Rect2, Callable], topmost last.
+var buttons: Array = []
+
+var _hover_type := ""
+var _run := {}
+var _best := 0
+var _run_seen_in := ""
+
+
+func _process(_dt: float) -> void:
+	queue_redraw()
+
+
+func close() -> void:
+	open_spot = -1
+
+
+## Runs the button under `at`. False means the click is for the world.
+func press(at: Vector2) -> bool:
+	for i in range(buttons.size() - 1, -1, -1):
+		if (buttons[i][0] as Rect2).has_point(at):
+			(buttons[i][1] as Callable).call()
+			return true
+	return false
+
+
+func refresh_hover() -> void:
+	hover_spot = -1
+	hover_foe = null
+	for b in buttons:
+		if (b[0] as Rect2).has_point(mouse):
+			return
+	var near := 30.0
+	if game.state == "night":
+		for f in game.foes:
+			var r := 48.0 if f.type == "boss" else 26.0
+			var d := (f.pos + Vector2(0, -30 if f.type == "boss" else -12)).distance_to(mouse)
+			if d < r and d < near + 20.0:
+				near = d - 20.0
+				hover_foe = f
+	if hover_foe != null:
+		return
+	for i in LanternMap.SPOTS.size():
+		var at: Vector2 = LanternMap.SPOTS[i]
+		var p := game.post_at(i)
+		var box := Rect2(at + Vector2(-26, -18), Vector2(52, 34)) if p == null else Rect2(at + Vector2(-22, -76), Vector2(44, 88))
+		if box.has_point(mouse):
+			hover_spot = i
+
+
+func _draw() -> void:
+	if game == null:
+		return
+	buttons.clear()
+	_world_marks()
+	_particles()
+	if game.state == "title":
+		_title()
+		return
+	_hud()
+	if game.state in ["day", "night"]:
+		_waves_badges()
+		if open_spot >= 0:
+			_build_panel()
+		_hint()
+	if game.state == "dawn":
+		_dawn()
+	elif game.state in ["won", "lost"]:
+		_ending()
+	if paused:
+		_paused()
+
+
+# --- Marks in the world ---------------------------------------------------
+
+func _ring(at: Vector2, r: float, col: Color, w := 2.0) -> void:
+	draw_set_transform(at.round(), 0.0, Vector2(1.0, 1.0 / LanternMap.SLANT))
+	draw_arc(Vector2.ZERO, r, 0, TAU, 72, col, w)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _world_marks() -> void:
+	# A spider in the dark is only a pair of eyes: seen, but not shootable.
+	for f in game.foes:
+		var face: Vector2 = LanternArt.face(f)
+		if f.left:
+			face.x = -face.x
+		if not f.lit and game.dark > 0.4:
+			var at := (f.pos + face).round()
+			var s := 5 if f.type == "boss" else 3
+			var col: Color = Palette.C["gold"] if f.type in ["armored", "boss"] else Palette.C["eye"]
+			draw_rect(Rect2(at + Vector2(-s - 1, -1), Vector2(s, s)), col)
+			draw_rect(Rect2(at + Vector2(2, -1), Vector2(s, s)), col)
+		if f.hp < f.max_hp and (f.lit or f == game.marked):
+			var boss := f.type == "boss"
+			_bar(f.pos + Vector2(-32 if boss else -14, -88 if boss else -42), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
+		if f == game.marked or f == hover_foe:
+			var r := 44.0 if f.type == "boss" else 22.0
+			_corners(f.pos + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
+		# A sac about to burst glows, so an aimed shot can be seen in the dark too.
+		if f.windup > 0.0 and not f.lit:
+			var sac := (f.pos + Vector2(12 if f.left else -12, -20)).round()
+			draw_circle(sac, 9, Color(Palette.C["tealGlow"], 0.35))
+			draw_circle(sac, 6, Palette.C["tealGlow"])
+	for e in game.drops:
+		if e["life"] < 4.0 and int(e["life"] * 8.0) % 2 == 0:
+			continue
+		var at: Vector2 = e["pos"]
+		LanternArt.stamp(self, LanternArt.tex("ember_%d" % (int(game.time * 8.0 + at.x) % 3)), at + Vector2(0, sin(game.time * 5.0 + at.x) * 2.0), Vector2(10, 18))
+	for s in game.shots:
+		var at: Vector2 = (s["pos"] as Vector2).round()
+		match s["kind"]:
+			"web":
+				draw_circle(at, 6, Palette.C["web"])
+				draw_circle(at, 3, Palette.C["white"])
+			"arrow":
+				var dir := ((s["to"] as Vector2) - at).normalized() * 9.0
+				draw_line(at - dir, at + dir, INK, 4.0)
+				draw_line(at - dir, at + dir, Palette.C["cream"], 2.0)
+			"venom":
+				# The ring is where it lands: Pip only has to be outside it.
+				_ring(s["to"], float(s["splash"]), Color(Palette.C["tealGlow"], 0.9))
+				_ring(s["to"], float(s["splash"]) * float(s["t"]), Color(Palette.C["tealGlow"], 0.5))
+				draw_circle(at, 7, INK)
+				draw_circle(at, 6, Palette.C["green6"])
+				draw_circle(at, 4, Palette.C["tealGlow"])
+			_:
+				draw_circle(at, 7, Palette.C["orange"])
+				draw_circle(at, 4, Palette.C["ember"])
+	for p in game.posts:
+		if p.web > 0.0 and int(game.time * 3.0) % 2 == 0:
+			_text("!", p.pos.x, p.pos.y - 92, Palette.C["eye"], 3, "center")
+	var pip := game.pip
+	if pip.ko > 0.0:
+		_bar(pip.pos + Vector2(-20, -40), 40, 1.0 - pip.ko / float(game.data["dog"]["ko_time"]), Palette.C["cream"])
+	elif pip.hp < pip.max_hp:
+		_bar(pip.pos + Vector2(-20, -58), 40, pip.hp / pip.max_hp, Palette.C["green6"] if pip.hp > pip.max_hp * 0.35 else Palette.C["orange"])
+	if hover_spot >= 0 and open_spot < 0:
+		var p := game.post_at(hover_spot)
+		if p != null:
+			_reach(p.type, p.pos, p.level)
+
+
+func _reach(type: String, at: Vector2, level: int) -> void:
+	var d: Dictionary = game.data["towers"][type]
+	if d.has("light"):
+		_ring(at, d["light"][level - 1], Color(Palette.C["gold"], 0.9))
+	if float(d["range"]) > 0.0:
+		_ring(at, d["range"], Color(Palette.C["cream"], 0.9))
+
+
+func _corners(at: Vector2, r: float, col: Color) -> void:
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			var c: Vector2 = (at + Vector2(sx * r, sy * r * 0.8)).round()
+			draw_rect(Rect2(c - Vector2(8 if sx > 0 else 0, 0), Vector2(8, 2)), col)
+			draw_rect(Rect2(c - Vector2(2 if sx > 0 else 0, 8 if sy > 0 else 0), Vector2(2, 8)), col)
+
+
+func _bar(at: Vector2, w: float, pct: float, col: Color) -> void:
+	at = at.round()
+	draw_rect(Rect2(at - Vector2(2, 2), Vector2(w + 4, 8)), INK)
+	draw_rect(Rect2(at, Vector2(roundf(w * clampf(pct, 0, 1)), 4)), col)
+
+
+func _particles() -> void:
+	for p in game.particles:
+		var a := clampf(p["life"] / p["maxLife"], 0.0, 1.0)
+		if p["type"] == "ring":
+			_ring(Vector2(p["x"], p["y"]), minf(p["radius"], p["maxRadius"]), Color(p["color"], a), 3.0)
+		else:
+			draw_rect(Rect2(roundf(p["x"]), roundf(p["y"]), p["size"] + 1, p["size"] + 1), Color(p["color"], a))
+	for f in game.floaters:
+		var a := minf(1.0, f["life"] / f["maxLife"] * 2.0)
+		BitmapFont.draw_text(self, f["text"], f["x"], f["y"], Color(f["color"], a),
+			{"scale": f["scale"], "align": "center", "shadow": Color(INK, a)})
+
+
+# --- HUD ------------------------------------------------------------------
+
+func _text(s: String, x: float, y: float, col: Color, scale_by := 2, align := "left") -> void:
+	BitmapFont.draw_text(self, s, x, y, col, {"scale": scale_by, "align": align, "shadow": INK})
+
+
+func _panel(r: Rect2, edge := Color("6b4d6e")) -> void:
+	r = Rect2(r.position.round(), r.size)
+	draw_rect(r.grow(2), INK)
+	draw_rect(r, edge)
+	draw_rect(r.grow(-2), PANEL.lightened(0.02) if edge != Color("6b4d6e") else PANEL)
+
+
+func _button(r: Rect2, label: String, act: Callable, on := true, primary := false) -> void:
+	var hot := r.has_point(mouse) and on
+	var face: Color = Palette.C["gold"] if primary else Color("4a3550")
+	if hot:
+		face = face.lightened(0.18)
+	if not on:
+		face = Color("2b2233")
+	draw_rect(r.grow(2), INK)
+	draw_rect(r, face)
+	draw_rect(Rect2(r.position + Vector2(0, r.size.y - 4), Vector2(r.size.x, 4)), face.darkened(0.3))
+	var col: Color = INK if primary and on else (Palette.C["cream"] if on else Color("8a7a90"))
+	BitmapFont.draw_text(self, label, r.get_center().x, r.get_center().y - 8, col, {"scale": 2, "align": "center"})
+	if on:
+		buttons.append([r, act])
+	else:
+		buttons.append([r, func(): Audio.sfx("error")])
+
+
+func _hud() -> void:
+	_run_seen_in = "" if game.state not in ["title", "won", "lost"] else _run_seen_in
+	_panel(Rect2(14, 14, 206, 40))
+	draw_texture_rect(LanternArt.tex("ember_0"), Rect2(22, 20, 24, 26), false)
+	_text(str(game.embers), 52, 27, Palette.C["ember"], 2)
+	# Rowan's sleep: what the spiders are really eating
+	var hurt: bool = game._heart_flash > 0.0 and int(game.time * 14.0) % 2 == 0
+	for i in 10:
+		var on := i < game.hearts
+		draw_rect(Rect2(112 + i * 10, 26, 8, 16), INK)
+		draw_rect(Rect2(113 + i * 10, 27, 6, 14), (Palette.C["white"] if hurt else Palette.C["red"]) if on else Color("33263d"))
+	if game.state != "won" and game.state != "lost":
+		var label := "DAY %d" % (game.night + 1)
+		if game.state == "night":
+			label = "NIGHT %d   WAVE %d OF %d" % [game.night + 1, maxi(1, game.wave + 1), game.wave_count()]
+		_text(label, 900, 22, Palette.C["cream"], 2, "right")
+	if game.state == "day":
+		_button(Rect2(770, 484, 174, 40), "START NIGHT", func(): close(); game.begin_night(), true, true)
+	elif game.state == "night":
+		_bark_button()
+		if game.gap > 0.0 and game.wave >= 0:
+			_button(Rect2(742, 484, 202, 40), "NEXT WAVE  %d" % ceili(game.gap), game.call_wave, true, true)
+	if game.state in ["day", "night"]:
+		_button(Rect2(912, 14, 32, 32), "II", func(): paused = true)
+
+
+func _bark_button() -> void:
+	var r := Rect2(16, 470, 118, 54)
+	var full := float(game.data["dog"]["bark_cd"])
+	var ready := game.pip.bark_cd <= 0.0 and game.pip.ko <= 0.0
+	_button(r, "", func(): game.bark(), true, ready)
+	if not ready:
+		draw_rect(Rect2(r.position, Vector2(r.size.x * (1.0 - game.pip.bark_cd / full), r.size.y)), Color(Palette.C["gold"], 0.25))
+	var col := INK if ready else Color("8a7a90")
+	BitmapFont.draw_text(self, "BARK", r.get_center().x, 478, col, {"scale": 3, "align": "center"})
+	BitmapFont.draw_text(self, "SPACE", r.get_center().x, 504, col, {"scale": 1, "align": "center"})
+	if r.has_point(mouse):
+		_ring(game.pip.pos, game.bark_radius(), Color(Palette.C["gold"], 0.9))
+
+
+## What comes next and from where, at the mouth of each lane. No secrets: a
+## defense can only be planned against a threat that has been shown.
+func _waves_badges() -> void:
+	if game.state == "night" and game.gap <= 0.0:
+		return
+	var by_lane := [{}, {}]
+	for g in game.next_wave():
+		var lane: Dictionary = by_lane[int(g["lane"])]
+		lane[g["type"]] = int(lane.get(g["type"], 0)) + int(g["count"])
+	for i in 2:
+		var kinds: Dictionary = by_lane[i]
+		if kinds.is_empty():
+			continue
+		var w := 20.0 + kinds.size() * 90.0
+		if kinds.has("boss"):
+			w += 40.0
+		var r := Rect2(14, 172, w, 48) if i == 0 else Rect2(386, 14, w, 48)
+		_panel(r, Palette.C["eye"])
+		var x := r.position.x + 10
+		for type in kinds:
+			var t := LanternArt.tex("spiders/%s_0" % type)
+			draw_texture(t, Vector2(x, r.position.y + (2 if type != "boss" else -40)))
+			x += t.get_width() - (2 if type != "boss" else 6)
+			_text(str(kinds[type]), x, r.position.y + 18, Palette.C["cream"], 2)
+			x += 34
+
+
+func _hint() -> void:
+	var s := ""
+	if open_spot >= 0:
+		return
+	if hover_foe != null and hover_foe != game.marked:
+		s = "%s: CLICK TO SEND PIP AFTER IT" % game.data["enemies"][hover_foe.type]["name"]
+	elif game.state == "day" and game.night == 0:
+		if game.posts.is_empty():
+			s = "CLICK A TREE STUMP TO BUILD ON IT"
+		elif game.stats["fetched"] == 0 and game.embers >= 35:
+			s = "TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES"
+	elif game.state == "night" and game.night == 0:
+		if game.wave < 1 and game.gap <= 0.0 and game.stats["fetched"] == 0:
+			s = "CLICK THE GROUND TO SEND PIP AND HIS LANTERN THERE"
+		elif game.stats["fetched"] < 12 and not game.drops.is_empty():
+			s = "SEND PIP TO FETCH EMBERS BEFORE THEY GO COLD"
+		elif game.wave == 1 and game.gap <= 0.0 and game.foes.size() > 0 and game.foes[0].along < 150:
+			s = "NORTH THIS TIME. PIP CANNOT LIGHT BOTH LANES."
+	elif game.state == "day" and game.night == 1 and game.posts.size() > 0:
+		s = "GREEN WEAVERS WEB YOUR TOWERS. PIP CAN TEAR THEM FREE."
+	elif game.state == "day" and game.night == 2:
+		s = "SPITTERS AIM AT PIP. MOVE HIM OUT OF THE RING, OR BARK."
+	if s != "":
+		_text(s, 480, 500, Palette.C["cream"], 2, "center")
+
+
+# --- Panels ---------------------------------------------------------------
+
+func _build_panel() -> void:
+	var at: Vector2 = LanternMap.SPOTS[open_spot]
+	var p := game.post_at(open_spot)
+	var types := ["arrow", "brazier", "bramble", "lantern"]
+	var w := 372.0 if p == null else 344.0
+	var x := clampf(at.x - w / 2, 10, 950 - w)
+	var h := 118.0
+	var y := at.y + 26 if at.y < 330 else at.y - h - (24 if p == null else 96)
+	var r := Rect2(x, y, w, h)
+	_hover_type = ""
+	if p == null:
+		for i in types.size():
+			var card := Rect2(x + 8 + i * 90, y + 8, 86, 78)
+			if card.has_point(mouse):
+				_hover_type = types[i]
+		if _hover_type != "":
+			_reach(_hover_type, at, 1)
+	else:
+		_reach(p.type, p.pos, p.level)
+	_panel(r)
+	buttons.append([r, func(): pass])
+	if p == null:
+		for i in types.size():
+			var type: String = types[i]
+			var d: Dictionary = game.data["towers"][type]
+			var card := Rect2(x + 8 + i * 90, y + 8, 86, 78)
+			var can := game.embers >= int(d["cost"])
+			draw_rect(card, Color("5a4260") if _hover_type == type else Color("33263d"))
+			_tower_icon(type, Vector2(card.get_center().x, card.position.y + 56), can)
+			_text(str(int(d["cost"])), card.get_center().x, card.end.y - 17, Palette.C["ember"] if can else Palette.C["red"], 2, "center")
+			buttons.append([card, func(): if game.build(open_spot, type): close()])
+		var line := "PICK A DEFENSE"
+		if _hover_type != "":
+			var d: Dictionary = game.data["towers"][_hover_type]
+			line = d["desc"]
+		BitmapFont.draw_text(self, line, x + w / 2, y + 98, Palette.C["cream2"], {"scale": 1 if line.length() > 30 else 2, "align": "center"})
+	else:
+		var d: Dictionary = game.data["towers"][p.type]
+		_text("%s  LEVEL %d" % [d["name"], p.level], x + 14, y + 14, Palette.C["cream"])
+		BitmapFont.draw_text(self, d["desc"], x + 14, y + 36, Palette.C["cream2"], {"scale": 2})
+		var cost := game.upgrade_cost(p)
+		_button(Rect2(x + 12, y + 64, 190, 40), "UPGRADE %d" % cost if cost > 0 else "TOP LEVEL",
+			func(): game.upgrade(p), cost > 0 and game.embers >= cost, true)
+		_button(Rect2(x + 214, y + 64, 118, 40), "SELL %d" % game.sell_value(p), func(): game.sell(p); close())
+
+
+func _tower_icon(type: String, foot: Vector2, on: bool) -> void:
+	var tint := Color.WHITE if on else Color(0.5, 0.45, 0.55)
+	var tex: Texture2D
+	var src: Rect2
+	if type == "lantern":
+		tex = LanternArt.tex("lantern_1")
+		src = Rect2(8, 14, 36, 52)
+	else:
+		tex = ArtLibrary.tower_frames(type, 1)[0]
+		src = {"arrow": Rect2(38, 78, 52, 52), "brazier": Rect2(38, 72, 52, 60), "bramble": Rect2(38, 60, 58, 44)}[type]
+	draw_texture_rect_region(tex, Rect2(foot - Vector2(src.size.x / 2, src.size.y).round(), src.size), src, tint)
+
+
+## Read once per screen: `_draw` runs every frame, the file does not change.
+func _saved_run() -> Dictionary:
+	if _run_seen_in != game.state:
+		_run_seen_in = game.state
+		_run = LanternSave.run()
+		_best = LanternSave.best()
+	return _run
+
+
+func _veil(alpha: float) -> void:
+	draw_rect(Rect2(0, 0, 960, 540), Color(0.05, 0.04, 0.1, alpha))
+	buttons.append([Rect2(0, 0, 960, 540), func(): pass])
+
+
+func _title() -> void:
+	draw_rect(Rect2(0, 0, 960, 540), Color(0.04, 0.04, 0.1, 0.45))
+	_text("EMBER & FANG", 480, 112, Palette.C["gold"], 8, "center")
+	draw_texture_rect(LanternArt.tex("pip/idle_%d" % (int(game.time * 3.0) % 3)), Rect2(366, 196, 228, 144), false)
+	_text("TOWERS SHOOT ONLY WHAT THE LIGHT TOUCHES.", 480, 366, Palette.C["cream"], 2, "center")
+	_text("YOUR DOG CARRIES THE LIGHT.", 480, 390, Palette.C["cream"], 2, "center")
+	var run := _saved_run()
+	if run.is_empty():
+		_button(Rect2(370, 430, 220, 52), "PLAY", game.start, true, true)
+	else:
+		_button(Rect2(250, 430, 220, 52), "CONTINUE DAY %d" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
+		_button(Rect2(490, 430, 220, 52), "NEW GAME", game.start)
+	if _best > 0:
+		_text("BEST: %d OF %d NIGHTS" % [_best, game.data["nights"].size()], 480, 498, Palette.C["cream2"], 2, "center")
+
+
+func _dawn() -> void:
+	_veil(0.5)
+	_text("DAWN. ROWAN SLEPT THROUGH IT.", 480, 122, Palette.C["gold"], 3, "center")
+	_text("TEACH PIP ONE THING", 480, 164, Palette.C["cream"], 2, "center")
+	for i in game.offer.size():
+		var id: String = game.offer[i]
+		var d: Dictionary = game.data["perks"][id]
+		var r := Rect2(150 + i * 226, 206, 208, 134)
+		var hot := r.has_point(mouse)
+		_panel(r, Palette.C["gold"] if hot else Color("6b4d6e"))
+		_text(d["name"], r.get_center().x, r.position.y + 28, Palette.C["gold"], 2, "center")
+		var lines: PackedStringArray = String(d["desc"]).split("\n")
+		for n in lines.size():
+			BitmapFont.draw_text(self, lines[n], r.get_center().x, r.position.y + 66 + n * 22, Palette.C["cream"], {"scale": 2 if lines[n].length() < 17 else 1, "align": "center"})
+		buttons.append([r, func(): game.pick_perk(id)])
+
+
+func _ending() -> void:
+	_veil(0.62)
+	var won := game.state == "won"
+	_text("THE WIDOW IS DEAD" if won else "THEY WOKE ROWAN", 480, 128, Palette.C["gold"] if won else Palette.C["eye"], 5, "center")
+	_text("GOOD DOG." if won else "NIGHT %d, WAVE %d" % [game.night + 1, game.wave + 1], 480, 186, Palette.C["cream"], 3, "center")
+	_text("SPIDERS STOPPED  %d" % game.stats["kills"], 480, 246, Palette.C["cream2"], 2, "center")
+	_text("EMBERS FETCHED %d, LEFT TO GO COLD %d" % [game.stats["fetched"], game.stats["cold"]], 480, 274, Palette.C["cream2"], 2, "center")
+	var run := _saved_run()
+	if won or run.is_empty():
+		_button(Rect2(370, 330, 220, 52), "PLAY AGAIN", game.start, true, true)
+	else:
+		_button(Rect2(230, 330, 240, 52), "TRY DAY %d AGAIN" % (int(run["night"]) + 1), func(): game.restore(run), true, true)
+		_button(Rect2(490, 330, 240, 52), "START OVER", game.start)
+
+
+func _paused() -> void:
+	_veil(0.6)
+	_text("PAUSED", 480, 190, Palette.C["gold"], 5, "center")
+	_text("CLICK GROUND: SEND PIP      CLICK SPIDER: SIC IT", 480, 256, Palette.C["cream"], 2, "center")
+	_text("SPACE: BARK      M: SOUND      F: FULL SCREEN", 480, 284, Palette.C["cream"], 2, "center")
+	_button(Rect2(370, 330, 220, 52), "RESUME", func(): paused = false, true, true)

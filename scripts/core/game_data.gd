@@ -12,6 +12,15 @@ const ROWAN_FILE := "res://data/rowan_orders.json"
 const NIGHTS_FILE := "res://data/nights.json"
 const DIFFICULTY_FILE := "res://data/difficulty.json"
 const MERCHANT_FILE := "res://data/merchant.json"
+const ENDLESS_FILE := "res://data/endless.json"
+## Documented safe range of every endless curve constant, `[min, max]`.
+const ENDLESS_CURVE := {
+	"hp_ceil": [2.0, 6.0], "hp_half": [10.0, 40.0],
+	"tail_start": [5.0, 60.0], "tail_rate": [0.02, 0.5],
+	"count_ceil": [1.5, 3.0], "count_half": [10.0, 40.0],
+	"dmg_ceil": [1.5, 3.0], "dmg_half": [15.0, 50.0],
+	"boss_first": [0.2, 1.5], "boss_step": [0.0, 0.5],
+}
 const RESOURCES := ["wood", "stone", "berries", "herbs"]
 ## A Fang Mark is bought with what the forest regrows, never with timber or
 ## stone: the defenses already compete for those.
@@ -29,6 +38,9 @@ static var rowan_orders: Dictionary = {}
 static var nights: Dictionary = {}
 static var difficulty_data: Dictionary = {}
 static var merchant_data: Dictionary = {}
+static var endless_data: Dictionary = {}
+## Why The Long Night is unavailable; empty when it can start.
+static var endless_error: String = ""
 static var loaded: bool = false
 static var last_error: String = ""
 
@@ -43,6 +55,7 @@ static func ensure_loaded() -> bool:
 	enemies = raw
 	if not _validate_enemies():
 		return false
+	load_endless()
 	raw = _read(TOWER_FILE)
 	if raw.is_empty():
 		return false
@@ -413,6 +426,104 @@ static func merchant() -> Dictionary:
 				"cost": {"berries": 3}, "gain": {"stone": 2}},
 		],
 	}
+
+
+## The Long Night's table (`data/endless.json`), with gates and counts as ints.
+## Empty when the file or any shape is bad; `endless_error` then says why. There
+## are deliberately no built-in defaults: endless never substitutes other waves.
+static func endless() -> Dictionary:
+	ensure_loaded()
+	return endless_data
+
+
+## Read and validate the endless table. A failure is kept in `endless_error` and
+## leaves `last_error` alone, so it never stops the campaign loading.
+static func load_endless(path: String = ENDLESS_FILE) -> bool:
+	var campaign_error := last_error
+	var raw := _read(path)
+	endless_data = {}
+	if last_error == "" and _validate_endless(raw):
+		endless_data = raw
+	endless_error = last_error
+	last_error = campaign_error
+	return endless_error == ""
+
+
+## Checks the whole table, clamping curve constants and normalising numbers that
+## JSON hands over as floats.
+static func _validate_endless(data: Dictionary) -> bool:
+	for key in ["last_daylight", "waves_per_watch", "salvage_cap", "live_cap",
+			"summon_cap", "spawn_interval", "boss_interval"]:
+		if not _is_number(data.get(key)) or float(data[key]) <= 0.0:
+			return _fail("%s: %s must be positive" % [ENDLESS_FILE, key])
+	for key in ["waves_per_watch", "salvage_cap", "live_cap", "summon_cap"]:
+		data[key] = int(data[key])
+		if data[key] < 1:
+			return _fail("%s: %s must be at least 1" % [ENDLESS_FILE, key])
+	var watch: int = data["waves_per_watch"]
+	if watch < 3 or watch > 6:
+		return _fail("%s: waves_per_watch must be 3 to 6" % ENDLESS_FILE)
+	# A boss interval is a whole number of watches, at most 20 waves.
+	var interval := clampi(roundi(float(data["boss_interval"]) / watch), 1, 20 / watch) * watch
+	if interval != float(data["boss_interval"]):
+		push_warning("%s: boss_interval clamped to %d" % [ENDLESS_FILE, interval])
+	data["boss_interval"] = interval
+	var curve = data.get("curve")
+	if typeof(curve) != TYPE_DICTIONARY:
+		return _fail("%s: curve must be an object" % ENDLESS_FILE)
+	for key in ENDLESS_CURVE:
+		if not _is_number(curve.get(key)):
+			return _fail("%s: curve.%s must be a number" % [ENDLESS_FILE, key])
+		var value := float(curve[key])
+		var clamped := clampf(value, ENDLESS_CURVE[key][0], ENDLESS_CURVE[key][1])
+		if clamped != value:
+			push_warning("%s: curve.%s %s clamped to %s" % [ENDLESS_FILE, key, value, clamped])
+		curve[key] = clamped
+	var shapes = data.get("shapes")
+	if typeof(shapes) != TYPE_ARRAY or (shapes as Array).is_empty():
+		return _fail("%s: shapes must be a non-empty array" % ENDLESS_FILE)
+	var seen := {}
+	for i in range((shapes as Array).size()):
+		var shape = shapes[i]
+		if typeof(shape) != TYPE_DICTIONARY or String(shape.get("id", "")) == "" or seen.has(shape["id"]):
+			return _fail("%s: shapes[%d] needs a unique id" % [ENDLESS_FILE, i])
+		seen[shape["id"]] = true
+		if not _validate_shape("%s: shape '%s'" % [ENDLESS_FILE, shape["id"]], shape):
+			return false
+	return true
+
+
+static func _validate_shape(where: String, shape: Dictionary) -> bool:
+	if typeof(shape.get("line")) != TYPE_STRING:
+		return _fail("%s needs a line" % where)
+	if not _is_number(shape.get("min_wave")) or int(shape["min_wave"]) < 1:
+		return _fail("%s min_wave must be at least 1" % where)
+	shape["min_wave"] = int(shape["min_wave"])
+	if shape.has("max_wave"):
+		if not _is_number(shape["max_wave"]) or int(shape["max_wave"]) < shape["min_wave"]:
+			return _fail("%s max_wave is below min_wave" % where)
+		shape["max_wave"] = int(shape["max_wave"])
+	if shape.has("interval") and (not _is_number(shape["interval"]) or float(shape["interval"]) <= 0.0):
+		return _fail("%s interval must be positive" % where)
+	var gates = shape.get("gates")
+	if typeof(gates) != TYPE_ARRAY or (gates as Array).is_empty():
+		return _fail("%s names no gates" % where)
+	for i in range((gates as Array).size()):
+		if not _is_number(gates[i]) or not [0.0, 1.0, 2.0, 3.0].has(float(gates[i])):
+			return _fail("%s names unknown gate %s" % [where, gates[i]])
+		gates[i] = int(gates[i])
+	var groups = shape.get("groups")
+	if typeof(groups) != TYPE_ARRAY or (groups as Array).is_empty():
+		return _fail("%s has no groups" % where)
+	for group in groups:
+		if typeof(group) != TYPE_DICTIONARY or not enemies.has(String(group.get("type", ""))):
+			return _fail("%s names an unknown enemy type" % where)
+		if not _is_number(group.get("count")) or int(group["count"]) < 1 \
+				or not _is_number(group.get("max_count")) or int(group["max_count"]) < int(group["count"]):
+			return _fail("%s needs 1 <= count <= max_count" % where)
+		group["count"] = int(group["count"])
+		group["max_count"] = int(group["max_count"])
+	return true
 
 
 static func _fail(message: String) -> bool:

@@ -1,0 +1,75 @@
+class_name LanternArt
+extends RefCounted
+## Loads the lantern game's sprites and their white hit-flash copies once.
+
+const DIR := "res://assets/lantern/"
+const SPIDER_FOOT := {"boss": Vector2(58, 81)}
+const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
+	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "boss": Vector2(20, -29)}
+## A spitter is half way up until this many seconds of its wind-up are left.
+const REAR_UP := 0.65
+
+static var _cache: Dictionary = {}
+
+
+static func tex(name: String) -> Texture2D:
+	if not _cache.has(name):
+		_cache[name] = load(DIR + name + ".png")
+	return _cache[name]
+
+
+static func white(name: String) -> Texture2D:
+	var key := name + "#"
+	if not _cache.has(key):
+		var img: Image = tex(name).get_image().duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				img.set_pixel(x, y, Color(1, 1, 1, 1.0 if img.get_pixel(x, y).a > 0.0 else 0.0))
+		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
+
+
+## Draws `name` with `foot` of the picture on `at`, mirrored about the foot.
+static func stamp(ci: CanvasItem, t: Texture2D, at: Vector2, foot: Vector2, flip := false, tint := Color.WHITE) -> void:
+	at = at.round()
+	if flip:
+		ci.draw_set_transform(at, 0.0, Vector2(-1, 1))
+	else:
+		ci.draw_set_transform(at)
+	ci.draw_texture(t, -foot, tint)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func shadow(ci: CanvasItem, at: Vector2, rx: float, ry: float) -> void:
+	ci.draw_set_transform(at.round(), 0.0, Vector2(1.0, ry / rx))
+	ci.draw_circle(Vector2.ZERO, rx, Color(0.05, 0.08, 0.1, 0.32))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func pip_frame(p: LanternGame.Pip) -> String:
+	if p.ko > 0.0:
+		return "pip/ko_0"
+	if p.bite_time > 0.0:
+		return "pip/bite_%d" % clampi(int((0.26 - p.bite_time) / 0.065), 0, 3)
+	if p.bark_time > 0.0:
+		return "pip/bark_%d" % clampi(int((0.45 - p.bark_time) / 0.15), 0, 2)
+	if p.moving:
+		return "pip/run_%d" % (int(p.clock * 13.0) % 6)
+	return "pip/idle_%d" % [0, 0, 1, 2, 2, 1, 0, 3][int(p.clock * 4.0) % 8]
+
+
+## Where the eyes are, from the feet. They rise with a spitter that rears back.
+static func face(f: LanternGame.Foe) -> Vector2:
+	if f.windup > 0.0:
+		return Vector2(8, -20) if f.windup > REAR_UP else Vector2(8, -27)
+	return FACES[f.type]
+
+
+static func foe_frame(f: LanternGame.Foe, t: float) -> String:
+	if f.lunge > 0.0:
+		return "spiders/spitter_spit_2"
+	if f.windup > 0.0:
+		return "spiders/spitter_spit_%d" % (0 if f.windup > REAR_UP else 1)
+	var rate := {"runner": 16.0, "armored": 6.0, "spitter": 8.0, "boss": 5.0}.get(f.type, 10.0) as float
+	return "spiders/%s_%d" % [f.type, 0 if f.stun > 0.0 else int(t * rate + f.seed) % 4]

@@ -1,8 +1,9 @@
 extends Node2D
-## Boot + frame driver. Owns the Game state and the three draw layers.
+## Boot + frame driver. Owns the Game state and the draw layers.
 
 @onready var world_view: WorldView = $WorldView
 @onready var light_view: LightView = $LightView
+@onready var atmosphere_view: AtmosphereView = $AtmosphereView
 @onready var health_bars: HealthBars = $HealthBars
 @onready var fx_view: FxView = $FxView
 
@@ -27,13 +28,16 @@ func _ready() -> void:
 	# build did with `cursor: none`.
 	Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
 	game = Game.new()
+	# Until the title offers both modes, `--mode=endless` makes it play The Long Night.
+	game.mode = Debug.mode
 
 	if Debug.auto_start:
-		game.start_run()
+		game.start_run(Debug.mode)
 	Debug.prepare(game)
 
 	world_view.game = game
 	light_view.game = game
+	atmosphere_view.game = game
 	health_bars.game = game
 	fx_view.game = game
 
@@ -68,7 +72,12 @@ func _process(delta: float) -> void:
 	else:
 		world_view.position = Vector2.ZERO
 
+	world_view.modulate = AtmosphereView.world_tint(game.phase,
+		AtmosphereView.progress_of(game), AtmosphereView.widow_present(game))
+	fx_view.world_offset = world_view.position
+
 	world_view.queue_redraw()
+	atmosphere_view.queue_redraw()
 	light_view.queue_redraw()
 	fx_view.queue_redraw()
 
