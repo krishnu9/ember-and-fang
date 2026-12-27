@@ -102,7 +102,8 @@ func draw() -> void:
 	var a := 1.0 if going.is_null() else 1.0 - _gone / FADE
 	if a <= 0.0:
 		return
-	_say("EMBER & FANG", Vector2(56, 46), Palette.C["gold"], 8, a)
+	_say("PIP AND", Vector2(58, 20), Palette.C["gold"], 3, a)
+	_say("THE LONG NIGHT", Vector2(56, 50), Palette.C["gold"], 8, a)
 	_say("YOUR DOG CARRIES THE LIGHT.", Vector2(58, 116), Palette.C["cream"], 2, a)
 	var five: Dictionary = _runs[0]
 	var vigil: Dictionary = _runs[1]

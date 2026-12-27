@@ -1,4 +1,4 @@
-; Ember & Fang — Godot 4.7 port
+; Pip and the Long Night — Godot 4.7 port (formerly Ember & Fang)
 ; Characters and towers are Aseprite sprites (assets/sprites, tools/aseprite).
 ; Props, font, music and SFX are still generated in code.
 
@@ -6,6 +6,7 @@ config_version=5
 
 [application]
 
+; Keep the old name here: it names the user:// folder that holds saved runs.
 config/name="Ember & Fang"
 config/description="A pixel-art tower defense about a dog knight defending his sleeping human's camp from nightly spider hordes."
 run/main_scene="res://scenes/lantern.tscn"
