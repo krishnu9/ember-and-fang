@@ -1,4 +1,4 @@
-# Game Brief: Ember & Fang
+# Game Brief: Pip and the Long Night
 
 > **Reverse-documented from implementation**: written from `scripts/lantern/`
 > and `data/lantern.json` on 2026-12-26, on top of commit `b71b217` plus the

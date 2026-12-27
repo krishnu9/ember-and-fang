@@ -1,4 +1,4 @@
-# Ember & Fang Agent Notes
+# Pip and the Long Night Agent Notes
 
 The project’s full orchestration and collaboration contract lives in
 `CLAUDE.md`. This file adds only project-local routing that Codex agents should
