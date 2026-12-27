@@ -445,6 +445,29 @@ func _test_waves() -> void:
 	load("res://tests/unit/waves_test.gd").run(check)
 
 
+func _test_night_theme() -> void:
+	var calm: AudioStreamOggVorbis = load(Audio.THEME_CALM)
+	var attack: AudioStreamOggVorbis = load(Audio.THEME_ATTACK)
+	check(is_equal_approx(calm.get_length(), attack.get_length()), "night theme layers are the same length")
+	check(calm.loop and attack.loop, "night theme layers loop")
+	Audio.set_theme(true)
+	Audio._update_theme(Audio.THEME_FADE)
+	check(Audio._theme.playing and is_equal_approx(Audio._theme_level, 1.0), "night theme plays")
+	check(Audio._attack_level == 0.0, "night theme starts calm")
+	Audio.set_threat(true)
+	Audio._update_theme(Audio.ATTACK_RISE)
+	check(is_equal_approx(Audio._attack_level, 1.0), "a threat brings the attack layer in")
+	Audio.set_threat(false)
+	Audio._update_theme(Audio.ATTACK_HOLD * 0.5)
+	check(is_equal_approx(Audio._attack_level, 1.0), "the attack layer holds after a threat")
+	Audio._update_theme(Audio.ATTACK_HOLD)
+	Audio._update_theme(Audio.ATTACK_FALL)
+	check(Audio._attack_level == 0.0, "the attack layer leaves again")
+	Audio.set_theme(false)
+	Audio._update_theme(Audio.THEME_FADE)
+	check(not Audio._theme.playing and not Audio._music.stream_paused, "the pad returns after the night")
+
+
 func _test_lantern() -> void:
 	print("- lantern")
 	load("res://tests/unit/lantern_test.gd").run(check)
@@ -960,6 +983,7 @@ func _test_visual_helpers() -> void:
 			break
 	check(non_silent, "sfx buffer is not silent")
 	check(Audio._music != null, "ambient music stream built")
+	_test_night_theme()
 	Audio.set_muted(true)
 	check(AudioServer.is_bus_mute(0), "master bus mutes")
 	Audio.set_muted(false)

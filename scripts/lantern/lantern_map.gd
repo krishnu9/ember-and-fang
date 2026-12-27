@@ -22,6 +22,8 @@ const LANE_POINTS := [
 const SPOTS := [Vector2(140, 236), Vector2(290, 250), Vector2(228, 372), Vector2(370, 340),
 	Vector2(506, 222), Vector2(566, 356), Vector2(656, 218), Vector2(706, 148), Vector2(284, 84),
 	Vector2(700, 384), Vector2(906, 186)]
+## Stumps the main menu is written over.
+const UNDER_MENU := [0, 1, 2, 3, 8]
 
 static var _curves: Array[Curve2D] = []
 

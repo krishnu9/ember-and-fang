@@ -12,7 +12,7 @@ func _draw() -> void:
 	draw_texture(LanternArt.tex("clearing"), Vector2.ZERO)
 	var things: Array[Dictionary] = [{"y": LanternMap.FIRE.y, "draw": _fire}]
 	for i in LanternMap.SPOTS.size():
-		if game.post_at(i) == null:
+		if game.post_at(i) == null and not (game.state == "title" and i in LanternMap.UNDER_MENU):
 			_stump(i)
 	for p in game.posts:
 		things.append({"y": p.pos.y, "draw": _post.bind(p)})
@@ -52,13 +52,10 @@ func _fire() -> void:
 
 
 func _post(p: LanternGame.Post) -> void:
-	LanternArt.shadow(self, p.pos + Vector2(0, 2), 22, 8)
-	if p.type == "lantern":
-		LanternArt.stamp(self, LanternArt.tex("lantern_%d" % p.level), p.pos, Vector2(22, 86))
-	else:
-		var frames := ArtLibrary.tower_frames(p.type, p.level)
-		var foot: Vector2i = ArtLibrary.anchor_of("tower_" + p.type)
-		LanternArt.stamp(self, frames[int(game.time * 8.0 + p.pos.x) % frames.size()], p.pos, Vector2(foot))
+	LanternArt.shadow(self, p.pos + Vector2(0, 2), 24, 8)
+	# A smothered light darkens as it goes, then shows its cold picture.
+	LanternArt.stamp(self, LanternArt.tex(LanternArt.tower_frame(p, game.time)), p.pos, LanternArt.TOWER_FOOT, p.left,
+		Color.WHITE.lerp(Color(0.6, 0.6, 0.75), p.smother))
 	if p.web > 0.0:
 		LanternArt.stamp(self, LanternArt.tex("web"), p.pos + Vector2(0, -30), Vector2(36, 32))
 
@@ -67,10 +64,10 @@ func _foe(f: LanternGame.Foe) -> void:
 	var boss := f.type == "boss"
 	LanternArt.shadow(self, f.pos + Vector2(0, 1), 40 if boss else 15, 11 if boss else 5)
 	var frame := LanternArt.foe_frame(f, game.time)
-	var foot: Vector2 = LanternArt.SPIDER_FOOT.get(f.type, Vector2(27, 38))
-	LanternArt.stamp(self, LanternArt.tex(frame), f.pos, foot, f.left)
+	var foot := LanternArt.foe_foot(f)
+	LanternArt.stamp(self, LanternArt.tex(frame), f.body(), foot, f.left)
 	if f.flash > 0.0:
-		LanternArt.stamp(self, LanternArt.white(frame), f.pos, foot, f.left, Color(1, 1, 1, 0.7))
+		LanternArt.stamp(self, LanternArt.white(frame), f.body(), foot, f.left, Color(1, 1, 1, 0.7))
 	if f.slow_time > 0.0:
 		draw_rect(Rect2(f.pos.round() + Vector2(-9, -2), Vector2(18, 3)), Palette.C["green6"])
 

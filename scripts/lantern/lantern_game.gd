@@ -3,6 +3,15 @@ extends RefCounted
 ## The rules: towers shoot only what the light touches, and Sir Pip
 ## carries the light. Pure simulation; `LanternWorld` and `LanternUI` draw it.
 
+## Where a snuffer sits on a post that gives light, by level: across from the foot, and up.
+const PERCH := {"lantern": [Vector2(9, 40), Vector2(0, 50), Vector2(0, 62)],
+	"brazier": [Vector2(0, 40), Vector2(0, 44), Vector2(0, 46)]}
+## Where a shot leaves the tower at each level, from its foot and facing right.
+const MUZZLE := {"arrow": [Vector2(24, -56), Vector2(24, -60), Vector2(24, -60)],
+	"brazier": [Vector2(0, -52), Vector2(0, -58), Vector2(0, -62)],
+	"catapult": [Vector2(24, -58), Vector2(25, -66), Vector2(27, -72)]}
+
+
 class Foe:
 	var type: String
 	var lane: int
@@ -28,12 +37,33 @@ class Foe:
 	var windup: float = 0.0
 	## Seconds left of the lunge that follows the shot.
 	var lunge: float = 0.0
+	## The light a snuffer is after, and whether it has reached the top of it.
+	var prey: Post = null
+	var clinging: bool = false
+	## Off the path: on the way to a light, on it, or on the way back.
+	var astray: bool = false
+	## Seconds spent smothering. One full meal is all a snuffer takes.
+	var meal: float = 0.0
+	var snuff_cd: float = 0.0
+	## How far above its feet it is drawn, in pixels.
+	var perch: float = 0.0
 	var lit: bool = false
+	## An owl has its eyes on it, so towers may shoot it in the dark.
+	var watched: bool = false
 	var fighting: bool = false
 	var left: bool = false
 	var dead: bool = false
 	var wounded: bool = false
 	var seed: float = 0.0
+	## It walks no further along the path than this. The first night's spiders keep
+	## out of the camp.
+	var stop: float = INF
+	## What its bite does to Pip.
+	var dmg: float = 0.0
+
+	## Where the spider is seen, which is up the post while it clings to a light.
+	func body() -> Vector2:
+		return pos - Vector2(0, perch)
 
 
 class Post:
@@ -43,8 +73,18 @@ class Post:
 	var level: int = 1
 	var spent: int = 0
 	var cooldown: float = 0.3
-	var flash: float = 0.0
+	## Seconds since it last shot, and the side it shot to. Only the picture uses them.
+	var since_shot: float = 9.0
+	var left: bool = false
 	var web: float = 0.0
+	## A mirror's beam: whether Pip's light is in it, and the way it points on the ground.
+	var beaming: bool = false
+	var aim: float = NAN
+	var aim_at: Foe = null
+	## How much of the light is smothered, from 0 to 1.
+	var smother: float = 0.0
+	## Eaten: stays dark until Pip comes by, or until dawn.
+	var out: bool = false
 
 
 class Pip:
@@ -66,8 +106,25 @@ class Pip:
 var data: Dictionary
 var state: String = "title"
 var night: int = 0
+## Which wave of this night, or of this watch in the Long Night. -1 before the first.
 var wave: int = -1
+## The Long Night: one day, then a night that never ends, in watches of a few
+## waves with a camp after each. The score is the number of waves cleared.
+var long_night: bool = false
+var watch: int = 0
+var cleared: int = 0
+## Fixes the waves and the gifts of a Long Night, so a reload cannot re-roll them.
+var run_seed: int = 0
 var gap: float = 0.0
+## The next wave waits for the player's word, with no countdown.
+var hold: bool = false
+## The opening of the first night while it runs, or null.
+var lesson: LanternLesson = null
+## A replay from the settings: it is never saved and ends at the title.
+var practice: bool = false
+## A first night that began with the lesson cannot be lost: the wave starts again.
+var gentle: bool = false
+var retries: int = 0
 var time: float = 0.0
 ## 0 in daylight, 1 at full night. The view and the rules share it.
 var dark: float = 0.0
@@ -79,10 +136,16 @@ var posts: Array[Post] = []
 var shots: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
 var lights: Array[Vector3] = []
+## Mirror beams: start, end and half width. Half widths are ground distances.
+var beams: Array[Dictionary] = []
 var perks: Array[String] = []
 var offer: Array[String] = []
 var marked: Foe = null
-var stats := {"kills": 0, "bites": 0, "fetched": 0, "cold": 0, "leaks": 0, "tower_dmg": 0.0, "pip_dmg": 0.0}
+var stats := {"kills": 0, "bites": 0, "fetched": 0, "cold": 0, "leaks": 0, "barks": 0, "tower_dmg": 0.0, "pip_dmg": 0.0}
+## Spiders that reached the tent since nightfall or the last camp, by path.
+var leaked: Array[int] = [0, 0]
+## How much of Rowan's sleep the last dawn gave back.
+var healed: int = 0
 ## Seconds the action still holds its breath after a hard hit.
 var freeze: float = 0.0
 var shake: float = 0.0
@@ -94,19 +157,27 @@ var ambientTimer: float = 0.0
 var _queue: Array[Dictionary] = []
 var _wave_clock: float = 0.0
 var _heart_flash: float = 0.0
+## The first night as it was when the last wave was called.
+var _before_wave: Dictionary = {}
+var _fire_light: float = 0.0
 
 
 func _init() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/lantern.json"))
 	pip.max_hp = data["dog"]["hp"]
 	pip.hp = pip.max_hp
+	_fire_light = data["fire_light"]
 	_update_lights()
 
 
-func start() -> void:
+func start(p_long := false) -> void:
 	state = "day"
+	long_night = p_long
 	night = 0
 	wave = -1
+	watch = 0
+	cleared = 0
+	run_seed = randi() & 0x7fffffff
 	embers = int(data["start_embers"])
 	hearts = int(data["tent_hearts"])
 	pip = Pip.new()
@@ -114,35 +185,142 @@ func start() -> void:
 	pip.hp = pip.max_hp
 	foes.clear()
 	posts.clear()
+	beams.clear()
 	shots.clear()
 	drops.clear()
 	perks.clear()
 	offer.clear()
+	leaked = [0, 0]
+	healed = 0
 	_queue.clear()
 	gap = 0.0
+	hold = false
+	lesson = null
+	practice = false
+	gentle = false
+	retries = 0
+	_before_wave = {}
+	_fire_light = data["fire_light"]
 	marked = null
 	freeze = 0.0
 	for key in stats:
 		stats[key] = 0
+	_update_lights()
 
 
-## The run as it stands by day. `restore` puts it back.
+## The first night of Five Nights: it opens in the dark with one tower standing.
+## That tower and every ember in it add up to what a run by day starts with.
+func start_lesson(p_practice := false) -> void:
+	start()
+	practice = p_practice
+	gentle = not practice
+	embers = int(data["lesson"]["embers"])
+	var p := Post.new()
+	p.spot = int(data["lesson"]["bow"])
+	p.type = "arrow"
+	p.pos = LanternMap.SPOTS[p.spot]
+	p.spent = int(data["towers"]["arrow"]["cost"])
+	posts.append(p)
+	state = "night"
+	lesson = LanternLesson.new(self)
+	Audio.set_night(true)
+
+
+## The lesson is over. The first wave comes when it is called.
+func end_lesson() -> void:
+	if practice:
+		to_title()
+		return
+	lesson = null
+	foes.clear()
+	shots.clear()
+	for e in drops:
+		embers += int(e["value"])
+		stats["fetched"] += int(e["value"])
+	drops.clear()
+	pip.hp = pip.max_hp
+	pip.ko = 0.0
+	pip.bark_cd = 0.0
+	wave = -1
+	gap = 1.0
+	hold = true
+	Audio.sfx("wave")
+
+
+## Past the lesson to the first day, with everything a run starts with.
+func skip_lesson() -> void:
+	if practice:
+		to_title()
+		return
+	start()
+	gentle = true
+	Audio.set_night(false)
+
+
+## While nothing is on its way, building can be undone for free.
+func planning() -> bool:
+	return state == "day" or hold or lesson != null
+
+
+## The run as it stands by day or at dawn. `restore` puts it back.
 func snapshot() -> Dictionary:
 	var built: Array = []
 	for p in posts:
 		built.append({"spot": p.spot, "type": p.type, "level": p.level, "spent": p.spent})
-	return {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
+	var run := {"night": night, "embers": embers, "hearts": hearts, "perks": perks.duplicate(),
 		"posts": built, "stats": stats.duplicate()}
+	if gentle and night == 0:
+		run["gentle"] = true
+	if state == "dawn":
+		run["dawn"] = {"offer": offer.duplicate(), "leaked": leaked.duplicate(), "healed": healed}
+	if long_night:
+		run.merge({"long_night": true, "watch": watch, "cleared": cleared, "seed": run_seed, "offer": offer.duplicate()})
+	return run
+
+
+## Back to the title. The run stays as it was last saved.
+func to_title() -> void:
+	start()
+	state = "title"
+	Audio.set_night(false)
 
 
 func restore(run: Dictionary) -> void:
-	start()
+	start(bool(run.get("long_night", false)))
+	gentle = bool(run.get("gentle", false))
 	night = clampi(int(run.get("night", 0)), 0, data["nights"].size() - 1)
 	embers = maxi(0, int(run.get("embers", embers)))
 	hearts = clampi(int(run.get("hearts", hearts)), 1, int(data["tent_hearts"]))
 	for id in run.get("perks", []):
 		if data["perks"].has(id) and not perks.has(id):
 			perks.append(id)
+	_raise(run)
+	for key in stats:
+		stats[key] = run.get("stats", {}).get(key, 0)
+	var morning = run.get("dawn", null)
+	if morning is Dictionary and not long_night:
+		for id in morning.get("offer", []):
+			if data["perks"].has(id) and not perks.has(id):
+				offer.append(id)
+		for i in 2:
+			leaked[i] = int(morning.get("leaked", [0, 0])[i])
+		healed = int(morning.get("healed", 0))
+		if not offer.is_empty():
+			state = "dawn"
+	if long_night:
+		watch = maxi(0, int(run.get("watch", 0)))
+		cleared = watch * wave_count()
+		run_seed = int(run.get("seed", run_seed))
+		for id in run.get("offer", []):
+			if data["perks"].has(id) or data["long_night"]["gifts"].has(id):
+				offer.append(id)
+		if watch > 0:
+			state = "camp"
+	_update_lights()
+
+
+## Puts up the towers of a saved run.
+func _raise(run: Dictionary) -> void:
 	for row in run.get("posts", []):
 		var spot := int(row.get("spot", -1))
 		var type := String(row.get("type", ""))
@@ -155,9 +333,23 @@ func restore(run: Dictionary) -> void:
 		p.level = clampi(int(row.get("level", 1)), 1, 3)
 		p.spent = int(row.get("spent", 0))
 		posts.append(p)
-	for key in stats:
-		stats[key] = run.get("stats", {}).get(key, 0)
-	_update_lights()
+
+
+## The clearing behind the menu: a saved run's towers, Pip walking to `to` and the
+## fire at `fire` of its size. True once Pip is there.
+func stage(to: Vector2, fire: float, dt: float) -> bool:
+	_fire_light = float(data["fire_light"]) * fire
+	pip.moving = false
+	if pip.pos.distance_to(to) <= 3.0:
+		return true
+	_walk(to, float(data["dog"]["speed"]) * 2.2 * dt)
+	return false
+
+
+func dress_stage(run: Dictionary) -> void:
+	posts.clear()
+	_raise(run)
+	posts = posts.filter(func(p): return p.spot not in LanternMap.UNDER_MENU)
 
 
 # --- Orders ---------------------------------------------------------------
@@ -177,12 +369,14 @@ func bark() -> bool:
 		return false
 	pip.bark_cd = float(d["bark_cd"]) - (4.0 if perks.has("bark") else 0.0)
 	pip.bark_time = 0.45
+	stats["barks"] += 1
 	var radius := bark_radius()
 	for f in foes:
 		if LanternMap.ground_dist(f.pos, pip.pos) <= radius:
 			f.push += float(d["bark_push"]) * (0.3 if f.type == "boss" else 1.0)
 			f.stun = maxf(f.stun, float(d["bark_stun"]))
 			f.windup = 0.0
+			_let_go(f)
 	for p in posts:
 		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= radius:
 			_free(p)
@@ -203,7 +397,7 @@ func post_at(spot: int) -> Post:
 
 func build(spot: int, type: String) -> bool:
 	var cost := int(data["towers"][type]["cost"])
-	if post_at(spot) != null or embers < cost:
+	if post_at(spot) != null or embers < cost or not unlocked(type):
 		Audio.sfx("error")
 		return false
 	embers -= cost
@@ -216,6 +410,23 @@ func build(spot: int, type: String) -> bool:
 	_burst(p.pos, [Palette.C["dirt5"], Palette.C["gold"]], 14)
 	Audio.sfx("build")
 	return true
+
+
+## Nights or watches behind the player. Each one brings the next defense.
+func progress() -> int:
+	return watch if long_night else night
+
+
+func unlocked(type: String) -> bool:
+	return progress() >= int(data["towers"][type].get("unlock", 0))
+
+
+## The defense that arrives after `done` nights or watches, or "".
+func arrival(done: int) -> String:
+	for type in data["towers"]:
+		if done > 0 and int(data["towers"][type].get("unlock", 0)) == done:
+			return type
+	return ""
 
 
 func upgrade_cost(p: Post) -> int:
@@ -243,14 +454,16 @@ func sell(p: Post) -> void:
 	Audio.sfx("build")
 
 
-## Full refund by day, so planning can be undone; two thirds at night.
+## Full refund while planning, so it can be undone; two thirds at night.
 func sell_value(p: Post) -> int:
-	return p.spent if state == "day" else int(p.spent * 0.66)
+	return p.spent if planning() else int(p.spent * 0.66)
 
 
 func begin_night() -> void:
-	if state != "day":
+	if state not in ["day", "camp"]:
 		return
+	offer.clear()
+	leaked = [0, 0]
 	state = "night"
 	wave = -1
 	gap = 2.5
@@ -258,9 +471,14 @@ func begin_night() -> void:
 	Audio.sfx("wave")
 
 
+func leaks_tonight() -> int:
+	return leaked[0] + leaked[1]
+
+
 func call_wave() -> void:
 	if state == "night" and gap > 0.0:
 		gap = 0.0
+		hold = false
 
 
 func pick_perk(id: String) -> void:
@@ -274,13 +492,54 @@ func pick_perk(id: String) -> void:
 	Audio.sfx("upgrade")
 
 
+## The one free gift at camp: a trick for Pip, or something for the tent or purse.
+func pick_gift(id: String) -> void:
+	if state != "camp" or not offer.has(id):
+		return
+	offer.clear()
+	if data["perks"].has(id):
+		perks.append(id)
+	else:
+		var gift: Dictionary = data["long_night"]["gifts"][id]
+		embers += int(gift.get("embers", 0))
+		hearts = mini(int(data["tent_hearts"]), hearts + int(gift.get("hearts", 0)))
+	Audio.sfx("upgrade")
+
+
+## The number of the wave being fought, or of the next one, counted from 1.
+func long_wave() -> int:
+	return watch * wave_count() + maxi(0, wave) + 1
+
+
+## The line that names the mood of the coming wave.
+func omen() -> String:
+	return String(Endless.pick(data["long_night"], watch * wave_count() + wave + 2, run_seed)["line"])
+
+
+## Wave `n` of this Long Night, in the form `data["nights"]` uses. Half the waves
+## are mirrored, so no path is ever the safe one.
+func _compose(n: int) -> Array:
+	var cfg: Dictionary = data["long_night"]
+	var swap := hash([run_seed, n]) % 2
+	var scaled := Endless.count_scale(n, cfg)
+	return Endless.pick(cfg, n, run_seed)["groups"].map(func(g: Dictionary) -> Dictionary:
+		var out := g.duplicate()
+		out["lane"] = int(g["lane"]) ^ swap
+		out["count"] = clampi(roundi(float(g["count"]) * scaled), 1, int(g["max_count"]))
+		return out)
+
+
 ## The wave that comes next, for the scouting badges. Empty when none is left.
 func next_wave() -> Array:
+	if long_night:
+		return _compose(watch * wave_count() + wave + 2) if wave + 1 < wave_count() else []
 	var waves: Array = data["nights"][night]
 	return waves[wave + 1] if wave + 1 < waves.size() else []
 
 
 func wave_count() -> int:
+	if long_night:
+		return int(data["long_night"]["waves_per_watch"])
 	return data["nights"][night].size()
 
 
@@ -288,7 +547,9 @@ func wave_count() -> int:
 
 func pip_light() -> float:
 	var d: Dictionary = data["dog"]
-	return float(d["ko_light"]) if pip.ko > 0.0 else float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
+	if pip.ko > 0.0:
+		return float(d["ko_light"])
+	return float(d["light"]) + (26.0 if perks.has("wick") else 0.0)
 
 
 func bark_radius() -> float:
@@ -299,14 +560,27 @@ func post_light(p: Post) -> float:
 	var lit = data["towers"][p.type].get("light", null)
 	if lit == null:
 		return 0.0
-	return float(lit[p.level - 1]) * (0.35 if p.web > 0.0 else 1.0)
+	return float(lit[p.level - 1]) * (0.35 if p.web > 0.0 else 1.0) * (1.0 - p.smother)
 
 
 func is_lit(at: Vector2) -> bool:
+	return _in_pool(at) or beams.any(func(b): return _in_beam(at, b))
+
+
+## Lit by a fire or a lantern, without counting mirrors.
+func _in_pool(at: Vector2) -> bool:
 	for l in lights:
 		if LanternMap.ground_dist(at, Vector2(l.x, l.y)) <= l.z:
 			return true
 	return false
+
+
+## night.gdshader draws the same shape: a bar with round ends.
+static func _in_beam(at: Vector2, b: Dictionary) -> bool:
+	var tilt := Vector2(1.0, LanternMap.SLANT)
+	var from: Vector2 = b["from"] * tilt
+	var to: Vector2 = b["to"] * tilt
+	return Geometry2D.get_closest_point_to_segment(at * tilt, from, to).distance_to(at * tilt) <= float(b["width"])
 
 
 # --- Update ---------------------------------------------------------------
@@ -315,39 +589,99 @@ func update(dt: float) -> void:
 	time += dt
 	shake = maxf(0.0, shake - dt * 16.0)
 	_heart_flash = maxf(0.0, _heart_flash - dt)
-	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title"] else 0.0, dt * 0.7)
+	dark = move_toward(dark, 1.0 if state in ["night", "lost", "title", "camp"] else 0.0, dt * 0.7)
 	Particles.update(self, dt)
 	if freeze > 0.0:
 		freeze -= dt
 		return
-	if state in ["title", "won", "lost"]:
+	if state == "title":
+		pip.clock += dt
+		_update_lights()
+		return
+	if state in ["won", "lost"]:
 		pip.clock += dt
 		pip.moving = false
 		return
 	_update_pip(dt)
 	_update_lights()
+	_update_mirrors(dt)
 	_update_drops(dt)
 	if state != "night":
 		return
-	_update_waves(dt)
+	if lesson != null:
+		lesson.update(dt)
+		if state != "night":
+			return
+	elif not hold:
+		_update_waves(dt)
 	_update_foes(dt)
 	_update_posts(dt)
 	_update_shots(dt)
-	if state == "night" and foes.is_empty() and _queue.is_empty() and gap <= 0.0:
+	if state == "night" and lesson == null and foes.is_empty() and _queue.is_empty() and gap <= 0.0:
+		cleared += 1
 		if wave + 1 >= wave_count():
-			_night_won()
+			if long_night:
+				_make_camp()
+			else:
+				_night_won()
 		else:
 			gap = float(data["wave_gap"])
 
 
 func _update_lights() -> void:
 	lights.clear()
-	lights.append(Vector3(LanternMap.FIRE.x, LanternMap.FIRE.y, float(data["fire_light"])))
+	lights.append(Vector3(LanternMap.FIRE.x, LanternMap.FIRE.y, _fire_light))
 	lights.append(Vector3(pip.pos.x, pip.pos.y, pip_light()))
 	for p in posts:
 		var r := post_light(p)
 		if r > 0.0:
 			lights.append(Vector3(p.pos.x, p.pos.y, r))
+
+
+## Mirrors work only with Pip's own lantern, so lamps cannot do his job. The beam
+## follows the unlit spider nearest the tent, and rests on the path.
+func _update_mirrors(dt: float) -> void:
+	beams.clear()
+	for p in posts:
+		if p.type != "mirror":
+			continue
+		var d: Dictionary = data["towers"]["mirror"]
+		p.beaming = p.web <= 0.0 and LanternMap.ground_dist(p.pos, pip.pos) <= pip_light()
+		if not p.beaming:
+			p.aim_at = null
+			continue
+		var reach := float(d["beam"][p.level - 1])
+		if p.aim_at != null and not _beam_wants(p, p.aim_at, reach):
+			p.aim_at = null
+		if p.aim_at == null:
+			p.aim_at = _leader(foes.filter(func(f): return _beam_wants(p, f, reach)))
+		var tilt := Vector2(1.0, LanternMap.SLANT)
+		var want := ((p.aim_at.pos if p.aim_at != null else _nearest_path(p.pos)) - p.pos) * tilt
+		p.aim = want.angle() if is_nan(p.aim) else rotate_toward(p.aim, want.angle(), float(d["turn"]) * dt)
+		p.left = cos(p.aim) < 0.0
+		beams.append({"from": p.pos, "to": p.pos + Vector2.from_angle(p.aim) * reach / tilt, "width": float(d["beam_width"][p.level - 1])})
+
+
+func _beam_wants(p: Post, f: Foe, reach: float) -> bool:
+	return not f.dead and LanternMap.ground_dist(f.pos, p.pos) <= reach and not _in_pool(f.pos)
+
+
+static func _nearest_path(at: Vector2) -> Vector2:
+	var best := LanternMap.curve(0).get_closest_point(at)
+	var other := LanternMap.curve(1).get_closest_point(at)
+	return other if other.distance_to(at) < best.distance_to(at) else best
+
+
+## The spider with the least path left to walk.
+static func _leader(among: Array) -> Foe:
+	var best: Foe = null
+	var left := INF
+	for f: Foe in among:
+		var to_go := LanternMap.curve(f.lane).get_baked_length() - f.along
+		if to_go < left:
+			left = to_go
+			best = f
+	return best
 
 
 func _update_waves(dt: float) -> void:
@@ -356,9 +690,11 @@ func _update_waves(dt: float) -> void:
 		if gap > 0.0:
 			return
 	if gap <= 0.0 and _queue.is_empty() and foes.is_empty() and wave + 1 < wave_count():
+		_keep_wave()
+		var groups := next_wave()
 		wave += 1
 		_wave_clock = 0.0
-		for g in data["nights"][night][wave]:
+		for g in groups:
 			for i in int(g["count"]):
 				_queue.append({"at": float(g.get("delay", 0.0)) + i * float(g["gap"]),
 					"type": g["type"], "lane": int(g["lane"])})
@@ -377,10 +713,11 @@ func spawn(type: String, lane: int, along: float) -> Foe:
 	f.lane = lane
 	f.along = along
 	f.side = 0.0 if type == "boss" else randf_range(-9.0, 9.0)
-	f.max_hp = float(d["hp"]) * (1.0 if type == "boss" else float(data["night_hp"][night]))
+	f.max_hp = float(d["hp"]) * _hp_scale(type)
 	f.hp = f.max_hp
 	f.speed = d["speed"]
 	f.armor = d["armor"]
+	f.dmg = d["dmg"]
 	f.seed = randf() * 10.0
 	_place(f)
 	foes.append(f)
@@ -390,14 +727,26 @@ func spawn(type: String, lane: int, along: float) -> Foe:
 	return f
 
 
+func _hp_scale(type: String) -> float:
+	if long_night:
+		var cfg: Dictionary = data["long_night"]
+		return Endless.boss_hp(long_wave(), cfg) if type == "boss" \
+			else float(cfg["hp_base"]) * Endless.hp_mul(long_wave(), cfg)
+	return 1.0 if type == "boss" else float(data["night_hp"][night])
+
+
 func _place(f: Foe) -> void:
 	var c := LanternMap.curve(f.lane)
-	var at := c.sample_baked(f.along)
-	var ahead := c.sample_baked(f.along + 6.0) - at
-	var next := at + ahead.orthogonal().normalized() * f.side
+	var ahead := c.sample_baked(f.along + 6.0) - c.sample_baked(f.along)
 	if absf(ahead.x) > 0.6:
 		f.left = ahead.x < 0.0
-	f.pos = next
+	f.pos = _path_pos(f)
+
+
+func _path_pos(f: Foe) -> Vector2:
+	var c := LanternMap.curve(f.lane)
+	var at := c.sample_baked(f.along)
+	return at + (c.sample_baked(f.along + 6.0) - at).orthogonal().normalized() * f.side
 
 
 func _update_pip(dt: float) -> void:
@@ -424,8 +773,11 @@ func _update_pip(dt: float) -> void:
 		pip.post = pip.pos
 		marked = null
 	for p in posts:
-		if p.web > 0.0 and LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
-			_free(p)
+		if LanternMap.ground_dist(p.pos, pip.pos) < 46.0:
+			if p.web > 0.0:
+				_free(p)
+			if p.out:
+				_relight(p)
 	var prey := marked
 	var travelling := pip.pos.distance_to(pip.post) > float(d["leash"]) and marked == null
 	if prey == null and not travelling:
@@ -462,6 +814,7 @@ func bite(f: Foe) -> void:
 	pip.bite_time = 0.26
 	pip.left = f.pos.x < pip.pos.x
 	stats["bites"] += 1
+	_let_go(f)
 	freeze = 0.035
 	stats["pip_dmg"] += hit(f, float(data["dog"]["bite"]) + (8.0 if perks.has("teeth") else 0.0))
 	_burst(f.pos + Vector2(0, -10), [Palette.C["cream"], Palette.C["purple5"]], 5)
@@ -472,7 +825,7 @@ func _update_foes(dt: float) -> void:
 	var blocked := 0
 	for f in foes:
 		var d: Dictionary = data["enemies"][f.type]
-		f.lit = is_lit(f.pos)
+		f.lit = f.watched or is_lit(f.pos)
 		f.flash = maxf(0.0, f.flash - dt)
 		f.stun = maxf(0.0, f.stun - dt)
 		f.slow_time = maxf(0.0, f.slow_time - dt)
@@ -491,7 +844,8 @@ func _update_foes(dt: float) -> void:
 			var step := minf(f.push, 420.0 * dt)
 			f.push -= step
 			f.along = maxf(0.0, f.along - step)
-			_place(f)
+			if not f.astray:
+				_place(f)
 		if f.stun > 0.0:
 			continue
 		if d.has("web_range"):
@@ -505,32 +859,73 @@ func _update_foes(dt: float) -> void:
 					baby.hp *= 0.6
 				Audio.sfx("boss")
 		# Pip can hold two spiders at a time; the rest stream past him.
-		f.fighting = pip.ko <= 0.0 and blocked < 2 and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
+		f.fighting = pip.ko <= 0.0 and blocked < 2 and not f.clinging and f.pos.distance_to(pip.pos) < (62.0 if f.type == "boss" else 38.0)
 		if f.fighting:
 			blocked += 1
 			if f.attack <= 0.0:
 				f.attack = 1.0
-				_hurt_pip(float(d["dmg"]))
+				_hurt_pip(f.dmg)
 			if f.type != "boss":
 				f.windup = 0.0
 				continue
+		if d.has("snuff_range") and _seek_light(f, d, dt):
+			continue
 		if d.has("spit_range") and _spit_attack(f, d, dt):
 			continue
-		f.along += foe_speed(f) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
+		if f.along < f.stop:
+			f.along = minf(f.stop, f.along + foe_speed(f) * (f.slow if f.slow_time > 0.0 else 1.0) * dt)
 		_place(f)
 		if f.along >= LanternMap.curve(f.lane).get_baked_length() - 4.0:
 			f.dead = true
 			hearts = maxi(0, hearts - int(d["hearts"]))
 			stats["leaks"] += 1
+			leaked[f.lane] += 1
 			_heart_flash = 0.5
 			shake = 7.0
 			Audio.sfx("hurt")
+			if hearts == 0 and gentle and night == 0 and not _before_wave.is_empty():
+				_try_wave_again()
+				return
 			if hearts == 0:
 				state = "lost"
 				Audio.set_night(false)
 				Audio.sfx("lose")
 				return
 	foes = foes.filter(func(f): return not f.dead)
+
+
+## Remembers the first night just before a wave, to come back to.
+func _keep_wave() -> void:
+	if gentle and night == 0:
+		_before_wave = {"run": snapshot(), "wave": wave, "cleared": cleared, "drops": drops.duplicate(true)}
+
+
+## The tent fell on a gentle first night. Everything goes back to before the wave,
+## with a little help, and the wave waits to be called.
+func _try_wave_again() -> void:
+	var run: Dictionary = _before_wave["run"]
+	foes.clear()
+	shots.clear()
+	posts.clear()
+	_queue.clear()
+	drops.assign(_before_wave["drops"])
+	_raise(run)
+	for key in stats:
+		stats[key] = run["stats"][key]
+	embers = int(run["embers"]) + int(data["lesson"]["retry_embers"])
+	hearts = maxi(int(run["hearts"]), int(data["lesson"]["retry_hearts"]))
+	leaked = [0, 0]
+	wave = _before_wave["wave"]
+	cleared = _before_wave["cleared"]
+	gap = 1.0
+	hold = true
+	retries += 1
+	marked = null
+	pip.pos = LanternMap.HOME
+	pip.post = LanternMap.HOME
+	pip.hp = pip.max_hp
+	pip.ko = 0.0
+	Audio.sfx("wave")
 
 
 ## The Widow really does speed up once she is half dead.
@@ -592,6 +987,78 @@ func _spit_attack(f: Foe, d: Dictionary, dt: float) -> bool:
 	return true
 
 
+## A snuffer leaves the path for the nearest light on a post, climbs it and
+## smothers it. Pip's bite or bark breaks its hold. True while it is off the path.
+func _seek_light(f: Foe, d: Dictionary, dt: float) -> bool:
+	f.snuff_cd = maxf(0.0, f.snuff_cd - dt)
+	var step := float(d["snuff_speed"]) * (f.slow if f.slow_time > 0.0 else 1.0) * dt
+	if f.prey == null and f.snuff_cd <= 0.0 and f.meal < float(d["snuff_time"]):
+		f.prey = _nearest_light(f, float(d["snuff_range"]))
+		f.astray = f.astray or f.prey != null
+	if f.prey != null and (not posts.has(f.prey) or f.prey.out):
+		_let_go(f)
+	if f.clinging:
+		f.perch = move_toward(f.perch, perch_of(f.prey).y, 130.0 * dt)
+		if f.perch < perch_of(f.prey).y:
+			return true
+		var before := f.prey.smother
+		f.prey.smother = minf(1.0, before + dt / float(d["snuff_fade"]))
+		if before < 1.0 and f.prey.smother >= 1.0:
+			Particles.spawn_text(self, "SMOTHERED!", f.prey.pos.x, f.prey.pos.y - 96, Palette.C["web"], {"scale": 2, "life": 1.2})
+			Audio.sfx("error")
+		f.meal += dt
+		if f.meal >= float(d["snuff_time"]):
+			f.prey.out = true
+			_let_go(f)
+		return true
+	f.perch = move_toward(f.perch, 0.0, 260.0 * dt)
+	if not f.astray:
+		return false
+	# A step in front of the post, so it is drawn over it.
+	var goal := f.prey.pos + Vector2(perch_of(f.prey).x, 2) if f.prey != null else _path_pos(f)
+	if absf(goal.x - f.pos.x) > 0.6:
+		f.left = goal.x < f.pos.x
+	f.pos = f.pos.move_toward(goal, step)
+	if f.pos.distance_to(goal) < 1.0:
+		if f.prey != null:
+			f.clinging = true
+		else:
+			f.astray = false
+	return true
+
+
+## Where a snuffer sits on a post: to the side, and up.
+static func perch_of(p: Post) -> Vector2:
+	return PERCH[p.type][p.level - 1]
+
+
+## The nearest burning post in reach that no other snuffer has picked.
+func _nearest_light(f: Foe, reach: float) -> Post:
+	var best: Post = null
+	for p in posts:
+		var far := LanternMap.ground_dist(p.pos, f.pos)
+		if far < reach and not p.out and post_light(p) > 0.0 and not foes.any(func(o): return o.prey == p):
+			reach = far
+			best = p
+	return best
+
+
+## Drops a snuffer off its light. It needs a moment before it tries again.
+func _let_go(f: Foe) -> void:
+	if f.prey == null:
+		return
+	f.prey = null
+	f.clinging = false
+	f.snuff_cd = data["enemies"][f.type]["snuff_cd"]
+
+
+func _relight(p: Post) -> void:
+	p.out = false
+	Particles.spawn_text(self, "RELIT!", p.pos.x, p.pos.y - 96, Palette.C["gold"], {"scale": 2})
+	_burst(p.pos + Vector2(0, -60), [Palette.C["gold"], Palette.C["ember"]], 14)
+	Audio.sfx("pickup")
+
+
 func _free(p: Post) -> void:
 	p.web = 0.0
 	Particles.spawn_text(self, "FREED!", p.pos.x, p.pos.y - 70, Palette.C["cream"], {"scale": 2})
@@ -599,14 +1066,57 @@ func _free(p: Post) -> void:
 	Audio.sfx("pickup")
 
 
-func _update_posts(dt: float) -> void:
+## Each owl keeps its eyes on a spider the light does not reach until it dies,
+## walks into the light or gets out of range.
+func _update_owls() -> void:
+	var held := foes.filter(func(f): return f.watched)
+	for f in foes:
+		f.watched = false
 	for p in posts:
-		p.flash = maxf(0.0, p.flash - dt)
+		if p.type != "owl" or p.web > 0.0:
+			continue
+		var d: Dictionary = data["towers"]["owl"]
+		for i in int(d["watch"][p.level - 1]):
+			var seen := func(f: Foe) -> bool:
+				return not f.dead and not f.watched and not is_lit(f.pos) and LanternMap.ground_dist(f.pos, p.pos) <= float(d["range"])
+			var f := _leader(held.filter(seen))
+			if f == null:
+				f = marked if marked != null and seen.call(marked) else _leader(foes.filter(seen))
+			if f == null:
+				break
+			f.watched = true
+			if i == 0:
+				p.left = f.pos.x < p.pos.x
+
+
+## One ring frees every webbed neighbour and throws snuffers off their lights.
+## True if there was something to shake off.
+func _ring_bell(p: Post, reach: float) -> bool:
+	var webbed := posts.filter(func(o): return o.web > 0.0 and LanternMap.ground_dist(o.pos, p.pos) <= reach)
+	var clingers := foes.filter(func(f): return f.clinging and LanternMap.ground_dist(f.pos, p.pos) <= reach)
+	for o in webbed:
+		_free(o)
+	for f in clingers:
+		_let_go(f)
+		f.stun = maxf(f.stun, 0.9)
+	if webbed.is_empty() and clingers.is_empty():
+		return false
+	Particles.spawn_ring(self, p.pos.x, p.pos.y, Palette.C["gold"], reach, 340, 0.45)
+	Audio.sfx("bark")
+	return true
+
+
+func _update_posts(dt: float) -> void:
+	_update_owls()
+	for p in posts:
+		p.since_shot += dt
+		if p.smother > 0.0 and not p.out and not foes.any(func(o): return o.clinging and o.prey == p):
+			p.smother = maxf(0.0, p.smother - dt * 2.0)
 		if p.web > 0.0:
 			p.web -= dt
 			continue
 		var d: Dictionary = data["towers"][p.type]
-		if p.type == "lantern":
+		if p.type in ["lantern", "mirror", "owl"]:
 			continue
 		p.cooldown -= dt * (1.2 if perks.has("strings") else 1.0)
 		if p.cooldown > 0.0:
@@ -621,15 +1131,24 @@ func _update_posts(dt: float) -> void:
 					stats["tower_dmg"] += hit(f, d["dmg"][i])
 					hit_any = true
 			p.cooldown = 1.0 / float(d["rate"][i]) if hit_any else 0.1
+			if hit_any:
+				p.since_shot = 0.0
+			continue
+		if p.type == "bell":
+			if _ring_bell(p, float(d["range"])):
+				p.cooldown = d["every"][i]
+				p.since_shot = 0.0
 			continue
 		var target := _pick_target(p, float(d["range"]))
 		if target == null:
 			continue
 		p.cooldown = 1.0 / float(d["rate"][i])
-		p.flash = 0.12
-		shots.append({"kind": p.type, "pos": p.pos + Vector2(0, -52), "from": p.pos + Vector2(0, -52),
+		p.since_shot = 0.0
+		p.left = p.type != "brazier" and target.pos.x < p.pos.x
+		var from := p.pos + (MUZZLE[p.type][i] as Vector2) * Vector2(-1.0 if p.left else 1.0, 1.0)
+		shots.append({"kind": p.type, "pos": from, "from": from,
 			"foe": target, "to": target.pos, "dmg": float(d["dmg"][i]), "t": 0.0,
-			"burn": float(d["burn"][i]) if d.has("burn") else 0.0})
+			"burn": float(d["burn"][i]) if d.has("burn") else 0.0, "crack": int(d["crack"][i]) if d.has("crack") else 0})
 		Audio.sfx("arrow" if p.type == "arrow" else "fire")
 
 
@@ -638,7 +1157,8 @@ func _pick_target(p: Post, reach: float) -> Foe:
 	var best: Foe = null
 	var left := INF
 	for f in foes:
-		if not f.lit or LanternMap.ground_dist(f.pos, p.pos) > reach:
+		var fair := f.lit or p.type == "catapult" and f == marked
+		if not fair or LanternMap.ground_dist(f.pos, p.pos) > reach:
 			continue
 		if f == marked:
 			return f
@@ -662,7 +1182,7 @@ func _update_shots(dt: float) -> void:
 					Audio.sfx("error")
 			"arrow":
 				var f: Foe = s["foe"]
-				var goal := (f.pos if not f.dead else s["to"] as Vector2) + Vector2(0, -10)
+				var goal := (f.body() if not f.dead else s["to"] as Vector2) + Vector2(0, -10)
 				s["to"] = goal
 				s["pos"] = (s["pos"] as Vector2).move_toward(goal, 620.0 * dt)
 				if (s["pos"] as Vector2).distance_to(goal) < 4.0:
@@ -679,6 +1199,16 @@ func _update_shots(dt: float) -> void:
 				if t >= 1.0:
 					s["done"] = true
 					_explode(s["to"], s["dmg"], s["burn"])
+			"catapult":
+				var f: Foe = s["foe"]
+				if not f.dead:
+					s["to"] = f.pos
+				s["t"] += dt / float(data["towers"]["catapult"]["flight"])
+				var t: float = minf(1.0, s["t"])
+				s["pos"] = (s["from"] as Vector2).lerp(s["to"], t) + Vector2(0, -sin(t * PI) * 90.0)
+				if t >= 1.0:
+					s["done"] = true
+					_crash(s["to"], s["dmg"], s["crack"])
 			"venom":
 				s["t"] += dt / float(s["time"])
 				var t: float = minf(1.0, s["t"])
@@ -698,6 +1228,21 @@ func _explode(at: Vector2, dmg: float, burn: float) -> void:
 			stats["tower_dmg"] += hit(f, dmg)
 	_burst(at + Vector2(0, -6), [Palette.C["orange"], Palette.C["gold"], Palette.C["red"]], 16)
 	Particles.spawn_ring(self, at.x, at.y, Palette.C["orange"], d["splash"], 170, 0.28)
+	Audio.sfx("explode")
+
+
+## A stone takes armour off for good before it hurts.
+func _crash(at: Vector2, dmg: float, crack: int) -> void:
+	for f in foes:
+		if LanternMap.ground_dist(f.pos, at) <= float(data["towers"]["catapult"]["splash"]):
+			if f.armor > 0.0:
+				f.armor = maxf(0.0, f.armor - crack)
+				if f.armor == 0.0:
+					Particles.spawn_text(self, "CRACKED!", f.pos.x, f.pos.y - 48, Palette.C["cream"], {"scale": 2})
+			stats["tower_dmg"] += hit(f, dmg)
+	_burst(at + Vector2(0, -4), [Palette.C["stone4"], Palette.C["white"], Palette.C["dirt5"]], 18)
+	Particles.spawn_ring(self, at.x, at.y, Palette.C["cream"], data["towers"]["catapult"]["splash"], 200, 0.25)
+	shake = maxf(shake, 3.0)
 	Audio.sfx("explode")
 
 
@@ -730,6 +1275,8 @@ func _kill(f: Foe) -> void:
 	if f.dead:
 		return
 	f.dead = true
+	f.prey = null
+	f.clinging = false
 	stats["kills"] += 1
 	freeze = maxf(freeze, 0.3 if f.type == "boss" else 0.0)
 	Audio.sfx("kill")
@@ -753,7 +1300,7 @@ func _update_drops(dt: float) -> void:
 	var pull := 150.0 if perks.has("fetch") else 62.0
 	for e in drops:
 		# Dawn sweeps up what is left, so the last wave never punishes winning.
-		if state == "night":
+		if state == "night" and lesson == null:
 			e["life"] -= dt
 			if e["life"] <= 0.0:
 				stats["cold"] += int(e["value"])
@@ -773,20 +1320,59 @@ func _update_drops(dt: float) -> void:
 	drops = drops.filter(func(e): return e["life"] > 0.0)
 
 
-func _night_won() -> void:
-	Audio.set_night(false)
-	Audio.sfx("dawn")
+func _rest() -> void:
 	shots.clear()
 	for p in posts:
 		p.web = 0.0
+		p.smother = 0.0
+		p.out = false
 	pip.ko = 0.0
 	pip.hp = pip.max_hp
 	marked = null
+
+
+## A pause in the dark after each watch. The tent does not mend by itself.
+func _make_camp() -> void:
+	_rest()
+	Audio.sfx("dawn")
+	# Everything is picked up at once, because the run is saved right now.
+	var found := 0
+	for e in drops:
+		found += int(e["value"])
+	drops.clear()
+	stats["fetched"] += found
+	watch += 1
+	wave = -1
+	embers += found + int(data["long_night"]["camp_embers"])
+	state = "camp"
+	offer.assign(_gifts())
+
+
+## Two tricks Pip does not know yet, then whatever fills the third card.
+func _gifts() -> Array[String]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([run_seed, "gift", watch])
+	var tricks: Array[String] = []
+	for id in data["perks"]:
+		if not perks.has(id):
+			tricks.insert(rng.randi_range(0, tricks.size()), id)
+	var out: Array[String] = tricks.slice(0, 2)
+	if hearts < int(data["tent_hearts"]):
+		out.append("mend")
+	out.append("supplies")
+	return out.slice(0, 3)
+
+
+func _night_won() -> void:
+	_rest()
+	Audio.set_night(false)
+	Audio.sfx("dawn")
 	if night + 1 >= data["nights"].size():
 		state = "won"
 		return
 	embers += int(data["dawn_embers"])
-	hearts = mini(int(data["tent_hearts"]), hearts + int(data["dawn_hearts"]))
+	healed = mini(int(data["dawn_hearts"]), int(data["tent_hearts"]) - hearts)
+	hearts += healed
 	state = "dawn"
 	var pool: Array[String] = []
 	for id in data["perks"]:

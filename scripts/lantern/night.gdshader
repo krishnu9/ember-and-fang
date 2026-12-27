@@ -4,6 +4,9 @@ shader_type canvas_item;
 
 uniform vec4 lights[24]; // x, y, radius, strength, in 960x540 pixels
 uniform int light_count = 0;
+uniform vec4 beam_ends[11]; // from and to, in 960x540 pixels
+uniform float beam_widths[11];
+uniform int beam_count = 0;
 uniform float dark = 1.0;
 uniform float slant = 1.2;
 
@@ -22,6 +25,16 @@ void fragment() {
 		float edge = length(d) / max(lights[i].z, 1.0);
 		if (edge < 1.0) {
 			lit = max(lit, (0.55 + 0.75 * (1.0 - edge)) * lights[i].w);
+		}
+	}
+	for (int i = 0; i < beam_count; i++) {
+		vec2 tilt = vec2(1.0, slant);
+		vec2 a = beam_ends[i].xy * tilt;
+		vec2 along = beam_ends[i].zw * tilt - a;
+		vec2 at = p * tilt - a;
+		float edge = length(at - along * clamp(dot(at, along) / dot(along, along), 0.0, 1.0)) / beam_widths[i];
+		if (edge < 1.0) {
+			lit = max(lit, 0.55 + 0.75 * (1.0 - edge));
 		}
 	}
 	float steps = 4.0;

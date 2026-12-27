@@ -4,7 +4,7 @@
   "tent_hearts": 10, "dawn_hearts": 3,
   "wave_gap": 9.0,
   "fire_light": 170.0,
-  "night_hp": [0.75, 0.9, 1.0, 1.4, 1.65],
+  "night_hp": [0.75, 0.9, 1.0, 1.5, 1.8],
   "dog": {
     "hp": 80.0, "speed": 190.0, "light": 112.0, "ko_light": 40.0, "ko_time": 10.0,
     "bite": 9.0, "bite_cd": 0.5, "reach": 40.0, "leash": 72.0, "fetch": 34.0, "rest": 24.0,
@@ -17,13 +17,32 @@
     "armored": {"name": "CARAPACE", "hp": 78, "speed": 30, "dmg": 7, "armor": 3, "embers": 10, "hearts": 2},
     "weaver": {"name": "WEAVER", "hp": 42, "speed": 38, "dmg": 4, "armor": 0, "embers": 8, "hearts": 1, "web_range": 165, "web_cd": 6.0},
     "spitter": {"name": "SPITTER", "hp": 46, "speed": 36, "dmg": 4, "armor": 0, "embers": 9, "hearts": 1, "spit_range": 200, "spit_cd": 4.5, "spit_windup": 0.9, "spit_time": 0.75, "spit_dmg": 16, "spit_splash": 34},
+    "snuffer": {"name": "SNUFFER", "hp": 110, "speed": 40, "dmg": 4, "armor": 0, "embers": 12, "hearts": 1, "snuff_range": 150, "snuff_speed": 95, "snuff_fade": 1.0, "snuff_time": 12.0, "snuff_cd": 6.0},
     "boss": {"name": "THE WIDOW", "hp": 1250, "speed": 20, "dmg": 12, "armor": 2, "embers": 60, "hearts": 10, "web_range": 190, "web_cd": 7.0, "brood": 3, "brood_cd": 9.0, "wounded_speed": 1.4}
+  },
+  "lesson": {
+    "embers": 95, "bow": 4,
+    "dmg": 1.0, "shaken_hp": 9.0,
+    "pause": 1.2, "patience": 12.0,
+    "hint_after": 4.0, "hint_time": 8.0, "hint_gap": 8.0,
+    "retry_embers": 20, "retry_hearts": 5,
+    "cards": {"arrow": "SHOOTS WHAT IS LIT", "lantern": "A LAMP STAYS PUT"},
+    "steps": {
+      "light": {"hint": "SEND PIP WITH THE LIGHT", "foes": [{"lane": 0, "type": "crawler", "stop": 900, "run_up": 190}]},
+      "build": {"hint": "BUILD ON A STUMP", "spots": [7, 6, 5], "foes": [{"lane": 1, "type": "crawler", "stop": 580, "run_up": 190}]},
+      "lamp": {"hint": "A LAMP STAYS PUT", "spots": [5, 6, 3], "foes": [{"lane": 1, "type": "crawler", "stop": 580, "run_up": 230}, {"lane": 0, "type": "crawler", "stop": 1060, "run_up": 230}]},
+      "bark": {"hint": "SPACE TO BARK", "hint_after": 1.5, "foes": [{"lane": 0, "type": "runner", "run_up": 230, "hp": 45}, {"lane": 0, "type": "runner", "run_up": 255, "hp": 45}, {"lane": 0, "type": "runner", "run_up": 280, "hp": 45}]}
+    }
   },
   "towers": {
     "arrow": {"name": "ARROW", "desc": "FAST BOLTS AT LIT SPIDERS", "cost": 50, "range": 180, "dmg": [9, 14, 21], "rate": [1.15, 1.35, 1.6]},
     "brazier": {"name": "BRAZIER", "desc": "FIRE SPLASH, BURNS ARMOUR", "cost": 80, "range": 165, "dmg": [9, 14, 21], "rate": [0.55, 0.62, 0.7], "splash": 46, "burn": [7, 10, 14], "burn_time": 2.6, "light": [66, 74, 82]},
     "bramble": {"name": "BRAMBLE", "desc": "SLOWS AND CUTS, EVEN UNLIT", "cost": 45, "range": 82, "dmg": [4, 6, 9], "rate": [1.4, 1.6, 1.8], "slow": [0.6, 0.5, 0.4]},
-    "lantern": {"name": "LAMP POST", "desc": "LIGHT THAT STAYS PUT", "cost": 35, "range": 0, "light": [105, 130, 155]}
+    "lantern": {"name": "LAMP POST", "desc": "LIGHT THAT STAYS PUT", "cost": 35, "range": 0, "light": [105, 130, 155]},
+    "mirror": {"name": "MIRROR", "desc": "THROWS PIP'S LIGHT AT THE PATH", "unlock": 1, "cost": 60, "range": 0, "beam": [170, 210, 250], "beam_width": [30, 34, 38], "turn": 2.5},
+    "owl": {"name": "OWL ROOST", "desc": "WATCHES SPIDERS IN THE DARK", "unlock": 2, "cost": 65, "range": 190, "watch": [1, 2, 3]},
+    "catapult": {"name": "CATAPULT", "desc": "CRACKS ARMOUR. HITS PIP'S PREY UNLIT", "unlock": 3, "cost": 90, "range": 220, "dmg": [24, 38, 56], "rate": [0.28, 0.32, 0.36], "splash": 34, "crack": [1, 2, 3], "flight": 0.9},
+    "bell": {"name": "BELL", "desc": "SHAKES OFF WEBS AND SNUFFERS", "unlock": 4, "cost": 70, "range": 150, "every": [14, 11, 8]}
   },
   "upgrade_ratio": [0.9, 1.5],
   "perks": {
@@ -33,6 +52,34 @@
     "paws": {"name": "QUICK PAWS", "desc": "PIP RUNS\nA QUARTER FASTER"},
     "fetch": {"name": "GOOD FETCH", "desc": "EMBERS FLY IN\nFROM FARTHER OFF"},
     "strings": {"name": "TIGHT STRINGS", "desc": "ALL TOWERS\nSHOOT FASTER"}
+  },
+  "long_night": {
+    "waves_per_watch": 5,
+    "boss_interval": 10,
+    "camp_embers": 60,
+    "hp_base": 0.75,
+    "curve": {"hp_ceil": 3.0, "hp_half": 24, "tail_start": 10, "tail_rate": 0.32, "count_ceil": 2.0, "count_half": 20, "boss_first": 0.35, "boss_step": 0.15},
+    "gifts": {
+      "mend": {"name": "MEND THE TENT", "desc": "ROWAN GETS\n4 SLEEP BACK", "hearts": 4},
+      "supplies": {"name": "OLD EMBERS", "desc": "FOUND IN THE ASH\n120 EMBERS", "embers": 120}
+    },
+    "shapes": [
+      {"id": "first_feelers", "line": "SOMETHING STIRS IN THE TREELINE", "min_wave": 1, "max_wave": 5, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 12, "gap": 1.4}]},
+      {"id": "both_hands", "line": "THE CANOPY CLOSES IN", "min_wave": 2, "max_wave": 9, "groups": [{"lane": 0, "type": "crawler", "count": 6, "max_count": 11, "gap": 1.2}, {"lane": 1, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.2, "delay": 6}]},
+      {"id": "quick_feet", "line": "LIGHT FEET ON DRY LEAVES", "min_wave": 3, "max_wave": 14, "groups": [{"lane": 0, "type": "runner", "count": 6, "max_count": 12, "gap": 0.9}, {"lane": 0, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.1, "delay": 4}]},
+      {"id": "green_thread", "line": "THREADS ACROSS THE PATH", "min_wave": 4, "max_wave": 18, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 1.0}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 3}]},
+      {"id": "iron_lead", "line": "SOMETHING HEAVY COMES FIRST", "min_wave": 6, "max_wave": 22, "groups": [{"lane": 0, "type": "armored", "count": 3, "max_count": 6, "gap": 2.4}, {"lane": 1, "type": "runner", "count": 6, "max_count": 12, "gap": 0.9, "delay": 7}]},
+      {"id": "one_road", "line": "THEY HAVE CHOSEN A PATH", "min_wave": 7, "groups": [{"lane": 0, "type": "crawler", "count": 11, "max_count": 22, "gap": 0.7}, {"lane": 0, "type": "runner", "count": 4, "max_count": 8, "gap": 0.8, "delay": 5}]},
+      {"id": "spit_line", "line": "THE LEAVES HISS", "min_wave": 8, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 0.9}, {"lane": 1, "type": "spitter", "count": 2, "max_count": 5, "gap": 3, "delay": 3}]},
+      {"id": "lamps_out", "line": "SOMETHING HUNGERS FOR YOUR LAMPS", "min_wave": 9, "groups": [{"lane": 1, "type": "snuffer", "count": 2, "max_count": 4, "gap": 4}, {"lane": 1, "type": "crawler", "count": 7, "max_count": 14, "gap": 0.9, "delay": 4}]},
+      {"id": "shell_wall", "line": "THE GROUND KNOCKS BACK", "min_wave": 12, "groups": [{"lane": 0, "type": "armored", "count": 4, "max_count": 9, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 4}]},
+      {"id": "four_hands", "line": "EVERY PATH AT ONCE", "min_wave": 14, "groups": [{"lane": 0, "type": "crawler", "count": 7, "max_count": 14, "gap": 0.8}, {"lane": 1, "type": "runner", "count": 7, "max_count": 14, "gap": 0.7, "delay": 3}, {"lane": 1, "type": "armored", "count": 2, "max_count": 4, "gap": 2.5, "delay": 6}]},
+      {"id": "stampede", "line": "THE FERNS ARE SHAKING", "min_wave": 18, "groups": [{"lane": 0, "type": "runner", "count": 9, "max_count": 18, "gap": 0.6}, {"lane": 1, "type": "runner", "count": 7, "max_count": 14, "gap": 0.7, "delay": 8}]},
+      {"id": "siege", "line": "THEY ARE IN NO HURRY", "min_wave": 22, "groups": [{"lane": 0, "type": "armored", "count": 4, "max_count": 8, "gap": 2.2}, {"lane": 1, "type": "spitter", "count": 3, "max_count": 6, "gap": 3, "delay": 2}, {"lane": 0, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 5}]},
+      {"id": "whole_wood", "line": "THE TREES ARE EMPTY NOW", "min_wave": 28, "groups": [{"lane": 0, "type": "crawler", "count": 8, "max_count": 16, "gap": 0.7}, {"lane": 1, "type": "runner", "count": 6, "max_count": 12, "gap": 0.7, "delay": 4}, {"lane": 1, "type": "weaver", "count": 2, "max_count": 4, "gap": 4, "delay": 6}, {"lane": 0, "type": "spitter", "count": 2, "max_count": 4, "gap": 4, "delay": 8}]},
+      {"id": "widow_walks", "line": "SHE COMES DOWN FROM THE BRANCHES", "min_wave": 10, "max_wave": 29, "boss": true, "groups": [{"lane": 0, "type": "boss", "count": 1, "max_count": 1, "gap": 1}, {"lane": 1, "type": "crawler", "count": 5, "max_count": 10, "gap": 1.2, "delay": 8}]},
+      {"id": "widows_court", "line": "SHE DID NOT COME ALONE", "min_wave": 30, "boss": true, "groups": [{"lane": 0, "type": "boss", "count": 1, "max_count": 1, "gap": 1}, {"lane": 1, "type": "spitter", "count": 2, "max_count": 4, "gap": 4, "delay": 6}, {"lane": 1, "type": "runner", "count": 5, "max_count": 10, "gap": 0.8, "delay": 16}]}
+    ]
   },
   "nights": [
     [
@@ -51,13 +98,13 @@
       [{"lane": 1, "type": "runner", "count": 12, "gap": 0.7}, {"lane": 0, "type": "crawler", "count": 14, "gap": 0.8, "delay": 4}, {"lane": 1, "type": "weaver", "count": 2, "gap": 4, "delay": 10}]
     ],
     [
-      [{"lane": 1, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 1, "type": "weaver", "count": 2, "gap": 4, "delay": 4}],
+      [{"lane": 1, "type": "snuffer", "count": 1, "gap": 1}, {"lane": 1, "type": "armored", "count": 5, "gap": 2.2, "delay": 9}, {"lane": 1, "type": "snuffer", "count": 1, "gap": 1, "delay": 16}],
       [{"lane": 0, "type": "runner", "count": 14, "gap": 0.6}, {"lane": 1, "type": "runner", "count": 7, "gap": 0.7, "delay": 9}, {"lane": 1, "type": "spitter", "count": 2, "gap": 3, "delay": 6}],
-      [{"lane": 0, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 3, "gap": 4, "delay": 3}, {"lane": 1, "type": "crawler", "count": 16, "gap": 0.7, "delay": 6}]
+      [{"lane": 0, "type": "armored", "count": 6, "gap": 2.2}, {"lane": 0, "type": "weaver", "count": 3, "gap": 4, "delay": 3}, {"lane": 1, "type": "crawler", "count": 13, "gap": 0.7, "delay": 6}, {"lane": 1, "type": "snuffer", "count": 3, "gap": 4, "delay": 8}]
     ],
     [
       [{"lane": 0, "type": "crawler", "count": 14, "gap": 0.6}, {"lane": 1, "type": "weaver", "count": 3, "gap": 3, "delay": 4}, {"lane": 0, "type": "spitter", "count": 3, "gap": 3, "delay": 5}],
-      [{"lane": 1, "type": "armored", "count": 6, "gap": 2.0}, {"lane": 0, "type": "runner", "count": 16, "gap": 0.6, "delay": 5}],
+      [{"lane": 1, "type": "armored", "count": 6, "gap": 2.0}, {"lane": 0, "type": "runner", "count": 12, "gap": 0.6, "delay": 5}, {"lane": 0, "type": "snuffer", "count": 3, "gap": 4, "delay": 4}],
       [{"lane": 0, "type": "boss", "count": 1, "gap": 1}, {"lane": 1, "type": "crawler", "count": 12, "gap": 1.1, "delay": 8}, {"lane": 1, "type": "runner", "count": 9, "gap": 0.8, "delay": 24}]
     ]
   ]

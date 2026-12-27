@@ -3,6 +3,8 @@
 
     python3 tools/lantern/make_art.py        (needs numpy and Pillow)
 
+The defenses are made by make_towers.py next to it.
+
 Every sprite is drawn at one density: 1 art pixel = 1 render pixel at 960x540.
 Shapes are lit from the upper left in three flat tones, then outlined in ink.
 """
@@ -238,6 +240,81 @@ def make_dog():
 # --------------------------------------------------------------------------
 # Spiders: each kind has its own silhouette, not only its own colour
 # --------------------------------------------------------------------------
+BELL = (c("211b33"), c("453b63"), c("b4b7dc"))
+
+
+def cap(a, x, y, h=25, w=13, bend=0):
+    """The bell of a candle snuffer, worn as a shell: `y` is its rim. The tip
+    leans back by `bend`, with a ring to hold it by, so it is not a small pine."""
+    for k in range(h):
+        t = k / (h - 1)
+        r = 2 + (w - 4) * t ** 1.25
+        xx, yy = x - bend * (1 - t) ** 2, y - h + k
+        a.rect(xx - r, yy, max(2, round(r * 2)), 1, BELL[1])
+        a.rect(xx - r, yy, max(1, round(r * .4)), 1, BELL[2])
+        a.rect(xx + r * .4, yy, max(1, round(r * .6)), 1, BELL[0])
+    a.rect(x - w + 1, y, w * 2 - 2, 3, BELL[2]); a.rect(x - w + 1, y + 2, w * 2 - 2, 1, BELL[0])
+    tx, ty = round(x - bend), y - h
+    a.rect(tx - 3, ty - 5, 6, 6, BELL[2]); a.rect(tx - 1, ty - 3, 2, 2, INK)
+
+
+def snuffer_cling(f):
+    """Wrapped round a light: the bell pulled down over it, legs hugging it."""
+    a = Art(56, 60)
+    cx, gy = 28, 52
+    for side in (-1, 1):
+        for i, (out, knee, foot) in enumerate(((20, -17, -9), (17, -9, 0), (11, -3, 7))):
+            out += f if i % 2 else 1 - f
+            col = c("7a72a6") if side < 0 else BELL[1]
+            a.line(cx + side * 5, gy - 11, cx + side * out, gy + knee, col, 2)
+            a.line(cx + side * out, gy + knee, cx + side * (out - 5 - i), gy + foot, col, 2)
+    cap(a, cx, gy - 14 + f, 26, 14, 3)
+    a.blob(cx, gy - 9 + f, 6, 5, BELL)
+    a.outline()
+    for ex, ey in ((-4, -10), (2, -10), (-2, -7), (1, -7)):
+        s = 2 if ey == -10 else 1
+        a.rect(cx + ex, gy + ey + f, s, s, c("ff5a66"))
+    return a
+
+
+def snuffer_leak(f):
+    """The caught light, seen under the rim of the bell and between the legs."""
+    a = Art(56, 60)
+    cx, y = 28, 52 - 11 + f
+    a.rect(cx - 12, y, 24, 1, EMBER)
+    for x, h in ((-11, 3), (-9, 5), (8, 5), (10, 3)):
+        a.rect(cx + x, y + 1, 2, h + (f if x % 2 else 0), GOLD)
+    return a
+
+
+SIGNS = {
+    "web": ("#......#......#", ".#.....#.....#.", "..#..#####..#..", "...##..#..##...", "..#.#..#..#.#..", "..#..#.#.#..#..",
+            "..#...###...#..", "###############", "..#...###...#..", "..#..#.#.#..#..", "..#.#..#..#.#..", "...##..#..##...",
+            "..#..#####..#..", ".#.....#.....#.", "#......#......#"),
+    "bell": ("......vvv......", "......v.v......", "......vvv......", "......vvv......", ".....vvvvv.....", ".....vvvvv.....",
+             "....vvvvvvv....", "...vvvvvvvvv...", "..vvvvvvvvvvv..", ".vvvvvvvvvvvvv.", "...............", ".....g.o.g.....",
+             "......ooo......", "......oeo......", "......ooo......"),
+    "out": (".......w.......", "......w........", "......w........", ".......w.......", "........w......", "........w......",
+            ".......w.......", ".......k.......", ".......k.......", ".....ccccc.....", ".....ccccc.....", ".....ccccc.....",
+            ".....ccccc.....", ".....ccccc.....", "...kkkkkkkkk..."),
+    # A shut eye: something is in reach, but the tower cannot see it.
+    "blind": ("...............", "...............", "...............", "...............", "##...........##", ".##.........##.",
+              "..###.....###..", "...#########...", "..#..#####..#..", ".#....#.#....#.", "......#.#......", ".....#...#.....",
+              "...............", "...............", "..............."),
+}
+
+
+def sign(kind):
+    """What is wrong with a post: webbed, being smothered, or gone out."""
+    a = Art(16, 16)
+    col = {"#": c("e4dff0"), "v": BELL[2], "g": GOLD, "o": ORANGE, "e": EMBER, "w": c("c9c3d6"), "k": c("8a7a90"), "c": CREAM3}
+    for y, row in enumerate(SIGNS[kind]):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                a.put(x, y, col[ch])
+    return a
+
+
 def spider(kind, f):
     big = kind == "boss"
     a = Art(120, 92) if big else Art(56, 44)
@@ -249,6 +326,7 @@ def spider(kind, f):
         "runner": ((c("2b6b66"), c("49a898"), c("a4ecd4")), (-5, -17, 7, 4), (4, -17, 4, 3.4), 22, 17, 1, c("49a898")),
         "armored": ((c("424958"), c("76829a"), c("b9c4d6")), (-3, -14, 14, 12), (11, -8, 5, 4), 14, 5, 3, c("5d6678")),
         "weaver": ((c("7c8a3a"), c("b9c85a"), c("eef3a4")), (-8, -20, 9, 13), (5, -11, 5, 4.4), 15, 11, 2, c("8a9742")),
+        "snuffer": (BELL, (-7, -15, 9, 9), (9, -9, 5, 4.4), 23, 13, 2, c("7a72a6")),
         "boss": ((c("4b1a30"), c("8a2f45"), c("cf5a62")), (-17, -34, 26, 23), (18, -26, 14, 12), 44, 34, 4, c("672638")),
     }[kind]
     tones, ab, hd, reach, knee, th, lc = spec
@@ -286,6 +364,13 @@ def spider(kind, f):
             a.rect(ax - 6 + k, ay - 5 + k * 5, 12 - k * 2, 1, tones[0])
         a.rect(ax - 1, ay - 9, 2, 3, c("fbffd8"))
         a.rect(ax - 10, ay + 9, 3, 3, c("fbf6ea"))
+    if kind == "snuffer":
+        cap(a, ax, ay + 9, 23, 11, 5)
+        # Two near legs arch in front of the bell, or it would hide them all.
+        for i, kx, fx in ((0, -15, -21), (1, -3, -8)):
+            sw = math.sin(ph + i * 1.7 + math.pi) * 2.4
+            a.line(cx - 2, gy - 9, cx + kx + sw * .5, gy - 19 + i * 3, lc, 2)
+            a.line(cx + kx + sw * .5, gy - 19 + i * 3, cx + fx + sw, gy - 1, lc, 2)
     if big:
         a.rect(ax - 6, ay - 6, 12, 3, GOLD); a.rect(ax - 6, ay + 7, 12, 3, GOLD)
         for k in range(4):
@@ -299,12 +384,14 @@ def spider(kind, f):
     else:
         a.rect(hx + hd[2] - 2, hy + 3, 2, 3, c("e2cba0"))
     a.outline()
-    e = c("ffe07a") if kind in ("armored", "boss") else c("ff5a66")
+    e = c("ff5a66")
     if big:
         for ex, ey, s in ((4, -4, 4), (-3, -4, 3), (8, 1, 3), (1, 2, 2)):
             a.rect(hx + ex, hy + ey, s, s, e)
     else:
         a.rect(hx + 1, hy - 2, 2, 2, e); a.rect(hx - 2, hy - 2, 2, 2, e)
+        if kind == "snuffer":
+            a.rect(hx + 1, hy + 1, 1, 1, e); a.rect(hx - 1, hy + 1, 1, 1, e)
     return a
 
 
@@ -399,19 +486,6 @@ def fire(f):
             xo = math.sin(t * 4 + f * 1.6) * 3 * t + dx * t
             a.rect(32 + xo - hw, 47 - y, int(hw * 2) + 1, 1, col)
     return a
-
-
-def lantern_post(lv):
-    a = Art(44, 92)
-    a.rect(19, 22, 5, 62, c("7e5735")); a.rect(19, 22, 2, 62, c("a8794a")); a.rect(14, 82, 15, 4, c("5d6678"))
-    a.line(21, 26, 34, 20, c("7e5735"), 3)
-    w = 11 + lv * 2
-    x = 34 - w // 2
-    a.rect(33, 20, 2, 5, c("808b9e")); a.rect(x, 25, w, 3, c("808b9e")); a.rect(x, 28, w, 10 + lv, GOLD)
-    a.rect(x + 3, 30, w - 6, 6 + lv, c("fff6e0")); a.rect(x, 38 + lv, w, 3, c("5d6678"))
-    for i in range(lv):
-        a.rect(19, 50 + i * 7, 5, 3, GOLD)
-    return a.outline()
 
 
 def stump():
@@ -555,13 +629,16 @@ def background():
 
 if __name__ == "__main__":
     make_dog()
-    for k in ("crawler", "runner", "armored", "weaver", "boss"):
+    for k in ("crawler", "runner", "armored", "weaver", "snuffer", "boss"):
         for f in range(4):
             spider(k, f).save(f"spiders/{k}_{f}")
+    for f in range(2):
+        snuffer_cling(f).save(f"spiders/snuffer_cling_{f}")
+        snuffer_leak(f).save(f"spiders/snuffer_leak_{f}")
+    for k in SIGNS:
+        sign(k).save(f"sign_{k}")
     for f in range(4):
         fire(f).save(f"fire_{f}")
-    for lv in (1, 2, 3):
-        lantern_post(lv).save(f"lantern_{lv}")
     for f in range(3):
         ember(f).save(f"ember_{f}")
     stump().save("stump"); web().save("web")

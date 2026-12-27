@@ -4,7 +4,7 @@ A hand-drawn pixel-art tower defense game about a small dog knight defending his
 
 > Sir Rowan sleeps. Sir Pip must hold the camp till dawn.
 
-This is the **Godot 4.7 port** of the original Canvas2D web game. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font, music and sound are still generated in code.
+This is the **Godot 4.7 port** of the original Canvas2D web game. Characters and towers are Aseprite sprites in `assets/sprites` (rebuilt with `./tools/aseprite/build.sh`), authored at 2× the original pixel scale; props, lighting, the UI font and sound are still generated in code. The lantern game's night theme is recorded: `assets/audio/`, with its source in `tools/music/night-theme/`.
 
 ## Sprites
 
@@ -32,6 +32,8 @@ The window opens at 1920×1080; the game renders at a fixed logical resolution o
 
 ## How to play
 
+A new game opens with a short first night that teaches light, building, lamps and barking, and can be skipped.
+
 Towers shoot only what the light touches, and Sir Pip carries the light. Hold the camp for **5 nights** of three waves each. The Widow comes on the last one.
 
 | Input | Action |
@@ -50,6 +52,12 @@ Towers shoot only what the light touches, and Sir Pip carries the light. Hold th
 - **Lamp post** keeps a stretch of path lit without Pip.
 
 Spiders drop embers, the only currency. Pip has to fetch them before they go cold. Each dawn Pip learns one of three tricks. The run is saved by day, so a lost night can be tried again.
+
+### The Long Night
+
+The second mode on the title screen. You get one day to build, then a night that never ends. Every fifth wave you make camp: build, upgrade, and take one of three gifts waiting at the fire. The Widow comes every tenth wave, spiders keep getting tougher, and the tent only mends if you choose that gift. Your score is the number of waves cleared. The run is saved at each camp and ends for good when the tent falls.
+
+`./run.sh --headless res://tests/lantern_long_sim.tscn -- 30` plays 30 runs with a simple bot, for tuning `long_night` in `data/lantern.json`.
 
 The rules are in `scripts/lantern/`, every balance number is in `data/lantern.json`, and `tools/lantern/make_art.py` (Python with numpy and Pillow) draws the sprites in `assets/lantern/`.
 
