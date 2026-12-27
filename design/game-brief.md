@@ -54,8 +54,8 @@ Wave 2 of night 1 comes from the north, so the light has to move. Weavers disabl
 - [x] Four more that arrive one at a time, after nights 1 to 4 or at camps 1 to 4 of the Long Night. Chosen by Krishnu on 2026-12-26:
   - Mirror: while Pip's own light touches it, it throws a beam at the path and follows an unlit spider. Lamps do not feed it
   - Owl Roost: keeps one to three dark spiders in sight, so towers can shoot them
-  - Catapult: slow stones that take armour off for good, and hit Pip's marked spider lit or not
   - Bell: shakes webs and Snuffers off the towers around it
+  - Catapult: slow stones that take armour off for good, and hit Pip's marked spider lit or not
 - [x] Seven spiders: Crawler, Skitterer, Carapace, Weaver, Spitter, Snuffer, and the Widow
 - [x] In the dark each spider shows its own pattern of red eyes and a faint edge; signs over a post say if it is webbed, being smothered or out
 - [x] Snuffers leave the path to smother lamps; Pip bites or barks them off and relights what they put out

@@ -106,7 +106,7 @@ static func _test_unlocks(check: Callable) -> void:
 	g.night = 1
 	check.call(g.build(0, "mirror"), "a mirror can be built from night 2")
 	check.call(not g.unlocked("owl"), "the owl comes a night later")
-	check.call(g.arrival(0) == "" and g.arrival(1) == "mirror" and g.arrival(4) == "bell", "each night brings its defense")
+	check.call(g.arrival(0) == "" and g.arrival(1) == "mirror" and g.arrival(3) == "bell" and g.arrival(4) == "catapult", "each night brings its defense")
 	g.start(true)
 	check.call(not g.unlocked("mirror"), "a Long Night starts with four defenses")
 	g.watch = 4
