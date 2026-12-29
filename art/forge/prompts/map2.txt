@@ -1,0 +1,14 @@
+Create exactly ONE wide image, aspect ratio 16:9: the ground map of a tower defense game, seen from above at a slant, filling the whole image edge to edge.
+
+The FIRST attached image is only a flat colour PLAN of the places. Follow its geometry exactly: brown = the dirt path and the round camp clearing (same bends, same width, same position), mid green = open forest floor, very dark green = thick forest, the cream triangle = the tent (same place and size). Do not copy its flat colours or smooth edges: paint a rich scene over it.
+
+The SECOND attached image shows characters of the same game: match its pixel art style, pixel size and richness. Do not put any of those characters into the map.
+
+Style: premium retro 16-bit pixel art like a SNES role-playing game map (the look of Secret of Mana, Chrono Trigger, Stardew Valley): crisp, clearly visible chunky square pixels, as if painted on a 480x270 canvas and enlarged; limited palette; hand-placed pixel clusters; no smooth gradients, no blur, no vector curves, no large flat blobs of one colour.
+- Forest floor: dense tiled pixel grass made of small tufts and blades in three close muted deep greens, with patches of clover, moss, fern, fallen autumn leaves and tiny white and blue flowers.
+- Path: packed brown earth with pebbles, small stones, wheel ruts and cracked clods; ragged edges where grass tufts hang over the dirt.
+- Thick forest: an old enchanted forest wall of tall layered pines and huge gnarled oaks with visible trunks, bark and roots, overlapping leaf clusters lit from the upper left, deep dark shade between them, a few orange autumn trees, mossy boulders, red mushrooms, berry bushes, ferns at the foot of the trees.
+- Camp: a cream canvas tent with blue stripes and a small red flag, a sleeping person's feet under a blue blanket inside its opening, rope and pegs, a little stack of firewood beside it.
+Soft even daylight, small dark shadows right under things. The open forest floor and the path stay calm and lower in contrast than the trees, because characters must be easy to see on them. Keep the open floor free of trees; only a few small rocks, ferns and bushes on it.
+
+No characters, no animals, no spiders, no towers, no campfire, no fire, no tree stumps, no buildings, no text, no user interface, no border, no watermark.

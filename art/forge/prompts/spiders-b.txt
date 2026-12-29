@@ -1,0 +1,11 @@
+Create exactly ONE image, aspect ratio 4:3. It is an animation sprite sheet in 3 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image shows the designs: the brown spitter with its green venom sac, one large red eye and a trumpet snout; the dark violet snuffer whose body is a metal candle snuffer cone with a ring on top; ignore the red boss spider. Copy each design, its colours, its eyes, its proportions and its pixel art style exactly.
+The SECOND attached image is the pose and cell guide.
+
+Everything is in side view and FACING RIGHT except the last cell.
+Row 1: the spitter four times in a walking cycle. Body, head and size stay the same and in the same place; ONLY THE LEGS move, in four different steps.
+Row 2: the snuffer four times in a walking cycle, in the same way.
+Row 3: 1 the spitter begins to rear up, front legs lifted, snout pointing up to the right, sac a little brighter; 2 the spitter reared up high on its hind legs, snout pointing steeply up to the right, sac swollen, big and bright mint green; 3 the spitter just after spitting, body thrown back, front legs spread, sac small and shrunken; 4 the snuffer seen from the FRONT, clinging to the top of a lamp: its metal cone with the ring stands upright on top, the small head with four red eyes is under the cone's rim, and its long legs hang down and hold on at both sides.
+
+Style: premium 16-bit pixel art, crisp visible chunky square pixels, limited palette, dark navy outline, flat tones, no blur, no glow. Each one stays inside its own cell with an empty magenta margin, all legs complete, touching no other cell. No lamp, no ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.

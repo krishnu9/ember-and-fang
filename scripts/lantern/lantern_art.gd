@@ -3,17 +3,17 @@ extends RefCounted
 ## Loads the lantern game's sprites and their white hit-flash copies once.
 
 const DIR := "res://assets/lantern/"
-const SPIDER_FOOT := {"boss": Vector2(58, 81)}
+const SPIDER_FOOT := {"boss": Vector2(58, 94), "snuffer": Vector2(27, 38)}
 const CLING_FOOT := Vector2(28, 52)
-const FACES := {"crawler": Vector2(6, -13), "runner": Vector2(4, -19), "armored": Vector2(11, -10),
-	"weaver": Vector2(5, -13), "spitter": Vector2(7, -12), "snuffer": Vector2(7, -11), "boss": Vector2(20, -29)}
+const FACES := {"crawler": Vector2(10, -14), "runner": Vector2(5, -22), "armored": Vector2(15, -11),
+	"weaver": Vector2(8, -12), "spitter": Vector2(8, -15), "snuffer": Vector2(9, -9), "boss": Vector2(18, -35)}
 const TOWER_FOOT := Vector2(44, 110)
 ## The row of each level's picture where the bowl starts and the flame ends.
-const BRAZIER_RIM: Array[int] = [68, 64, 62]
+const BRAZIER_RIM: Array[int] = [69, 65, 64]
 ## Seconds each of the three pictures after a shot is shown.
 const SHOT_FRAME := 0.09
 ## Between the eyes of each owl, by level, from the foot.
-const OWL_EYES := [[Vector2(2, -69)], [Vector2(-15, -61), Vector2(16, -75)], [Vector2(-19, -59), Vector2(1, -81), Vector2(22, -67)]]
+const OWL_EYES := [[Vector2(1, -70)], [Vector2(-15, -60), Vector2(17, -74)], [Vector2(-19, -57), Vector2(1, -79), Vector2(23, -65)]]
 ## What each kind shows in the dark: squares of light, measured from its face.
 ## They differ in shape and number, so a spider can be told apart before it is lit.
 const EYES := {
@@ -95,15 +95,15 @@ static func pip_frame(p: LanternGame.Pip) -> String:
 
 ## The spot of the picture that stands on the spider's position.
 static func foe_foot(f: LanternGame.Foe) -> Vector2:
-	return CLING_FOOT if f.clinging else SPIDER_FOOT.get(f.type, Vector2(27, 38))
+	return CLING_FOOT if f.clinging else SPIDER_FOOT.get(f.type, Vector2(33, 46))
 
 
 ## Where the eyes are, from the feet. They rise with a spitter that rears back.
 static func face(f: LanternGame.Foe) -> Vector2:
 	if f.clinging:
-		return Vector2(0, -12)
+		return Vector2(0, -9)
 	if f.windup > 0.0:
-		return Vector2(8, -20) if f.windup > REAR_UP else Vector2(8, -27)
+		return Vector2(8, -25) if f.windup > REAR_UP else Vector2(7, -33)
 	return FACES[f.type]
 
 

@@ -59,7 +59,7 @@ The second mode on the title screen. You get one day to build, then a night that
 
 `./run.sh --headless res://tests/lantern_long_sim.tscn -- 30` plays 30 runs with a simple bot, for tuning `long_night` in `data/lantern.json`.
 
-The rules are in `scripts/lantern/`, every balance number is in `data/lantern.json`, and `tools/lantern/make_art.py` (Python with numpy and Pillow) draws the sprites in `assets/lantern/`.
+The rules are in `scripts/lantern/`, and every balance number is in `data/lantern.json`. The sprites in `assets/lantern/` are cut from the paintings in `art/forge/` by `tools/lantern/cut_paintings.py` (Python with numpy and Pillow). `make_art.py` next to it draws the signs and the older sprites; running it overwrites the painted ones.
 
 ### The earlier game
 

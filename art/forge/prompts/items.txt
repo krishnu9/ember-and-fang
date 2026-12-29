@@ -1,0 +1,9 @@
+Create exactly ONE image, aspect ratio 4:3. It is a sprite sheet in 3 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image shows characters of the game: match its pixel art style, pixel size, dark outline and shading. The SECOND attached image is the present sheet of items and the cell guide: keep every item in its cell, redraw it much richer.
+
+Row 1: a campfire burning in a ring of grey stones on crossed logs, the same campfire four times as an animation. Stones and logs stay exactly the same and in the same place; only the orange, yellow and red flames change shape: tall, leaning left, low and wide, leaning right.
+Row 2: cells 1 to 3: a small glowing ember drop, a teardrop-shaped spark of orange and gold with a white-hot heart, the same drop three times with a slightly different flicker; cell 4: a low, wide, freshly cut tree stump seen from above at a slant, with clear light yellow-brown year rings on its flat top, rough bark, a little moss and small roots: a place to build on.
+Row 3: cell 1: a torn spider web of white silk threads, open between its threads so the magenta shows through; cells 2 to 4: the red boss spider of the FIRST image, with her gold hourglass, gold crown, cream fangs and four red eyes, facing RIGHT, three steps of a slow walking cycle: body, crown, head and size stay exactly the same and in the same place, ONLY THE LEGS move.
+
+Style: premium 16-bit pixel art, crisp visible chunky square pixels, limited palette, dark navy outline, flat tones, no blur, no soft glow. Everything stays inside its own cell with an empty magenta margin and touches no other cell. No ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.

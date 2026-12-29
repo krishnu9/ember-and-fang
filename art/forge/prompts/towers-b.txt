@@ -1,0 +1,13 @@
+Create exactly ONE image, aspect ratio 16:9. It is a sprite sheet of 12 tower defense towers in 3 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image is the present sheet: keep the same tower in the same cell, the same size, the same position in the cell, the same silhouette idea and colours. Redraw every one as a much richer, better sprite. The SECOND attached image shows characters of the same game: match its pixel art style, pixel size, dark outline and shading. Do not draw those characters.
+
+Style: premium 16-bit pixel art (SNES and Owlboy era), crisp visible chunky square pixels, limited palette, strong dark navy outline, 3 to 4 flat tones per material with visible wood grain, stone cracks and metal shine, light from the upper left, no smooth gradients, no blur, no soft glow.
+
+Each column is one tower that grows from level 1 (top row) to level 3 (bottom row), taller and more splendid at each level:
+Column 1, Mirror: a big oval silvered mirror. Level 1 in an iron frame on a wooden tripod; level 2 in a steel frame with two pointed dog ears on a stone foot with a blue banner with a gold cross; level 3 a golden frame with dog ears and two small side mirrors.
+Column 2, Owl roost: owls with big round orange eyes that look at the viewer. Level 1 one brown owl on top of a bare tree trunk; level 2 a brown owl on a low left branch and a grey owl on a high right branch; level 3 three owls, brown at the left, grey on the top, white at the right. Small stones at the foot of the trunk.
+Column 3, Catapult: a wooden catapult on wheels, its throwing arm raised to the UPPER LEFT with a stone in its cup and a square counterweight at the right. Level 2 has a blue shield with a gold cross; level 3 has gold fittings, a spiked iron ball and a red flag.
+Column 4, Bell tower: a golden bell hanging in an open wooden frame. Level 1 with a small red roof; level 2 with a blue roof with a gold cross and a bigger bell; level 3 with a red and cream striped roof, a red flag, dark iron posts, one big bell and two small bells.
+
+Every tower stands upright on its small base, stays inside its own cell with an empty magenta margin and touches no other cell and no edge. Solid opaque pixels only, no ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.

@@ -1,0 +1,8 @@
+Edit the FIRST attached image, a sprite sheet of 12 towers in 3 rows x 4 columns on flat pure magenta #FF00FF, aspect ratio 16:9. Keep every tower exactly the same: same size, same place in its cell, same design, colours and pixel art style. Change only the moving part of each tower. The SECOND attached image is the guide that shows the changed positions.
+
+Column 1, the crossbow towers, all three rows: the bolt has just been shot. The arrow is gone, the bowstring is straight, the bow arms are relaxed and almost upright.
+Column 2, the catapults, all three rows: the arm has just thrown. The arm now points to the UPPER RIGHT, its cup is EMPTY, there is no stone or iron ball anywhere, and the counterweight has swung to the lower left.
+Column 3, the catapults, all three rows: the arm on its way back, standing straight UP, its cup EMPTY, no stone, the counterweight hangs straight down below the pivot.
+Column 4, the braziers, all three rows: the fire is out. No flames, no sparks; only black burnt coals in the bowl and one thin thread of grey smoke above.
+
+Wooden frames, wheels, banners, shields, flags, roofs, bowls and stone pillars stay unchanged. Background solid flat pure magenta #FF00FF. No ground, no shadow, no text, no grid lines, no frame, no watermark.

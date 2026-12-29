@@ -1,0 +1,14 @@
+Create exactly ONE wide image, aspect ratio 16:9: the ground map of a tower defense game, seen from above at a slant, filling the whole image edge to edge.
+
+The FIRST attached image is the present map. Keep its layout EXACTLY: the same dirt path with every bend in the same place and at the same width, the round dirt camp clearing at the right, the same tent at the same place and size, the same open grass areas, the trees and bushes around the edges in the same places. Repaint everything in a new style.
+
+The SECOND attached image shows characters of the same game: match its pixel art style, pixel size, outline and richness. Do not put any of those characters into the map.
+
+Style: premium 16-bit pixel art (SNES and Owlboy era), crisp visible chunky square pixels, limited palette, no smooth gradients, no blur, no smooth vector shapes, no flat empty areas.
+- Grass: real pixel art grass with tufts, blades, clover, small dark and light clusters, a few tiny flowers and fallen leaves, in muted deep forest greens.
+- Path: packed brown earth with pebbles, wheel ruts, small stones and cracked clods, ragged grassy edges with tufts that hang over the dirt.
+- Trees: tall dark pines and big old round oaks with leaf clusters, visible bark and roots, some in orange autumn leaves, ferns, mushrooms, mossy rocks, berry bushes.
+- Camp: a cream canvas tent with blue stripes and a small red flag, a sleeping person's feet under a blue blanket inside its opening, rope and pegs, a little stack of firewood beside it.
+Soft even daylight from the upper left, small dark shadows right under things. The open grass and the path stay calm and lower in contrast than the trees, because characters must be easy to see on them.
+
+No characters, no animals, no spiders, no towers, no campfire, no fire, no tree stumps on the open grass, no buildings, no text, no user interface, no border, no watermark.

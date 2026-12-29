@@ -330,7 +330,7 @@ func _world_marks() -> void:
 		if f.hp < f.max_hp and (f.lit or f == game.marked):
 			var boss := f.type == "boss"
 			# Under a spider on a lamp, where it hides neither the bell nor the warning.
-			_bar(f.body() + Vector2(-32 if boss else -14, -88 if boss else (16 if f.clinging else -42)), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
+			_bar(f.body() + Vector2(-32 if boss else -14, -102 if boss else (16 if f.clinging else -50)), 64 if boss else 28, f.hp / f.max_hp, Palette.C["eye"])
 		if f == game.marked or f == hover_foe:
 			var r := 44.0 if f.type == "boss" else 22.0
 			_corners(f.body() + Vector2(0, -r * 0.6), r, Palette.C["gold"] if f == game.marked else Palette.C["cream"])
@@ -644,8 +644,8 @@ func _waves_badges() -> void:
 			var t := LanternArt.tex("spiders/%s_0" % type)
 			# The Widow is drawn at half size, or she would hide the purse.
 			var size := t.get_size() * (0.5 if type == "boss" else 1.0)
-			draw_texture_rect(t, Rect2(Vector2(x, r.get_center().y - size.y / 2).round(), size), false)
-			_text(str(kinds[type]), x + 58, r.position.y + 16, Palette.C["cream"])
+			draw_texture_rect(t, Rect2(Vector2(x - 6, r.get_center().y - size.y / 2 - 3).round(), size), false)
+			_text(str(kinds[type]), x + 62, r.position.y + 16, Palette.C["cream"])
 			x += 90
 		var tip := Vector2(r.end.x - 12, r.get_center().y)
 		var along := Vector2.RIGHT if i == 0 else Vector2.DOWN
@@ -900,7 +900,7 @@ func _trick_picture(id: String, mid: Vector2) -> void:
 			_tower_icon("arrow", mid + Vector2(0, 26), true)
 		"mend":
 			# Rowan asleep in the tent, from the painted clearing.
-			draw_texture_rect_region(LanternArt.tex("clearing"), Rect2(mid - Vector2(32, 26), Vector2(64, 52)), Rect2(836, 256, 64, 52))
+			draw_texture_rect_region(LanternArt.tex("clearing"), Rect2(mid - Vector2(32, 26), Vector2(64, 52)), Rect2(804, 290, 64, 52))
 		"fetch", "supplies":
 			for at: Vector2 in [Vector2(-26, 4), Vector2(0, -8), Vector2(26, 4)]:
 				draw_texture(LanternArt.tex("ember_0"), mid + at - Vector2(10, 11))

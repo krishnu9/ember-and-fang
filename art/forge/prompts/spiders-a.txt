@@ -1,0 +1,10 @@
+Create exactly ONE image, aspect ratio 4:3. It is an animation sprite sheet of 4 spiders in 4 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image shows the four spiders: purple crawler, teal runner, armoured steel spider, yellow-green weaver. Copy each design, its colours, its eyes, its proportions and its pixel art style exactly.
+The SECOND attached image is the pose and cell guide.
+
+Each row is one spider, the same drawing four times in a walking cycle, in side view and FACING RIGHT:
+Row 1 the purple crawler, row 2 the teal runner, row 3 the armoured steel spider, row 4 the yellow-green weaver with its silk thread.
+In the 4 frames of a row the body, the head, the eyes and the size stay exactly the same and in the same place in the cell. ONLY THE LEGS move: frame 1 the near legs 1 and 3 reach forward and 2 and 4 push back; frame 2 the legs pass under the body and the lifted ones bend high; frame 3 the reverse of frame 1; frame 4 the legs pass again with the other ones lifted. The body rises one pixel in frames 2 and 4.
+
+Style: premium 16-bit pixel art, crisp visible chunky square pixels, limited palette, dark navy outline, flat tones, no blur, no glow. Each spider stays inside its own cell with an empty magenta margin, all legs complete, touching no other cell. No ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.

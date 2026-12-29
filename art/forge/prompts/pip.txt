@@ -1,0 +1,11 @@
+Create exactly ONE image, aspect ratio 16:9. It is an animation sprite sheet of ONE character in 3 rows x 6 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image is the character, Pip: a small brave corgi-like dog knight, tan and cream fur, big ears, curled tail, royal blue cape with a gold cross and gold trim, red scarf, a small steel lantern with warm light that he carries in his mouth. Copy his design, colours, proportions and pixel art style exactly in every cell.
+The SECOND attached image is the pose guide: every cell shows which pose goes there. Follow its poses, its cells and its sizes, but draw the character of the FIRST image.
+
+Every cell shows the same dog at exactly the same size, in side view, FACING RIGHT, with his feet on the same line in the cell.
+Row 1, a running cycle in 6 frames, lantern in his mouth: 1 legs gathered under the body; 2 front legs reach forward and hind legs push off; 3 fully stretched, all legs apart; 4 front legs land; 5 legs pass under the body; 6 hind legs swing forward. Ears and cape bounce a little.
+Row 2: 1 standing, lantern in mouth; 2 the same, breathing out, body one pixel lower; 3 the same with his eye closed in a blink; 4 bite wind-up without a lantern, crouched back; 5 lunging forward with his mouth wide open and teeth showing, no lantern; 6 jaws snapped shut, stretched forward, no lantern.
+Row 3: 1 stepping back from the bite, no lantern; 2 barking wind-up, head low, no lantern; 3 barking, head raised, mouth wide open, no lantern; 4 end of the bark, mouth half open, no lantern; 5 knocked out: lying flat on his side asleep, curled up, eye closed, no lantern; 6 empty, only magenta.
+
+Style: premium 16-bit pixel art, crisp visible chunky square pixels, limited palette, dark navy outline, flat tones, no blur, no glow, no motion lines, no effects. Each dog stays inside its own cell with an empty magenta margin and touches no other cell. No ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.

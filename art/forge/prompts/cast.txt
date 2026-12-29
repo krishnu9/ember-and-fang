@@ -1,0 +1,18 @@
+Create exactly ONE wide image, aspect ratio 16:9. It is a sprite sheet of 8 game characters in 2 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image is the present sheet. Keep the same 8 characters, the same cell for each one, the same side view, every one of them FACING RIGHT, and the same main colours. Redraw every one of them as a much better, richer sprite: better anatomy, more character, more readable detail, better light and shadow.
+
+Style: premium 16-bit pixel art (SNES and Owlboy era), crisp visible chunky square pixels, each character about 60 to 70 pixels wide, limited palette, strong dark navy outline, 3 to 4 flat tones per material, warm light from the upper left and cool shadows, no smooth gradients, no blur, no soft glow.
+
+Cells, left to right. Top row:
+1. Pip, a small brave dog knight: tan and cream fur, big ears up, bright eye, curled tail, a royal blue cape with a gold cross over his back, a red scarf, a little steel lantern with a warm gold light hanging from his mouth. Standing on four legs.
+2. Crawler: a round, plump purple spider with a fat body and short legs, two glowing red eyes.
+3. Runner: a thin teal spider with a tiny body and very long, high, sharp legs, two narrow slanted red eyes.
+4. Armoured spider: a heavy spider under a domed grey steel shell with rivets and short spikes, short thick legs, one narrow red visor slit for eyes.
+Bottom row:
+5. Weaver: a yellow-green spider with a tall egg-shaped striped abdomen held up and a white silk thread at its tip, three red eyes in a triangle.
+6. Spitter: a brown spider that carries a big shiny green venom sac on its back and has a horn-shaped snout like a trumpet, one large red eye.
+7. Snuffer: a dark violet spider whose body is a metal candle snuffer, a tall cone with a ring on its top, four small red eyes.
+8. The Widow, the boss: a huge crimson black-widow spider with a gold hourglass on her abdomen, a gold crown, long legs, cream fangs, four red eyes of different sizes.
+
+Every character stays inside its own cell with a wide empty magenta margin; nothing touches another cell or an edge. All legs are complete. Solid opaque pixels only, no shadow on the ground, no ground, no text, no numbers, no grid lines, no frame, no watermark.

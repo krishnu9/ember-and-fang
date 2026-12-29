@@ -1,0 +1,13 @@
+Create exactly ONE image, aspect ratio 16:9. It is a sprite sheet of 12 tower defense towers in 3 rows x 4 columns, on a solid flat pure magenta #FF00FF background.
+
+The FIRST attached image is the present sheet: keep the same tower in the same cell, the same size, the same position in the cell, the same silhouette idea and colours. Redraw every one as a much richer, better sprite. The SECOND attached image shows characters of the same game: match its pixel art style, pixel size, dark outline and shading. Do not draw those characters.
+
+Style: premium 16-bit pixel art (SNES and Owlboy era), crisp visible chunky square pixels, limited palette, strong dark navy outline, 3 to 4 flat tones per material with visible wood grain, stone cracks and metal shine, light from the upper left, no smooth gradients, no blur, no soft glow.
+
+Each column is one tower that grows from level 1 (top row) to level 3 (bottom row), taller and more splendid at each level:
+Column 1, Arrow tower: a big crossbow that aims to the RIGHT. Level 1 on a rough wooden post with a red rag; level 2 on a wooden platform with a royal blue banner with a gold cross and a small red flag; level 3 under a blue and cream striped tent roof with a red flag.
+Column 2, Brazier: a bowl with a big orange and red fire. Level 1 a copper bowl on a wooden tripod; level 2 an iron bowl on a stone pillar; level 3 a golden crowned bowl with a golden dog's head on a carved stone pillar.
+Column 3, Lamp post: level 1 a crooked wooden branch with one hanging lantern on its right side and a red rag; level 2 a wooden post with two hanging lanterns and a blue banner with a gold cross; level 3 an iron and gold post with one big lantern on top and two hanging lanterns. The lantern glass is warm and lit.
+Column 4, Bramble: level 1 a low mound of thorny green vines with one pink bud; level 2 bigger thorny vines with three buds; level 3 tall thorny vines round a huge open pink rose.
+
+Every tower stands upright on its small base, stays inside its own cell with an empty magenta margin and touches no other cell and no edge. Solid opaque pixels only, no ground, no shadow, no text, no numbers, no grid lines, no frame, no watermark.
